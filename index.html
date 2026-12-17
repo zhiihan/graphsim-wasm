@@ -213,6 +213,16 @@
               <tr><td><kbd>Esc</kbd></td><td>Clear selection</td></tr>
             </tbody>
           </table>
+          <details class="clifford">
+            <summary>Vertex operator table (IA to ZF)</summary>
+            <p class="hint">Names as in S. Anders' thesis (Section 2.2, Table 2.1). <b>Gates</b> is a product of matrices read left to right, so HS applies S first, up to a global phase, with S = diag(1, i). <b>X, Y, Z →</b> is U&thinsp;P&thinsp;U†. <b>Stabilizer graph</b> is how the qubit is drawn in that view (a minus sign on the neighbours comes from an X); D and F need a local complementation first.</p>
+            <div class="table-wrap">
+              <table id="clifford-table">
+                <thead><tr><th>VOP</th><th>Gates</th><th>X →</th><th>Y →</th><th>Z →</th><th>Stabilizer graph</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </details>
           <h3>Script format</h3>
           <pre>ADD_NODE[IA] 0 1 2   # new qubits in |+&gt; ([YC] for |0&gt;)
 CZ 0 1 1 2           # pairs

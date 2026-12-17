@@ -394,7 +394,9 @@ table {
 }
 
 #state-table th,
-#state-table td {
+#state-table td,
+#clifford-table th,
+#clifford-table td {
   border-bottom: 1px solid #eef0f2;
   padding: 3px 6px;
   text-align: left;
@@ -406,6 +408,24 @@ table {
   font-family: SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
+#clifford-table th,
+#clifford-table td:not(:last-child) {
+  font-family: SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  white-space: nowrap;
+}
+
+details.clifford {
+  margin: 12px 0;
+}
+
+details.clifford summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.8rem;
+  margin-bottom: 6px;
+}
+
+#clifford-table th,
 #state-table th {
   position: sticky;
   top: 0;

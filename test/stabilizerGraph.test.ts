@@ -3,6 +3,7 @@ import fixtures from "./fixtures/parity.json";
 import { initGraphSim } from "../src/core/graphsim";
 import { ClusterState } from "../src/core/clusterState";
 import { canonicalStabilizers } from "../src/core/stabilizer";
+import { CLIFFORDS } from "../src/core/clifford";
 import { DECORATIONS, stabilizerGraph, type StabilizerGraph } from "../src/core/stabilizerGraph";
 
 beforeAll(async () => {
@@ -64,6 +65,30 @@ function fromGraph(g: StabilizerGraph): ClusterState {
   });
   return s;
 }
+
+const dagger = (a: M): M => [
+  [a[0][0], -a[0][1]],
+  [a[2][0], -a[2][1]],
+  [a[1][0], -a[1][1]],
+  [a[3][0], -a[3][1]],
+];
+const scale = (a: M, k: number): M => a.map(([re, im]) => [k * re, k * im]) as M;
+const close = (a: M, b: M) => a.every((c, i) => Math.abs(c[0] - b[i][0]) < 1e-9 && Math.abs(c[1] - b[i][1]) < 1e-9);
+
+describe("Clifford table", () => {
+  it("lists the 24 VOPs with the checked gate words", () => {
+    expect(Object.fromEntries(CLIFFORDS.map((c) => [c.name, c.word]))).toEqual(VOP_WORDS);
+  });
+
+  it.each(CLIFFORDS.map((c) => [c.name, c] as const))("%s conjugates X, Y, Z as listed", (_, c) => {
+    const u = word(c.word);
+    ["X", "Y", "Z"].forEach((p, i) => {
+      const img = c.conj[i];
+      const expected = scale(G[img[1]], img[0] === "-" ? -1 : 1);
+      expect(close(mm(mm(u, G[p]), dagger(u)), expected), `${c.name}: ${p} -> ${img}`).toBe(true);
+    });
+  });
+});
 
 describe("stabilizer graphs", () => {
   it("decorations are H^h S^l Z^z X^x for 16 VOPs, and none exists for the other 8", () => {
