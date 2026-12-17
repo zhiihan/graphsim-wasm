@@ -114,10 +114,6 @@ export class GraphView {
           "control-point-step-size": 46,
         },
       },
-      {
-        selector: "node.stabilizer",
-        style: { "font-size": 18, "font-weight": "bold" },
-      },
     ];
   }
 
