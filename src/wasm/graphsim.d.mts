@@ -15,7 +15,7 @@ export interface ClassHandle {
 export interface GraphRegister extends ClassHandle {
   copy(): GraphRegister | null;
   merge(_0: GraphRegister): GraphRegister | null;
-  numQubits(): number;
+  num_qubits(): number;
   H(_0: number): void;
   S(_0: number): void;
   X(_0: number): void;
@@ -23,17 +23,17 @@ export interface GraphRegister extends ClassHandle {
   I(_0: number): void;
   CZ(_0: number, _1: number): void;
   CX(_0: number, _1: number): void;
-  vopInt(_0: number, _1: number): void;
-  invertNeighborhood(_0: number): void;
-  localComplementation(_0: number): void;
-  addEdge(_0: number, _1: number): void;
-  delEdge(_0: number, _1: number): void;
-  toggleEdge(_0: number, _1: number): void;
-  vopName(_0: number, _1: EmbindString): void;
+  VOP_index(_0: number, _1: number): void;
+  invert_neighborhood(_0: number): void;
+  local_complementation(_0: number): void;
+  add_edge(_0: number, _1: number): void;
+  del_edge(_0: number, _1: number): void;
+  toggle_edge(_0: number, _1: number): void;
+  VOP(_0: number, _1: EmbindString): void;
   measure(_0: number, _1: number, _2: EmbindString): number;
-  adjacencyList(): any;
-  vopList(): any;
-  stabilizerList(): any;
+  adjacency_list(): any;
+  vop_list(): any;
+  stabilizer_list(): any;
 }
 
 interface EmbindModule {

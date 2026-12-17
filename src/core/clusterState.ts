@@ -61,20 +61,20 @@ export class ClusterState {
   // ---------------------------------------------------------------- queries
 
   get numNodes(): number {
-    return this.reg.numQubits();
+    return this.reg.num_qubits();
   }
 
   get stabilizers(): string[] {
-    return this.reg.stabilizerList() as string[];
+    return this.reg.stabilizer_list() as string[];
   }
 
   get vertexOperators(): string[] {
-    return this.reg.vopList() as string[];
+    return this.reg.vop_list() as string[];
   }
 
   /** Sorted neighbor list of every qubit. */
   get adjacencyList(): number[][] {
-    return this.reg.adjacencyList() as number[][];
+    return this.reg.adjacency_list() as number[][];
   }
 
   edges(): Edge[] {
@@ -153,18 +153,18 @@ export class ClusterState {
 
   /** Multiply a vertex operator onto a qubit: an index 0..23 or a name like "YC". */
   applyVOP(qubit: number, vop: number | string): void {
-    if (typeof vop === "number") this.reg.vopInt(qubit, vop);
-    else this.reg.vopName(qubit, vop);
+    if (typeof vop === "number") this.reg.VOP_index(qubit, vop);
+    else this.reg.VOP(qubit, vop);
   }
 
   /** Local complementation: changes the state. */
   localComplementation(qubit: number): void {
-    this.reg.localComplementation(qubit);
+    this.reg.local_complementation(qubit);
   }
 
   /** Local complementation compensated by local Cliffords: same state, new graph. */
   localComplementationRewrite(qubit: number): void {
-    this.reg.invertNeighborhood(qubit);
+    this.reg.invert_neighborhood(qubit);
   }
 
   // -------------------------------------------------------------- two qubit
@@ -211,13 +211,13 @@ export class ClusterState {
   // ------------------------------------------------------------ graph edits
 
   addEdge(a: number, b: number) {
-    this.reg.addEdge(a, b);
+    this.reg.add_edge(a, b);
   }
   removeEdge(a: number, b: number) {
-    this.reg.delEdge(a, b);
+    this.reg.del_edge(a, b);
   }
   toggleEdge(a: number, b: number) {
-    this.reg.toggleEdge(a, b);
+    this.reg.toggle_edge(a, b);
   }
 
   /** Append a qubit. The default VOP "IA" gives |+>; "YC" gives |0>. Returns its index. */
