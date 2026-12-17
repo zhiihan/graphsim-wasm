@@ -41,7 +41,8 @@ export class GraphView {
   ) {
     this.cy = cytoscape({
       container,
-      wheelSensitivity: 0.3,
+      // Cytoscape's default wheel step (was 0.3, which felt sluggish).
+      wheelSensitivity: 1,
       minZoom: 0.1,
       maxZoom: 10,
       boxSelectionEnabled: true,
