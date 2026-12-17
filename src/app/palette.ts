@@ -114,6 +114,24 @@ function fromRamps(ramps: Record<(typeof VOP_FAMILIES)[number], string[]>): Reco
   return vop;
 }
 
+/**
+ * Colour by the Clifford structure of Anders' thesis (Table 2.1): the
+ * permutation symbol (A–F, how X, Y, Z are permuted) picks the hue, and the
+ * sign symbol (I, X, Y, Z, which signs flip) picks the shade, I lightest.
+ * `hues` is [hue, chroma] per permutation A–F.
+ */
+function byPermutation(hues: [number, number][], light = 0.92, dark = 0.5): Record<string, string> {
+  const vop: Record<string, string> = {};
+  VOP_FAMILIES.forEach((f, row) => {
+    const l = light + ((dark - light) * row) / (VOP_FAMILIES.length - 1);
+    VOP_SHADES.forEach((s, col) => {
+      const [h, c] = hues[col];
+      vop[f + s] = oklch(l, c * (0.6 + 0.4 * (row / (VOP_FAMILIES.length - 1))), h);
+    });
+  });
+  return vop;
+}
+
 // ------------------------------------------------------------ presets
 
 export interface Preset {
@@ -130,8 +148,28 @@ const CLASSIC_VOP: Record<string, string> = {
 };
 
 export const PRESETS: Record<string, Preset> = {
-  default: {
-    name: "Default",
+  structure: {
+    name: "By Clifford structure",
+    // A: no permutation (Pauli only), grey. B: X↔Y, Z fixed (S-like), blue.
+    // C: X↔Z (H-like), amber. D: Y↔Z (√X-like), green. E and F: the two
+    // 3-cycles (inverses of each other), rose and violet.
+    theme: {
+      vop: byPermutation([
+        [250, 0.02],
+        [250, 0.14],
+        [70, 0.15],
+        [150, 0.13],
+        [10, 0.15],
+        [300, 0.15],
+      ]),
+      edge: "#94a3b8",
+      border: "#334155",
+      selection: "#f43f5e",
+      background: "#f8fafc",
+    },
+  },
+  families: {
+    name: "By sign symbol",
     // Blue, teal, amber and violet, each an even OKLCH ramp, so every family
     // has the same lightness steps and no shade jumps out.
     theme: {
@@ -204,7 +242,7 @@ export const PRESETS: Record<string, Preset> = {
   },
 };
 
-export const DEFAULT_PRESET = "default";
+export const DEFAULT_PRESET = "structure";
 
 export function cloneTheme(t: Theme): Theme {
   return { ...t, vop: { ...t.vop } };

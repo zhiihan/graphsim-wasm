@@ -22,12 +22,20 @@ describe("palette", () => {
   });
 
   it("shades in each family get darker from A to F", () => {
-    for (const key of ["default", "colorblind", "pastel", "dark", "mono"]) {
+    for (const key of ["families", "colorblind", "pastel", "dark", "mono"]) {
       const { vop } = PRESETS[key].theme;
       for (const f of ["I", "X", "Y", "Z"]) {
         const l = "ABCDEF".split("").map((s) => luminance(vop[f + s]));
         for (let i = 1; i < l.length; i++) expect(l[i], `${key} ${f}`).toBeLessThan(l[i - 1]);
       }
+    }
+  });
+
+  it("structure preset: same hue per permutation, darker per sign symbol", () => {
+    const { vop } = PRESETS.structure.theme;
+    for (const p of "ABCDEF") {
+      const l = ["I", "X", "Y", "Z"].map((f) => luminance(vop[f + p]));
+      for (let i = 1; i < l.length; i++) expect(l[i], p).toBeLessThan(l[i - 1]);
     }
   });
 
