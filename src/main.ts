@@ -2,7 +2,20 @@ import "./style.css";
 import { initGraphSim } from "./core/graphsim";
 import { ClusterState, type Basis, type Force, type FusionForce, type FusionMode, type FusionType } from "./core/clusterState";
 import { Session, type Operation, type Result } from "./app/session";
-import { GraphView, VOP_COLORS, type LabelMode } from "./app/graphView";
+import { CLIFFORD_ALIASES, CLIFFORDS } from "./core/clifford";
+import { DECORATIONS } from "./core/stabilizerGraph";
+import { GraphView, type LabelMode, type NodeStyle } from "./app/graphView";
+import {
+  DEFAULT_PRESET,
+  PRESETS,
+  UI_COLORS,
+  VOP_NAMES,
+  cloneTheme,
+  luminance,
+  matchPreset,
+  parseTheme,
+  type Theme,
+} from "./app/palette";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -73,7 +86,11 @@ async function main() {
     const parts = [];
     if (q.length) parts.push(`Selected: ${q.join(", ")}`);
     if (e) parts.push(`${e} edge${e > 1 ? "s" : ""}`);
-    $("#selection").textContent = parts.length ? parts.join(" · ") : `${session.state.numNodes} qubits · click to select, Ctrl/⌘-click to add`;
+    if (!parts.length) parts.push(`${session.state.numNodes} qubits · click to select, Ctrl/⌘-click to add`);
+    if (view.rewrites === null) parts.push("could not draw the stabilizer graph, showing VOPs");
+    else if (view.rewrites.length)
+      parts.push(`drawn after ${view.rewrites.length} local complementation${view.rewrites.length > 1 ? "s" : ""}`);
+    $("#selection").textContent = parts.join(" · ");
   };
 
   const renderStateTable = () => {
@@ -228,18 +245,123 @@ async function main() {
     view.labelMode = (e.target as HTMLSelectElement).value as LabelMode;
     view.relabel();
   });
+  const NODE_STYLE_KEY = "graphsim-wasm.nodeStyle";
+  const nodeStyle = $<HTMLSelectElement>("#node-style");
+  const setNodeStyle = (style: NodeStyle) => {
+    view.nodeStyle = style;
+    nodeStyle.value = style;
+    $("#node-style-hint").hidden = style !== "stabilizer";
+    $("#vop-style-hint").hidden = style !== "vop";
+    try {
+      localStorage.setItem(NODE_STYLE_KEY, style);
+    } catch {
+      // Storage unavailable: the choice lasts for this page only.
+    }
+  };
+  nodeStyle.addEventListener("change", () => {
+    setNodeStyle(nodeStyle.value as NodeStyle);
+    refresh();
+  });
+  try {
+    if (localStorage.getItem(NODE_STYLE_KEY) === "stabilizer") setNodeStyle("stabilizer");
+  } catch {
+    // Ignore unreadable storage.
+  }
   $("#run-layout").addEventListener("click", () => void view.runLayout($<HTMLSelectElement>("#layout-name").value));
   $<HTMLInputElement>("#snap-grid").addEventListener("change", (e) => (view.snapToGrid = (e.target as HTMLInputElement).checked));
   $("#fit-view").addEventListener("click", () => view.fit());
 
-  const legend = $("#legend");
-  for (const [vop, color] of Object.entries(VOP_COLORS)) {
-    const span = document.createElement("span");
-    const dot = document.createElement("i");
-    dot.style.background = color;
-    span.append(dot, vop);
-    legend.append(span);
+  // Colours: a preset, or any colour changed by hand. Kept in local storage.
+  const THEME_KEY = "graphsim-wasm.theme";
+  const presetSelect = $<HTMLSelectElement>("#palette-preset");
+  for (const [key, { name }] of Object.entries(PRESETS)) presetSelect.add(new Option(name, key));
+  const customOption = new Option("Custom", "custom");
+  customOption.disabled = true;
+  presetSelect.add(customOption);
+
+  const colorInputs = new Map<string, HTMLInputElement>();
+  const swatch = (parent: HTMLElement, key: string, label: string) => {
+    const wrap = document.createElement("label");
+    const input = document.createElement("input");
+    input.type = "color";
+    input.title = `Colour for ${label}`;
+    input.addEventListener("input", () => {
+      const t = view.colors;
+      if (key.startsWith("vop:")) t.vop[key.slice(4)] = input.value;
+      else t[key as keyof typeof UI_COLORS] = input.value;
+      applyTheme(t);
+    });
+    wrap.append(input, label);
+    parent.append(wrap);
+    colorInputs.set(key, input);
+  };
+  for (const [key, label] of Object.entries(UI_COLORS)) swatch($("#ui-colors"), key, label);
+  for (const vop of VOP_NAMES) swatch($("#legend"), `vop:${vop}`, vop);
+
+  const applyTheme = (t: Theme, save = true) => {
+    view.setTheme(t);
+    const root = document.documentElement.style;
+    root.setProperty("--graph-bg", t.background);
+    root.setProperty("--grid-dot", luminance(t.background) < 0.2 ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.06)");
+    root.setProperty("--swatch-border", t.border);
+    for (const [key, input] of colorInputs) {
+      input.value = key.startsWith("vop:") ? t.vop[key.slice(4)] : t[key as keyof typeof UI_COLORS];
+    }
+    presetSelect.value = matchPreset(t) ?? "custom";
+    if (!save) return;
+    try {
+      if (matchPreset(t) === DEFAULT_PRESET) localStorage.removeItem(THEME_KEY);
+      else localStorage.setItem(THEME_KEY, JSON.stringify(t));
+    } catch {
+      // Storage can be unavailable (private mode); the colours still apply.
+    }
+  };
+
+  presetSelect.addEventListener("change", () => {
+    const preset = PRESETS[presetSelect.value];
+    if (preset) applyTheme(cloneTheme(preset.theme));
+  });
+  $("#palette-reset").addEventListener("click", () => applyTheme(cloneTheme(PRESETS[DEFAULT_PRESET].theme)));
+  $("#palette-save").addEventListener("click", () => download("palette.json", JSON.stringify(view.colors, null, 1), "application/json"));
+  $<HTMLInputElement>("#palette-file").addEventListener("change", async (e) => {
+    const input = e.target as HTMLInputElement;
+    const f = input.files?.[0];
+    input.value = "";
+    if (!f) return;
+    try {
+      applyTheme(parseTheme(JSON.parse(await f.text())));
+      show({ ok: true, message: `Loaded colours from ${f.name}` });
+    } catch {
+      show({ ok: false, message: "Error: that file is not a palette JSON file" });
+    }
+  });
+
+  let saved: Theme = cloneTheme(PRESETS[DEFAULT_PRESET].theme);
+  try {
+    const raw = localStorage.getItem(THEME_KEY);
+    if (raw) saved = parseTheme(JSON.parse(raw));
+  } catch {
+    // Ignore unreadable storage and use the default.
   }
+  applyTheme(saved, false);
+
+  // Help: table of the 24 vertex operators.
+  $("#clifford-table tbody").replaceChildren(
+    ...CLIFFORDS.map(({ name, word, conj }) => {
+      const dec = DECORATIONS[name];
+      const drawing = dec
+        ? [dec.hollow ? "hollow" : "solid", dec.loop && "loop", dec.z && "−", dec.x && "neighbours −"].filter(Boolean).join(", ")
+        : "needs LC";
+      const alias = CLIFFORD_ALIASES[name];
+      const tr = document.createElement("tr");
+      for (const text of [alias ? `${name} (${alias})` : name, word, ...conj.map((c) => c.replace("-", "−")), drawing]) {
+        const td = document.createElement("td");
+        td.textContent = text;
+        tr.append(td);
+      }
+      return tr;
+    }),
+  );
 
   // Export
   const download = (name: string, data: string, type: string) => {

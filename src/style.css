@@ -249,10 +249,10 @@ select {
   right: 16px;
   bottom: 16px;
   z-index: 1;
-  background-color: var(--canvas);
+  background-color: var(--graph-bg, var(--canvas));
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background-image: radial-gradient(rgba(0, 0, 0, 0.06) 1px, transparent 0);
+  background-image: radial-gradient(var(--grid-dot, rgba(0, 0, 0, 0.06)) 1px, transparent 0);
   background-size: 25px 25px;
 }
 
@@ -394,7 +394,9 @@ table {
 }
 
 #state-table th,
-#state-table td {
+#state-table td,
+#clifford-table th,
+#clifford-table td {
   border-bottom: 1px solid #eef0f2;
   padding: 3px 6px;
   text-align: left;
@@ -406,6 +408,24 @@ table {
   font-family: SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
+#clifford-table th,
+#clifford-table td:not(:last-child) {
+  font-family: SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  white-space: nowrap;
+}
+
+details.clifford {
+  margin: 12px 0;
+}
+
+details.clifford summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.8rem;
+  margin-bottom: 6px;
+}
+
+#clifford-table th,
 #state-table th {
   position: sticky;
   top: 0;
@@ -428,26 +448,50 @@ kbd {
   background: #fafafa;
 }
 
-.legend {
+.swatches {
   display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px 12px;
+  font-size: 12px;
+  margin-bottom: 10px;
+}
+
+.swatches.legend {
   grid-template-columns: repeat(6, 1fr);
-  gap: 4px;
   font-family: SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 11px;
 }
 
-.legend span {
+.swatches label {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
+  cursor: pointer;
 }
 
-.legend i {
-  display: inline-block;
-  width: 12px;
-  height: 12px;
+.swatches input[type="color"] {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--swatch-border, #000);
   border-radius: 50%;
-  border: 1px solid #000;
+  background: none;
+  cursor: pointer;
+  flex: none;
+}
+
+.swatches input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.swatches input[type="color"]::-webkit-color-swatch {
+  border: none;
+  border-radius: 50%;
+}
+
+.swatches input[type="color"]::-moz-color-swatch {
+  border: none;
+  border-radius: 50%;
 }
 
 @media (max-width: 900px) {

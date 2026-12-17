@@ -146,6 +146,14 @@
         </section>
 
         <section class="tab" data-tab="view" hidden>
+          <label class="field">Draw nodes as
+            <select id="node-style">
+              <option value="vop">Coloured by vertex operator</option>
+              <option value="stabilizer">Stabilizer graph (hollow nodes, loops, signs)</option>
+            </select>
+          </label>
+          <p class="hint" id="vop-style-hint">Vertex operator names follow S. Anders, <i>Classical Simulation of Quantum Systems</i>, PhD thesis, University of Innsbruck (2007), Section 2.2 and Table 2.1: the first letter (I, X, Y, Z) is the sign symbol and the second (A–F) the permutation of X, Y, Z. The default palette gives each permutation its own colour and each sign symbol a shade, I lightest.</p>
+          <p class="hint" id="node-style-hint" hidden>As in Elliott, Eastin and Caves, <a href="https://arxiv.org/abs/quant-ph/0703278" target="_blank" rel="noopener">quant-ph/0703278</a>: each qubit starts in |+&gt;, edges are CZ gates, then a minus sign is Z, a loop is S and a hollow node is H, applied in that order. VOPs with permutation D or F have no such drawing, so the graph is redrawn with local complementations (same state, different edges); those edges can't be selected.</p>
           <label class="field">Node labels
             <select id="label-mode">
               <option value="vop">Vertex operator</option>
@@ -175,8 +183,18 @@
             <button id="export-svg">SVG</button>
             <button id="export-png">PNG</button>
           </div>
-          <h3>Vertex operator colours</h3>
-          <div id="legend" class="legend"></div>
+          <h3>Colours</h3>
+          <label class="field">Palette
+            <select id="palette-preset"></select>
+          </label>
+          <div id="ui-colors" class="swatches"></div>
+          <p class="hint">Vertex operators: click a colour to change it.</p>
+          <div id="legend" class="legend swatches"></div>
+          <div class="buttons">
+            <button id="palette-reset" title="Go back to the default palette">Reset colours</button>
+            <button id="palette-save" title="Download these colours as a JSON file">Save palette</button>
+            <label class="button" title="Load colours from a palette JSON file">Load palette…<input id="palette-file" type="file" accept=".json,application/json" hidden /></label>
+          </div>
         </section>
 
         <section class="tab" data-tab="help" hidden>
@@ -195,6 +213,16 @@
               <tr><td><kbd>Esc</kbd></td><td>Clear selection</td></tr>
             </tbody>
           </table>
+          <details class="clifford">
+            <summary>Vertex operator table (IA to ZF)</summary>
+            <p class="hint">Names as in S. Anders' thesis (Section 2.2, Table 2.1). <b>Gates</b> is a product of matrices read left to right, so HS applies S first, up to a global phase, with S = diag(1, i). <b>X, Y, Z →</b> is U&thinsp;P&thinsp;U†. <b>Stabilizer graph</b> is how the qubit is drawn in that view (a minus sign on the neighbours comes from an X); D and F need a local complementation first.</p>
+            <div class="table-wrap">
+              <table id="clifford-table">
+                <thead><tr><th>VOP</th><th>Gates</th><th>X →</th><th>Y →</th><th>Z →</th><th>Stabilizer graph</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </details>
           <h3>Script format</h3>
           <pre>ADD_NODE[IA] 0 1 2   # new qubits in |+&gt; ([YC] for |0&gt;)
 CZ 0 1 1 2           # pairs
