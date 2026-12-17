@@ -206,12 +206,17 @@ export class GraphView {
       // Tell Cytoscape the touch is over, so it neither pans nor taps.
       window.dispatchEvent(new Event("touchcancel"));
       box = document.createElement("div");
+      // Same look as Cytoscape's own Shift-drag selection box.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const core = (name: string) => (this.cy.style() as any).core(name).value;
+      const rgba = (c: number[]) => `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${core("selection-box-opacity")})`;
       Object.assign(box.style, {
         position: "absolute",
         zIndex: "2",
         pointerEvents: "none",
-        border: `1px solid ${this.theme.selection}`,
-        background: `color-mix(in srgb, ${this.theme.selection} 15%, transparent)`,
+        boxSizing: "border-box",
+        background: rgba(core("selection-box-color")),
+        border: `${core("selection-box-border-width")}px solid ${rgba(core("selection-box-border-color"))}`,
       });
       container.appendChild(box);
       drawBox(start);
