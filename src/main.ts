@@ -1,0 +1,312 @@
+import "./style.css";
+import { initGraphSim } from "./core/graphsim";
+import { ClusterState, type Basis, type Force, type FusionForce, type FusionMode, type FusionType } from "./core/clusterState";
+import { Session, type Operation, type Result } from "./app/session";
+import { GraphView, VOP_COLORS, type LabelMode } from "./app/graphView";
+
+const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
+
+const EXAMPLES: Record<string, string> = {
+  "Line (5)": "ADD_NODE 0 1 2 3 4\nCZ 0 1 1 2 2 3 3 4",
+  "Ring (6)": "ADD_NODE 0 1 2 3 4 5\nCZ 0 1 1 2 2 3 3 4 4 5 5 0",
+  "GHZ star (5)": "ADD_NODE 0 1 2 3 4\nCZ 0 1 0 2 0 3 0 4",
+  "Square lattice 3×3": "ADD_NODE 0 1 2 3 4 5 6 7 8\nCZ 0 1 1 2 3 4 4 5 6 7 7 8\nCZ 0 3 3 6 1 4 4 7 2 5 5 8",
+  "Fusion of two lines": "ADD_NODE 0 1 2 3 4 5\nCZ 0 1 1 2 3 4 4 5\nFUSION_GATE[XXZZ] 2 3",
+};
+
+/** Toolbar button → operation. Measurement and fusion settings are read at click time. */
+function operationFor(id: string): Operation | null {
+  const force = Number($<HTMLSelectElement>("#measure-force").value) as Force;
+  const fusionMode = $<HTMLSelectElement>("#fusion-mode").value as FusionMode;
+  const fusionForce = Number($<HTMLSelectElement>("#fusion-force").value) as FusionForce;
+  if (/^M[XYZ]$/.test(id)) return { kind: "measure", basis: id[1] as Basis, force };
+  if (id.startsWith("F-")) return { kind: "fusion", type: id.slice(2) as FusionType, mode: fusionMode, force: fusionForce };
+  if (["X", "Y", "Z", "H", "S", "S_DAG", "LC", "LCR"].includes(id))
+    return { kind: "single", gate: id as "X" };
+  if (id === "CX" || id === "CZ") return { kind: "pair", gate: id };
+  if (id === "add-node") return { kind: "addNode" };
+  if (id === "remove-node") return { kind: "removeNodes" };
+  if (id === "duplicate") return { kind: "duplicate" };
+  if (id === "add-edge") return { kind: "edges", action: "add" };
+  if (id === "remove-edge") return { kind: "edges", action: "remove" };
+  if (id === "toggle-edge") return { kind: "edges", action: "toggle" };
+  return null;
+}
+
+async function main() {
+  const status = $<HTMLOutputElement>("#status");
+  const show = (r: Result) => {
+    status.textContent = r.message;
+    status.title = r.message;
+    status.className = `status ${r.ok ? "ok" : "error"}`;
+  };
+
+  try {
+    await initGraphSim();
+  } catch (e) {
+    show({ ok: false, message: `Error: could not load the simulator (${e})` });
+    return;
+  }
+
+  let session = new Session();
+  const view = new GraphView($("#canvas"), () => session);
+  let clipboard: number[] = [];
+
+  // Keep the canvas below the toolbar, whatever height the toolbar wraps to.
+  new ResizeObserver(([entry]) => {
+    document.documentElement.style.setProperty("--toolbar-h", `${Math.ceil(entry.contentRect.height + 12)}px`);
+  }).observe($(".toolbar"));
+
+  // ------------------------------------------------------------ refresh UI
+
+  const refresh = (keep: number[] = view.selectedQubits) => {
+    view.render(keep);
+    $<HTMLButtonElement>("#undo").disabled = !session.canUndo;
+    $<HTMLButtonElement>("#redo").disabled = !session.canRedo;
+    $<HTMLTextAreaElement>("#log-output").value = session.log.join("\n");
+    renderStateTable();
+  };
+
+  view.onSelectionChange = () => {
+    const q = view.selectedQubits;
+    const e = view.selectedEdges.length;
+    const parts = [];
+    if (q.length) parts.push(`Selected: ${q.join(", ")}`);
+    if (e) parts.push(`${e} edge${e > 1 ? "s" : ""}`);
+    $("#selection").textContent = parts.length ? parts.join(" · ") : `${session.state.numNodes} qubits · click to select, Ctrl/⌘-click to add`;
+  };
+
+  const renderStateTable = () => {
+    const panelOpen = !$("#panel").hidden && !$('.tab[data-tab="state"]').hidden;
+    if (!panelOpen) return;
+    const s = session.state;
+    const n = s.numNodes;
+    const limit = 300;
+    $("#state-summary").textContent = `${n} qubit${n === 1 ? "" : "s"}, ${s.edges().length} edges.${n > limit ? ` Showing the first ${limit}.` : ""}`;
+    const vops = s.vertexOperators;
+    const adj = s.adjacencyList;
+    const stabs = n <= limit ? s.stabilizers : [];
+    const body = $("#state-table tbody");
+    body.replaceChildren(
+      ...vops.slice(0, limit).map((vop, i) => {
+        const tr = document.createElement("tr");
+        for (const text of [String(i), vop, adj[i].join(", "), stabs[i] ?? ""]) {
+          const td = document.createElement("td");
+          td.textContent = text;
+          tr.append(td);
+        }
+        return tr;
+      }),
+    );
+  };
+
+  const run = (r: Result, keep?: number[]) => {
+    show(r);
+    if (r.ok) refresh(keep);
+  };
+
+  const apply = (op: Operation) => {
+    const sel = view.selectedQubits;
+    const r = session.apply(op, sel, view.selectedEdges);
+    // Keep the selection unless qubits were removed (indices shift).
+    run(r, op.kind === "removeNodes" ? [] : sel);
+  };
+
+  // ------------------------------------------------------------ toolbar
+
+  document.querySelectorAll<HTMLButtonElement>("[data-op]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const op = operationFor(btn.dataset.op!);
+      if (op) apply(op);
+    });
+  });
+
+  $("#undo").addEventListener("click", () => run(session.undo()));
+  $("#redo").addEventListener("click", () => run(session.redo()));
+
+  // ------------------------------------------------------------ side panel
+
+  const panel = $("#panel");
+  const openPanel = (tab?: string) => {
+    panel.hidden = false;
+    $("#open-panel").setAttribute("aria-expanded", "true");
+    if (tab) selectTab(tab);
+    renderStateTable();
+  };
+  const closePanel = () => {
+    panel.hidden = true;
+    $("#open-panel").setAttribute("aria-expanded", "false");
+  };
+  const selectTab = (name: string) => {
+    panel.querySelectorAll<HTMLButtonElement>("[role=tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
+    panel.querySelectorAll<HTMLElement>(".tab").forEach((t) => (t.hidden = t.dataset.tab !== name));
+    renderStateTable();
+  };
+  $("#open-panel").addEventListener("click", () => (panel.hidden ? openPanel() : closePanel()));
+  $("#close-panel").addEventListener("click", closePanel);
+  panel.querySelectorAll<HTMLButtonElement>("[role=tab]").forEach((b) => b.addEventListener("click", () => selectTab(b.dataset.tab!)));
+
+  // Load
+  const loadText = (text: string, layout = true) => {
+    const r = session.loadText(text);
+    show(r);
+    if (!r.ok) return false;
+    refresh([]);
+    const hasPositions = text.trim().startsWith("{") || text.trim().startsWith("[");
+    if (layout && !hasPositions && session.state.numNodes > 0) {
+      const name = session.state.numNodes > 300 ? "grid" : "cose";
+      void view.runLayout(name).then(() => view.fit());
+    } else view.fit();
+    return true;
+  };
+
+  $("#load-button").addEventListener("click", () => loadText($<HTMLTextAreaElement>("#load-input").value));
+  $("#reset-button").addEventListener("click", () => {
+    if (session.state.numNodes > 0 && !confirm("Clear the graph? You can undo this.")) return;
+    run(session.reset(), []);
+  });
+
+  const examples = $("#examples");
+  for (const [name, script] of Object.entries(EXAMPLES)) {
+    const b = document.createElement("button");
+    b.textContent = name;
+    b.addEventListener("click", () => {
+      $<HTMLTextAreaElement>("#load-input").value = script;
+      loadText(script);
+    });
+    examples.append(b);
+  }
+
+  const readFile = async (file: File) => {
+    if (file.size > 20 * 1024 * 1024) return show({ ok: false, message: "Error: file is larger than 20 MB" });
+    loadText(await file.text());
+  };
+  $<HTMLInputElement>("#file-input").addEventListener("change", (e) => {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    if (f) void readFile(f);
+    (e.target as HTMLInputElement).value = "";
+  });
+
+  const dropHint = $("#drop-hint");
+  window.addEventListener("dragover", (e) => {
+    if (!e.dataTransfer?.types.includes("Files")) return;
+    e.preventDefault();
+    dropHint.hidden = false;
+  });
+  window.addEventListener("dragleave", (e) => {
+    if (e.relatedTarget === null) dropHint.hidden = true;
+  });
+  window.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dropHint.hidden = true;
+    const f = e.dataTransfer?.files?.[0];
+    if (f) void readFile(f);
+  });
+
+  // Move log
+  const copyText = async (text: string, what: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      show({ ok: true, message: `Copied ${what}` });
+    } catch {
+      show({ ok: false, message: "Error: the browser did not allow copying" });
+    }
+  };
+  $("#copy-log").addEventListener("click", () => void copyText(session.log.join("\n"), "the move log"));
+  $("#log-to-input").addEventListener("click", () => {
+    $<HTMLTextAreaElement>("#load-input").value = session.log.join("\n");
+    selectTab("load");
+  });
+  $("#copy-link").addEventListener("click", () => {
+    const url = new URL(location.href);
+    url.hash = `script=${encodeURIComponent(session.log.join("\n"))}`;
+    void copyText(url.toString(), "a link that rebuilds this graph");
+  });
+
+  // View
+  $<HTMLSelectElement>("#label-mode").addEventListener("change", (e) => {
+    view.labelMode = (e.target as HTMLSelectElement).value as LabelMode;
+    view.relabel();
+  });
+  $("#run-layout").addEventListener("click", () => void view.runLayout($<HTMLSelectElement>("#layout-name").value));
+  $<HTMLInputElement>("#snap-grid").addEventListener("change", (e) => (view.snapToGrid = (e.target as HTMLInputElement).checked));
+  $("#fit-view").addEventListener("click", () => view.fit());
+
+  const legend = $("#legend");
+  for (const [vop, color] of Object.entries(VOP_COLORS)) {
+    const span = document.createElement("span");
+    const dot = document.createElement("i");
+    dot.style.background = color;
+    span.append(dot, vop);
+    legend.append(span);
+  }
+
+  // Export
+  const download = (name: string, data: string, type: string) => {
+    const a = document.createElement("a");
+    a.href = data.startsWith("data:") ? data : URL.createObjectURL(new Blob([data], { type }));
+    a.download = name;
+    a.click();
+    if (!data.startsWith("data:")) setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  $("#export-json").addEventListener("click", () => download("clustersim.json", JSON.stringify(session.toJSON(), null, 1), "application/json"));
+  $("#export-txt").addEventListener("click", () => download("clustersim.txt", session.log.join("\n") + "\n", "text/plain"));
+  $("#export-svg").addEventListener("click", () => download("clustersim.svg", view.svg(), "image/svg+xml"));
+  $("#export-png").addEventListener("click", () => download("clustersim.png", view.png(), "image/png"));
+
+  // ------------------------------------------------------------ keyboard
+
+  document.addEventListener("keydown", (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest("input, textarea, select, [contenteditable]")) return;
+    const mod = e.ctrlKey || e.metaKey;
+    const key = e.key.toLowerCase();
+    const handled = () => e.preventDefault();
+
+    if (mod && key === "z" && !e.shiftKey) return handled(), run(session.undo());
+    if (mod && (key === "y" || (key === "z" && e.shiftKey))) return handled(), run(session.redo());
+    if (mod && key === "c") {
+      clipboard = view.selectedQubits;
+      show({ ok: true, message: clipboard.length ? `Copied ${clipboard.length} qubit(s); paste with Ctrl+V` : "Nothing selected to copy" });
+      return handled();
+    }
+    if (mod && key === "v") {
+      if (!clipboard.length) return handled(), show({ ok: false, message: "Clipboard is empty" });
+      const valid = clipboard.filter((q) => q < session.state.numNodes);
+      return handled(), run(session.apply({ kind: "duplicate" }, valid), []);
+    }
+    if (mod && key === "a") return handled(), view.selectAll();
+    if (mod || e.altKey) return;
+
+    if (key === "escape") {
+      if (!panel.hidden) closePanel();
+      else view.clearSelection();
+      return handled();
+    }
+    if (key === "backspace" || key === "delete") return handled(), apply({ kind: "removeNodes" });
+    if (key === "n") return handled(), apply({ kind: "addNode" });
+    if (key === "e") return handled(), apply({ kind: "edges", action: e.shiftKey ? "remove" : "toggle" });
+    if (key === "h" && !e.shiftKey) return handled(), apply({ kind: "single", gate: "H" });
+    if (key === "w" && !e.shiftKey) return handled(), apply({ kind: "single", gate: "LC" });
+  });
+
+  // ------------------------------------------------------------ start
+
+  // Share links: #script=<move log>. Also handled when the hash changes on an open page.
+  const sharedScript = () => new URLSearchParams(location.hash.slice(1)).get("script");
+  window.addEventListener("hashchange", () => {
+    const script = sharedScript();
+    if (script) loadText(script);
+  });
+  const shared = sharedScript();
+  if (!(shared && loadText(shared))) {
+    // Start with a small example. It is not an undo step.
+    const { state, log } = ClusterState.fromStringWithLog(EXAMPLES["Line (5)"]);
+    session = new Session(state, [0, 1, 2, 3, 4].map((i) => ({ x: i * 90, y: 0 })), log.split("\n"));
+    refresh([]);
+    view.fit();
+    show({ ok: true, message: "Ready. Select qubits, then apply a gate or measurement." });
+  }
+}
+
+void main();

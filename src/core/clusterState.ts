@@ -1,0 +1,440 @@
+// TypeScript port of clustersim.simulator.ClusterState.
+//
+// A graph state with local Clifford vertex operators (VOPs), simulated by
+// GraphSim compiled to WebAssembly. Qubits are numbered 0..n-1.
+
+import { graphsim, track, untrack, type GraphRegister } from "./graphsim";
+import { formatOp, parseOps } from "./parser";
+
+export type Basis = "X" | "Y" | "Z";
+/** -1 = random outcome, 0 or 1 = forced outcome (ignored if the outcome is determined). */
+export type Force = -1 | 0 | 1;
+export type FusionType = "XXZZ" | "XZZX" | "XYYZ";
+export type FusionMode = "success" | "failure" | "random";
+/** 0: (0,0), 1: (0,1), 2: (1,0), 3: (1,1), -1: random. */
+export type FusionForce = -1 | 0 | 1 | 2 | 3;
+export type Edge = [number, number];
+
+/** Upper bound for states built from user input, so a typo can't freeze the tab. */
+export const MAX_QUBITS = 5000;
+
+const FUSION_FORCES: Record<FusionForce, [Force, Force]> = {
+  0: [0, 0],
+  1: [0, 1],
+  2: [1, 0],
+  3: [1, 1],
+  [-1]: [-1, -1],
+};
+
+export interface NodeLinkJSON {
+  directed: boolean;
+  multigraph: boolean;
+  attrs: unknown;
+  nodes: { id: number; data: { id?: string; vop?: string } | null }[];
+  links: { source: number; target: number; id?: number; data?: unknown }[];
+}
+
+export class ClusterState {
+  private reg: GraphRegister;
+
+  /** A state of `numNodes` qubits, each in |0> with no edges. */
+  constructor(numNodes = 0) {
+    this.reg = track(this, new (graphsim().GraphRegister)(numNodes));
+  }
+
+  private static wrap(reg: GraphRegister): ClusterState {
+    const s = Object.create(ClusterState.prototype) as ClusterState;
+    s.reg = track(s, reg);
+    return s;
+  }
+
+  private replace(reg: GraphRegister): void {
+    untrack(this.reg);
+    this.reg = track(this, reg);
+  }
+
+  /** Free the WebAssembly memory now instead of waiting for garbage collection. */
+  dispose(): void {
+    untrack(this.reg);
+  }
+
+  // ---------------------------------------------------------------- queries
+
+  get numNodes(): number {
+    return this.reg.numQubits();
+  }
+
+  get stabilizers(): string[] {
+    return this.reg.stabilizerList() as string[];
+  }
+
+  get vertexOperators(): string[] {
+    return this.reg.vopList() as string[];
+  }
+
+  /** Sorted neighbor list of every qubit. */
+  get adjacencyList(): number[][] {
+    return this.reg.adjacencyList() as number[][];
+  }
+
+  edges(): Edge[] {
+    const out: Edge[] = [];
+    this.adjacencyList.forEach((nbrs, u) => {
+      for (const v of nbrs) if (u < v) out.push([u, v]);
+    });
+    return out;
+  }
+
+  /** Same graph and same vertex operators (not just the same quantum state). */
+  equals(other: unknown): boolean {
+    return (
+      other instanceof ClusterState &&
+      JSON.stringify(this.vertexOperators) === JSON.stringify(other.vertexOperators) &&
+      JSON.stringify(this.adjacencyList) === JSON.stringify(other.adjacencyList)
+    );
+  }
+
+  copy(): ClusterState {
+    return ClusterState.wrap(this.reg.copy()!);
+  }
+
+  toString(): string {
+    return this.stabilizers.join("\n");
+  }
+
+  // ------------------------------------------------------------ single qubit
+
+  measure(qubit: number, force: Force = -1, basis: Basis = "Z"): number {
+    return this.reg.measure(qubit, force, basis);
+  }
+  MX(qubit: number, force: Force = -1) {
+    return this.measure(qubit, force, "X");
+  }
+  MY(qubit: number, force: Force = -1) {
+    return this.measure(qubit, force, "Y");
+  }
+  MZ(qubit: number, force: Force = -1) {
+    return this.measure(qubit, force, "Z");
+  }
+
+  I(q: number) {
+    this.reg.I(q);
+  }
+  X(q: number) {
+    this.reg.X(q);
+  }
+  Y(q: number) {
+    // Same gate sequence as the Python version, so VOPs match exactly.
+    this.reg.S(q);
+    this.reg.S(q);
+    this.reg.H(q);
+    this.reg.S(q);
+    this.reg.S(q);
+    this.reg.H(q);
+  }
+  Z(q: number) {
+    this.reg.Z(q);
+  }
+  H(q: number) {
+    this.reg.H(q);
+  }
+  S(q: number) {
+    this.reg.S(q);
+  }
+  SH(q: number) {
+    this.reg.H(q);
+    this.reg.S(q);
+  }
+  S_DAG(q: number) {
+    this.reg.S(q);
+    this.reg.S(q);
+    this.reg.S(q);
+  }
+
+  /** Multiply a vertex operator onto a qubit: an index 0..23 or a name like "YC". */
+  applyVOP(qubit: number, vop: number | string): void {
+    if (typeof vop === "number") this.reg.vopInt(qubit, vop);
+    else this.reg.vopName(qubit, vop);
+  }
+
+  /** Local complementation: changes the state. */
+  localComplementation(qubit: number): void {
+    this.reg.localComplementation(qubit);
+  }
+
+  /** Local complementation compensated by local Cliffords: same state, new graph. */
+  localComplementationRewrite(qubit: number): void {
+    this.reg.invertNeighborhood(qubit);
+  }
+
+  // -------------------------------------------------------------- two qubit
+
+  CX(control: number, target: number) {
+    this.reg.CX(control, target);
+  }
+  CZ(control: number, target: number) {
+    this.reg.CZ(control, target);
+  }
+
+  /**
+   * Fusion gate (see arXiv:2312.02377). Measures both qubits.
+   * Returns the two measurement outcomes.
+   */
+  fusionGate(
+    q1: number,
+    q2: number,
+    type: FusionType = "XXZZ",
+    mode: FusionMode = "success",
+    force: FusionForce = 0,
+  ): [number, number] {
+    const pair = FUSION_FORCES[force];
+    if (!pair) throw new Error(`Invalid fusion force ${force}`);
+    const [f1, f2] = pair;
+    if (mode === "random") mode = Math.random() < 0.5 ? "success" : "failure";
+
+    if (mode === "success") {
+      if (type === "XXZZ") this.H(q2);
+      else if (type === "XYYZ") this.S_DAG(q2);
+      else if (type !== "XZZX") throw new Error(`Unknown fusion type ${type}`);
+      this.CZ(q1, q2);
+      return [this.MX(q1, f1), this.MX(q2, f2)];
+    }
+    if (mode === "failure") {
+      if (type === "XXZZ") return [this.MZ(q1, f1), this.MZ(q2, f2)];
+      if (type === "XZZX") return [this.MX(q1, f1), this.MZ(q2, f2)];
+      if (type === "XYYZ") return [this.MZ(q1, f1), this.MY(q2, f2)];
+      throw new Error(`Unknown fusion type ${type}`);
+    }
+    throw new Error(`Unknown fusion mode ${mode}`);
+  }
+
+  // ------------------------------------------------------------ graph edits
+
+  addEdge(a: number, b: number) {
+    this.reg.addEdge(a, b);
+  }
+  removeEdge(a: number, b: number) {
+    this.reg.delEdge(a, b);
+  }
+  toggleEdge(a: number, b: number) {
+    this.reg.toggleEdge(a, b);
+  }
+
+  /** Append a qubit. The default VOP "IA" gives |+>; "YC" gives |0>. Returns its index. */
+  addNode(vop: string = "IA"): number {
+    const idx = this.numNodes;
+    this.H(idx);
+    this.applyVOP(idx, vop);
+    return idx;
+  }
+
+  /** Remove qubits (and their edges). Remaining qubits are renumbered in order. */
+  removeNode(qubits: number | number[]): void {
+    const drop = new Set(Array.isArray(qubits) ? qubits : [qubits]);
+    const keep = [...Array(this.numNodes).keys()].filter((q) => !drop.has(q));
+    this.replace(this.subgraph(keep).detach());
+  }
+
+  /** A new state holding only `targets` (renumbered 0..k-1) and the edges among them. */
+  subgraph(targets?: number[]): ClusterState {
+    const n = this.numNodes;
+    const keep = targets ?? [...Array(n).keys()];
+    const index = new Map<number, number>();
+    keep.forEach((q, i) => {
+      if (q < 0 || q >= n) throw new Error(`Qubit ${q} out of range`);
+      index.set(q, i);
+    });
+    const vops = this.vertexOperators;
+    const edges: Edge[] = [];
+    for (const [u, v] of this.edges()) {
+      if (index.has(u) && index.has(v)) edges.push([index.get(u)!, index.get(v)!]);
+    }
+    return ClusterState.fromGraph(
+      keep.length,
+      edges,
+      keep.map((q) => vops[q]),
+    );
+  }
+
+  /** Append a copy of `targets` (default: every qubit) as new qubits. */
+  duplicate(targets?: number[]): ClusterState {
+    return this.concat(this.subgraph(targets));
+  }
+
+  /** Both states side by side; `other`'s qubits come after this one's. */
+  concat(other: ClusterState): ClusterState {
+    return ClusterState.wrap(this.reg.merge(other.reg)!);
+  }
+
+  // ------------------------------------------------------------ construction
+
+  /** Graph state on `numNodes` qubits with the given edges, then optional VOPs. */
+  static fromGraph(numNodes: number, edges: Iterable<Edge>, vops?: (string | null | undefined)[]): ClusterState {
+    if (numNodes > MAX_QUBITS) throw new Error(`At most ${MAX_QUBITS} qubits are supported`);
+    const s = new ClusterState(numNodes);
+    for (let i = 0; i < numNodes; i++) s.H(i);
+    // All VOPs are the identity here, so CZ reduces to adding an edge.
+    for (const [u, v] of edges) s.toggleEdge(u, v);
+    vops?.forEach((vop, i) => {
+      if (vop) s.applyVOP(i, vop);
+    });
+    return s;
+  }
+
+  static randomGraph(numNodes: number, p = 0.5, localCliffords = false): ClusterState {
+    const edges: Edge[] = [];
+    for (let u = 0; u < numNodes; u++)
+      for (let v = u + 1; v < numNodes; v++) if (Math.random() < p) edges.push([u, v]);
+    const s = ClusterState.fromGraph(numNodes, edges);
+    if (localCliffords) for (let i = 0; i < numNodes; i++) s.applyVOP(i, Math.floor(Math.random() * 24));
+    return s;
+  }
+
+  /**
+   * Build a state by running a script in the text format (see parser.ts).
+   * Returns the state and the normalised script.
+   */
+  static fromStringWithLog(text: string): { state: ClusterState; log: string } {
+    const s = new ClusterState();
+    const log: string[] = [];
+    const pairs = (name: string, qs: number[]): Edge[] => {
+      if (qs.length % 2 !== 0) throw new Error(`${name} requires an even number of qubits.`);
+      const out: Edge[] = [];
+      for (let i = 0; i < qs.length; i += 2) out.push([qs[i], qs[i + 1]]);
+      return out;
+    };
+    const force = (arg: string | null): Force => {
+      if (arg === null) return -1;
+      const f = Number(arg);
+      if (f !== -1 && f !== 0 && f !== 1) throw new Error(`Invalid measurement outcome [${arg}]`);
+      return f;
+    };
+
+    for (const op of parseOps(text)) {
+      const { name, qubits, arg } = op;
+      log.push(formatOp(op));
+      if (Math.max(-1, ...qubits) >= MAX_QUBITS) throw new Error(`At most ${MAX_QUBITS} qubits are supported`);
+
+      switch (name) {
+        case "ADD_NODE":
+          for (const _ of qubits) s.addNode(arg ?? "IA");
+          break;
+        case "REMOVE_NODE":
+          s.removeNode(qubits);
+          break;
+        case "H":
+        case "X":
+        case "Y":
+        case "Z":
+        case "S":
+        case "S_DAG":
+          for (const q of qubits) s[name](q);
+          break;
+        case "MX":
+        case "MY":
+        case "MZ":
+          for (const q of qubits) s[name](q, force(arg));
+          break;
+        case "LC":
+          for (const q of qubits) s.localComplementation(q);
+          break;
+        case "LCR":
+          for (const q of qubits) s.localComplementationRewrite(q);
+          break;
+        case "CZ":
+        case "CX":
+          for (const [a, b] of pairs(name, qubits)) s[name](a, b);
+          break;
+        case "ADD_EDGE":
+        case "REMOVE_EDGE":
+        case "TOGGLE_EDGE": {
+          const method = name === "ADD_EDGE" ? "addEdge" : name === "REMOVE_EDGE" ? "removeEdge" : "toggleEdge";
+          for (let i = 0; i < qubits.length; i++)
+            for (let j = i + 1; j < qubits.length; j++) s[method](qubits[i], qubits[j]);
+          break;
+        }
+        case "FUSION_GATE":
+          // Consecutive pairs, matching how the app applies fusions to a selection.
+          for (const [a, b] of pairs(name, qubits)) s.fusionGate(a, b, (arg ?? "XXZZ") as FusionType);
+          break;
+        case "DUPLICATE": {
+          if (s.numNodes + qubits.length > MAX_QUBITS) throw new Error(`At most ${MAX_QUBITS} qubits are supported`);
+          s.replace(s.duplicate(qubits).detach());
+          break;
+        }
+        default:
+          throw new Error(`Unknown operation: ${name}`);
+      }
+    }
+    return { state: s, log: log.join("\n") };
+  }
+
+  static fromString(text: string): ClusterState {
+    return ClusterState.fromStringWithLog(text).state;
+  }
+
+  /** Hand over the register to another owner; this wrapper must not be used afterwards. */
+  private detach(): GraphRegister {
+    const reg = this.reg.copy()!;
+    this.dispose();
+    return reg;
+  }
+
+  // ----------------------------------------------------------- import/export
+
+  /** Same node-link JSON as the Python version (rustworkx.node_link_json). */
+  toJSON(): NodeLinkJSON {
+    const vops = this.vertexOperators;
+    return {
+      directed: false,
+      multigraph: false,
+      attrs: null,
+      nodes: vops.map((vop, i) => ({ id: i, data: { id: String(i), vop } })),
+      links: this.edges().map(([source, target], id) => ({ source, target, id, data: null })),
+    };
+  }
+
+  /**
+   * Load node-link JSON (as written by toJSON or the Python app) or
+   * Cytoscape JSON ({elements: {nodes, edges}} or a flat elements array).
+   */
+  static fromJSON(input: string | object): ClusterState {
+    const data: any = typeof input === "string" ? JSON.parse(input) : input;
+
+    if (Array.isArray(data?.nodes) && Array.isArray(data?.links)) {
+      const index = new Map<number, number>();
+      data.nodes.forEach((n: any, i: number) => index.set(Number(n.id), i));
+      const edges = data.links.map((l: any): Edge => [index.get(Number(l.source))!, index.get(Number(l.target))!]);
+      return ClusterState.fromGraph(
+        data.nodes.length,
+        edges,
+        data.nodes.map((n: any) => n.data?.vop),
+      );
+    }
+
+    const elements: any[] | null = Array.isArray(data)
+      ? data
+      : data?.elements
+        ? [...(data.elements.nodes ?? []), ...(data.elements.edges ?? [])]
+        : null;
+    if (elements) {
+      const nodes = elements.filter((e) => e?.data && e.data.source === undefined);
+      const index = new Map<string, number>();
+      nodes.forEach((n, i) => index.set(String(n.data.id), i));
+      const edges = elements
+        .filter((e) => e?.data?.source !== undefined)
+        .map((e): Edge => {
+          const u = index.get(String(e.data.source));
+          const v = index.get(String(e.data.target));
+          if (u === undefined || v === undefined) throw new Error("Edge refers to an unknown node");
+          return [u, v];
+        });
+      return ClusterState.fromGraph(
+        nodes.length,
+        edges,
+        nodes.map((n) => n.data.vop),
+      );
+    }
+    throw new Error("Unrecognised JSON: expected node-link or Cytoscape format");
+  }
+}
