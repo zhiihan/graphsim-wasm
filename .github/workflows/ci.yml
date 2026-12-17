@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Type check, test and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  wasm:
+    name: WebAssembly module matches GraphSim
+    runs-on: ubuntu-latest
+    env:
+      EMSDK_VERSION: "7.0.5"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Install Emscripten
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$HOME/emsdk"
+          "$HOME/emsdk/emsdk" install "$EMSDK_VERSION"
+          "$HOME/emsdk/emsdk" activate "$EMSDK_VERSION"
+
+      - name: Rebuild src/wasm from the GraphSim submodule
+        run: |
+          source "$HOME/emsdk/emsdk_env.sh"
+          bash wasm/build.sh
+
+      - name: Check the committed module is up to date
+        run: |
+          if ! git diff --exit-code --stat src/wasm; then
+            echo "::error::src/wasm is out of date with the GraphSim submodule; run npm run build:wasm (Emscripten $EMSDK_VERSION) and commit the result."
+            exit 1
+          fi

@@ -1,0 +1,237 @@
+// Cytoscape.js view of a Session: draws qubits and edges, tracks the
+// selection in click order, and writes dragged positions back.
+
+import cytoscape, { type Core, type NodeSingular } from "cytoscape";
+import type { Position, Session } from "./session";
+
+export type LabelMode = "vop" | "index" | "both" | "none";
+
+/** Same palette as the Dash app (figure_2d.py). */
+export const VOP_COLORS: Record<string, string> = {
+  IA: "#93C5FD", IB: "#60A5FA", IC: "#3B82F6", ID: "#2563EB", IE: "#1D4ED8", IF: "#1F3A8A",
+  XA: "#6EE7B7", XB: "#34D399", XC: "#10B981", XD: "#059669", XE: "#166534", XF: "#14532D",
+  YA: "#FCD34D", YB: "#FBBF24", YC: "#F59E0B", YD: "#EA580C", YE: "#C2410C", YF: "#9A3412",
+  ZA: "#DDD6FE", ZB: "#C084FC", ZC: "#A855F7", ZD: "#9333EA", ZE: "#7E22CE", ZF: "#581C87",
+};
+
+const DARK = new Set(["IE", "IF", "XE", "XF", "YE", "YF", "ZE", "ZF", "ID", "XD", "ZD"]);
+
+const GRID = 25;
+
+export class GraphView {
+  readonly cy: Core;
+  labelMode: LabelMode = "vop";
+  snapToGrid = false;
+  /** Selected qubits in the order they were selected. */
+  private order: number[] = [];
+  onSelectionChange: () => void = () => {};
+
+  constructor(
+    container: HTMLElement,
+    private session: () => Session,
+  ) {
+    this.cy = cytoscape({
+      container,
+      wheelSensitivity: 0.3,
+      minZoom: 0.1,
+      maxZoom: 10,
+      boxSelectionEnabled: true,
+      // Click selects one element; Ctrl/Cmd/Shift-click adds; modifier-drag box-selects.
+      selectionType: "single",
+      style: [
+        {
+          selector: "node",
+          style: {
+            "background-color": "data(color)",
+            "border-width": 2,
+            "border-color": "#000",
+            label: "data(label)",
+            "text-wrap": "wrap",
+            "text-valign": "center",
+            "text-halign": "center",
+            "font-size": 11,
+            "font-family": "SFMono-Regular, Menlo, Consolas, monospace",
+            color: "data(textColor)",
+            width: 34,
+            height: 34,
+          },
+        },
+        {
+          selector: "node:selected",
+          style: { "border-width": 4, "border-color": "#dc3545", "overlay-opacity": 0 },
+        },
+        {
+          selector: "edge",
+          style: { width: 2.5, "line-color": "#6b7280", "curve-style": "straight" },
+        },
+        {
+          selector: "edge:selected",
+          style: { "line-color": "#dc3545", width: 4 },
+        },
+      ],
+    });
+
+    this.cy.on("select", "node", (e) => {
+      const q = Number(e.target.id());
+      if (!this.order.includes(q)) this.order.push(q);
+      this.onSelectionChange();
+    });
+    this.cy.on("unselect", "node", (e) => {
+      const q = Number(e.target.id());
+      this.order = this.order.filter((x) => x !== q);
+      this.onSelectionChange();
+    });
+    this.cy.on("select unselect", "edge", () => this.onSelectionChange());
+
+    this.cy.on("dragfree", "node", (e) => {
+      const node: NodeSingular = e.target;
+      let pos = node.position();
+      if (this.snapToGrid) {
+        pos = { x: Math.round(pos.x / GRID) * GRID, y: Math.round(pos.y / GRID) * GRID };
+        node.position(pos);
+      }
+      this.session().setPosition(Number(node.id()), pos);
+    });
+  }
+
+  get selectedQubits(): number[] {
+    return [...this.order];
+  }
+
+  get selectedEdges(): [number, number][] {
+    return this.cy
+      .edges(":selected")
+      .map((e) => [Number(e.source().id()), Number(e.target().id())] as [number, number]);
+  }
+
+  /** Redraw from the session. `keep` is the selection to restore (in order). */
+  render(keep: number[] = []) {
+    const s = this.session();
+    const vops = s.state.vertexOperators;
+    const edges = s.state.edges();
+    const firstDraw = this.cy.nodes().length === 0;
+
+    this.order = [];
+    this.cy.batch(() => {
+      this.cy.elements().remove();
+      this.cy.add([
+        ...vops.map((vop, i) => ({
+          group: "nodes" as const,
+          data: {
+            id: String(i),
+            vop,
+            label: this.label(i, vop),
+            color: VOP_COLORS[vop] ?? "#ccc",
+            textColor: DARK.has(vop) ? "#fff" : "#111",
+          },
+          position: { ...s.positions[i] },
+        })),
+        ...edges.map(([u, v]) => ({
+          group: "edges" as const,
+          data: { id: `e${u}-${v}`, source: String(u), target: String(v) },
+        })),
+      ]);
+    });
+    for (const q of keep) {
+      if (q < vops.length) this.cy.getElementById(String(q)).select();
+    }
+    if (firstDraw && vops.length) this.fit();
+    this.onSelectionChange();
+  }
+
+  private label(i: number, vop: string): string {
+    switch (this.labelMode) {
+      case "vop":
+        return vop;
+      case "index":
+        return String(i);
+      case "both":
+        return `${i}\n${vop}`;
+      default:
+        return "";
+    }
+  }
+
+  relabel() {
+    this.cy.nodes().forEach((n) => {
+      n.data("label", this.label(Number(n.id()), n.data("vop")));
+    });
+  }
+
+  selectAll() {
+    this.cy.nodes().select();
+  }
+
+  clearSelection() {
+    this.cy.$(":selected").unselect();
+  }
+
+  fit() {
+    this.cy.fit(undefined, 40);
+    if (this.cy.zoom() > 2) {
+      this.cy.zoom(2);
+      this.cy.center();
+    }
+  }
+
+  /** Run a Cytoscape layout and store the resulting positions. */
+  runLayout(name: string): Promise<void> {
+    return new Promise((resolve) => {
+      const layout = this.cy.layout({ name, animate: false, fit: true, padding: 40 } as cytoscape.LayoutOptions);
+      layout.one("layoutstop", () => {
+        const s = this.session();
+        this.cy.nodes().forEach((n) => s.setPosition(Number(n.id()), n.position()));
+        resolve();
+      });
+      layout.run();
+    });
+  }
+
+  png(): string {
+    return this.cy.png({ full: true, scale: 2, bg: "#ffffff" });
+  }
+
+  /** Standalone SVG of the current drawing. */
+  svg(): string {
+    const nodes = this.cy.nodes();
+    if (nodes.length === 0) return `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>`;
+    const r = 17;
+    const bb = nodes.boundingBox({ includeLabels: false });
+    const pad = 20;
+    const x0 = bb.x1 - pad;
+    const y0 = bb.y1 - pad;
+    const w = bb.w + 2 * pad;
+    const h = bb.h + 2 * pad;
+    const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    const pos = (id: string): Position => this.cy.getElementById(id).position();
+    const lines = this.cy
+      .edges()
+      .map((e) => {
+        const a = pos(e.source().id());
+        const b = pos(e.target().id());
+        return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
+      })
+      .join("\n    ");
+    const circles = nodes
+      .map((n) => {
+        const p = n.position();
+        const label = String(n.data("label") ?? "")
+          .split("\n")
+          .map((t, i, all) => `<tspan x="${p.x}" dy="${i === 0 ? (1 - all.length) * 0.6 + 0.35 : 1.2}em">${esc(t)}</tspan>`)
+          .join("");
+        return `<circle cx="${p.x}" cy="${p.y}" r="${r}" fill="${n.data("color")}"/><text x="${p.x}" y="${p.y}" fill="${n.data("textColor")}">${label}</text>`;
+      })
+      .join("\n    ");
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${y0} ${w} ${h}" width="${w}" height="${h}">
+  <rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="#fff"/>
+  <g stroke="#6b7280" stroke-width="2.5">
+    ${lines}
+  </g>
+  <g stroke="#000" stroke-width="2" font-family="Menlo, Consolas, monospace" font-size="11" text-anchor="middle">
+    ${circles.replace(/<text /g, '<text stroke="none" ')}
+  </g>
+</svg>
+`;
+  }
+}
+
