@@ -51,6 +51,7 @@ export class GraphView {
       style: this.stylesheet(),
     });
     this.enableMiddleMousePan(container);
+    this.enableRightButtonAsShiftLeft(container);
 
     this.cy.on("select", "node", (e) => {
       const q = Number(e.target.id());
@@ -111,6 +112,61 @@ export class GraphView {
     container.addEventListener("auxclick", (e) => {
       if (e.button === 1) e.preventDefault();
     });
+  }
+
+  /**
+   * Right-button click and drag behave exactly like Shift+left: a click adds to
+   * the selection and a drag on the background box-selects. The real right-button
+   * events are swallowed and replayed to Cytoscape as Shift+left-button events.
+   */
+  private enableRightButtonAsShiftLeft(container: HTMLElement) {
+    let active = false;
+
+    const replay = (e: MouseEvent, type: string, buttons: number) => {
+      e.preventDefault();
+      e.stopPropagation();
+      e.target?.dispatchEvent(
+        new MouseEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          view: window,
+          clientX: e.clientX,
+          clientY: e.clientY,
+          screenX: e.screenX,
+          screenY: e.screenY,
+          ctrlKey: e.ctrlKey,
+          metaKey: e.metaKey,
+          altKey: e.altKey,
+          shiftKey: true,
+          button: 0,
+          buttons,
+        }),
+      );
+    };
+    const move = (e: MouseEvent) => {
+      if (e.isTrusted) replay(e, "mousemove", 1);
+    };
+    const up = (e: MouseEvent) => {
+      if (!e.isTrusted || e.button !== 2) return;
+      active = false;
+      window.removeEventListener("mousemove", move, true);
+      window.removeEventListener("mouseup", up, true);
+      replay(e, "mouseup", 0);
+    };
+
+    container.addEventListener(
+      "mousedown",
+      (e) => {
+        if (!e.isTrusted || e.button !== 2 || active) return;
+        active = true;
+        window.addEventListener("mousemove", move, true);
+        window.addEventListener("mouseup", up, true);
+        replay(e, "mousedown", 1);
+      },
+      true,
+    );
+    // No browser context menu on the graph, including when a drag ends there.
+    container.addEventListener("contextmenu", (e) => e.preventDefault());
   }
 
   private stylesheet(): cytoscape.StylesheetStyle[] {
