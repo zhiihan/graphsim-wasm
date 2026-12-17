@@ -249,6 +249,7 @@ async function main() {
     view.nodeStyle = style;
     nodeStyle.value = style;
     $("#node-style-hint").hidden = style !== "stabilizer";
+    $("#vop-style-hint").hidden = style !== "vop";
     try {
       localStorage.setItem(NODE_STYLE_KEY, style);
     } catch {
