@@ -50,6 +50,7 @@ export class GraphView {
       selectionType: "single",
       style: this.stylesheet(),
     });
+    this.enableMiddleMousePan(container);
 
     this.cy.on("select", "node", (e) => {
       const q = Number(e.target.id());
@@ -71,6 +72,44 @@ export class GraphView {
         node.position(pos);
       }
       this.session().setPosition(Number(node.id()), pos);
+    });
+  }
+
+  /** Holding the middle mouse button and dragging pans the camera, over nodes too. */
+  private enableMiddleMousePan(container: HTMLElement) {
+    let last: { x: number; y: number } | null = null;
+
+    const move = (e: MouseEvent) => {
+      if (!last) return;
+      this.cy.panBy({ x: e.clientX - last.x, y: e.clientY - last.y });
+      last = { x: e.clientX, y: e.clientY };
+    };
+    const stop = (e: MouseEvent) => {
+      if (e.button !== 1 || !last) return;
+      last = null;
+      container.style.cursor = "";
+      window.removeEventListener("mousemove", move, true);
+      window.removeEventListener("mouseup", stop, true);
+    };
+
+    // Capture phase, so Cytoscape never sees the middle-button gesture, and
+    // preventDefault stops the browser's middle-click autoscroll.
+    container.addEventListener(
+      "mousedown",
+      (e) => {
+        if (e.button !== 1) return;
+        e.preventDefault();
+        e.stopPropagation();
+        last = { x: e.clientX, y: e.clientY };
+        container.style.cursor = "grabbing";
+        window.addEventListener("mousemove", move, true);
+        window.addEventListener("mouseup", stop, true);
+      },
+      true,
+    );
+    // Some browsers open links or paste on middle click; nothing here should.
+    container.addEventListener("auxclick", (e) => {
+      if (e.button === 1) e.preventDefault();
     });
   }
 
