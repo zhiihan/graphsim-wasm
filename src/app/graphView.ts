@@ -3,18 +3,9 @@
 
 import cytoscape, { type Core, type NodeSingular } from "cytoscape";
 import type { Position, Session } from "./session";
+import { cloneTheme, DEFAULT_PRESET, PRESETS, textColorOn, type Theme } from "./palette";
 
 export type LabelMode = "vop" | "index" | "both" | "none";
-
-/** Same palette as the Dash app (figure_2d.py). */
-export const VOP_COLORS: Record<string, string> = {
-  IA: "#93C5FD", IB: "#60A5FA", IC: "#3B82F6", ID: "#2563EB", IE: "#1D4ED8", IF: "#1F3A8A",
-  XA: "#6EE7B7", XB: "#34D399", XC: "#10B981", XD: "#059669", XE: "#166534", XF: "#14532D",
-  YA: "#FCD34D", YB: "#FBBF24", YC: "#F59E0B", YD: "#EA580C", YE: "#C2410C", YF: "#9A3412",
-  ZA: "#DDD6FE", ZB: "#C084FC", ZC: "#A855F7", ZD: "#9333EA", ZE: "#7E22CE", ZF: "#581C87",
-};
-
-const DARK = new Set(["IE", "IF", "XE", "XF", "YE", "YF", "ZE", "ZF", "ID", "XD", "ZD"]);
 
 const GRID = 25;
 
@@ -25,6 +16,7 @@ export class GraphView {
   /** Selected qubits in the order they were selected. */
   private order: number[] = [];
   onSelectionChange: () => void = () => {};
+  private theme: Theme = cloneTheme(PRESETS[DEFAULT_PRESET].theme);
 
   constructor(
     container: HTMLElement,
@@ -38,37 +30,7 @@ export class GraphView {
       boxSelectionEnabled: true,
       // Click selects one element; Ctrl/Cmd/Shift-click adds; modifier-drag box-selects.
       selectionType: "single",
-      style: [
-        {
-          selector: "node",
-          style: {
-            "background-color": "data(color)",
-            "border-width": 2,
-            "border-color": "#000",
-            label: "data(label)",
-            "text-wrap": "wrap",
-            "text-valign": "center",
-            "text-halign": "center",
-            "font-size": 11,
-            "font-family": "SFMono-Regular, Menlo, Consolas, monospace",
-            color: "data(textColor)",
-            width: 34,
-            height: 34,
-          },
-        },
-        {
-          selector: "node:selected",
-          style: { "border-width": 4, "border-color": "#dc3545", "overlay-opacity": 0 },
-        },
-        {
-          selector: "edge",
-          style: { width: 2.5, "line-color": "#6b7280", "curve-style": "straight" },
-        },
-        {
-          selector: "edge:selected",
-          style: { "line-color": "#dc3545", width: 4 },
-        },
-      ],
+      style: this.stylesheet(),
     });
 
     this.cy.on("select", "node", (e) => {
@@ -92,6 +54,61 @@ export class GraphView {
       }
       this.session().setPosition(Number(node.id()), pos);
     });
+  }
+
+  private stylesheet(): cytoscape.StylesheetStyle[] {
+    const t = this.theme;
+    return [
+      {
+        selector: "node",
+        style: {
+          "background-color": "data(color)",
+          "border-width": 2,
+          "border-color": t.border,
+          label: "data(label)",
+          "text-wrap": "wrap",
+          "text-valign": "center",
+          "text-halign": "center",
+          "font-size": 11,
+          "font-family": "SFMono-Regular, Menlo, Consolas, monospace",
+          color: "data(textColor)",
+          width: 34,
+          height: 34,
+        },
+      },
+      {
+        selector: "node:selected",
+        style: { "border-width": 4, "border-color": t.selection, "overlay-opacity": 0 },
+      },
+      {
+        selector: "edge",
+        style: { width: 2.5, "line-color": t.edge, "curve-style": "straight" },
+      },
+      {
+        selector: "edge:selected",
+        style: { "line-color": t.selection, width: 4 },
+      },
+    ];
+  }
+
+  get colors(): Theme {
+    return cloneTheme(this.theme);
+  }
+
+  /** Change the colours and repaint without touching positions or the selection. */
+  setTheme(theme: Theme) {
+    this.theme = cloneTheme(theme);
+    this.cy.style(this.stylesheet());
+    this.cy.batch(() => {
+      this.cy.nodes().forEach((n) => {
+        const fill = this.fill(n.data("vop"));
+        n.data({ color: fill, textColor: textColorOn(fill) });
+      });
+    });
+  }
+
+  private fill(vop: string): string {
+    return this.theme.vop[vop] ?? "#cccccc";
   }
 
   get selectedQubits(): number[] {
@@ -121,8 +138,8 @@ export class GraphView {
             id: String(i),
             vop,
             label: this.label(i, vop),
-            color: VOP_COLORS[vop] ?? "#ccc",
-            textColor: DARK.has(vop) ? "#fff" : "#111",
+            color: this.fill(vop),
+            textColor: textColorOn(this.fill(vop)),
           },
           position: { ...s.positions[i] },
         })),
@@ -188,7 +205,7 @@ export class GraphView {
   }
 
   png(): string {
-    return this.cy.png({ full: true, scale: 2, bg: "#ffffff" });
+    return this.cy.png({ full: true, scale: 2, bg: this.theme.background });
   }
 
   /** Standalone SVG of the current drawing. */
@@ -223,11 +240,11 @@ export class GraphView {
       })
       .join("\n    ");
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${y0} ${w} ${h}" width="${w}" height="${h}">
-  <rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="#fff"/>
-  <g stroke="#6b7280" stroke-width="2.5">
+  <rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="${this.theme.background}"/>
+  <g stroke="${this.theme.edge}" stroke-width="2.5">
     ${lines}
   </g>
-  <g stroke="#000" stroke-width="2" font-family="Menlo, Consolas, monospace" font-size="11" text-anchor="middle">
+  <g stroke="${this.theme.border}" stroke-width="2" font-family="Menlo, Consolas, monospace" font-size="11" text-anchor="middle">
     ${circles.replace(/<text /g, '<text stroke="none" ')}
   </g>
 </svg>

@@ -175,8 +175,18 @@
             <button id="export-svg">SVG</button>
             <button id="export-png">PNG</button>
           </div>
-          <h3>Vertex operator colours</h3>
-          <div id="legend" class="legend"></div>
+          <h3>Colours</h3>
+          <label class="field">Palette
+            <select id="palette-preset"></select>
+          </label>
+          <div id="ui-colors" class="swatches"></div>
+          <p class="hint">Vertex operators: click a colour to change it.</p>
+          <div id="legend" class="legend swatches"></div>
+          <div class="buttons">
+            <button id="palette-reset" title="Go back to the default palette">Reset colours</button>
+            <button id="palette-save" title="Download these colours as a JSON file">Save palette</button>
+            <label class="button" title="Load colours from a palette JSON file">Load palette…<input id="palette-file" type="file" accept=".json,application/json" hidden /></label>
+          </div>
         </section>
 
         <section class="tab" data-tab="help" hidden>
