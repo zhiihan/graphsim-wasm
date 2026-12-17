@@ -1,11 +1,13 @@
 """Generate parity fixtures: random scripts run through the Python ClusterState.
 
-Run from the repository root:
+Needs the Python ClusterState from zhiihan/ClusterSim, installed with
+GraphSim 0.4.0 or later. From this repository's root, with a ClusterSim
+checkout next to it:
 
-    uv run python web/test/gen_parity_fixtures.py
+    uv run --project ../ClusterSim python test/gen_parity_fixtures.py
 
-Writes web/test/fixtures/parity.json, which test/parity.test.ts replays
-through the TypeScript/WebAssembly port.
+Writes test/fixtures/parity.json, which test/parity.test.ts replays through
+the TypeScript/WebAssembly port.
 
 Three kinds of script:
 
