@@ -7,18 +7,19 @@ Run from the repository root:
 Writes web/test/fixtures/parity.json, which test/parity.test.ts replays
 through the TypeScript/WebAssembly port.
 
-Two kinds of script:
+Three kinds of script:
 
 * "physical": a graph is built first, then only gates, measurements and
-  fusions. The resulting quantum state must match.
-* "graph": graph edits (edges, LC), local Cliffords and local complementations only. The
-  graph representation (adjacency and VOPs) must match exactly.
+  fusions.
+* "graph": graph edits (edges, LC), local Cliffords, duplicates and removals.
+* "mixed": all of the above, interleaved.
 
-They are kept apart because CZ, CX and measurements can leave GraphSim with
-different but equivalent graphs depending on hash-set iteration order, which
-differs between C++ standard libraries (libstdc++ for the Linux wheel, libc++
-for macOS and WebAssembly). Edge edits and LC act on the graph, not the state,
-so after such a step they can give different states on different platforms.
+For every kind the graph representation (adjacency and VOPs) must match
+exactly, not just the quantum state. This needs GraphSim 0.4.0 or later,
+which picks the lowest-numbered neighbor where it has a choice; older versions
+took the first one in a hash set, whose order differs between C++ standard
+libraries (libstdc++ for the Linux wheel, libc++ for WebAssembly), so "mixed"
+scripts could give different states on different platforms.
 """
 
 import json
@@ -81,12 +82,45 @@ def graph_script(rng: random.Random) -> str:
     return "\n".join(lines)
 
 
-def main(count: int = 300, seed: int = 1234) -> None:
+def mixed_script(rng: random.Random) -> str:
+    n = rng.randint(2, 9)
+    lines = [f"ADD_NODE {' '.join(map(str, range(n)))}"]
+    for _ in range(rng.randint(5, 60)):
+        kind = rng.random()
+        if kind < 0.3:
+            op = rng.choice(SINGLE)
+            qs = rng.sample(range(n), rng.randint(1, min(3, n)))
+            lines.append(f"{op} {' '.join(map(str, qs))}")
+        elif kind < 0.5:
+            a, b = rng.sample(range(n), 2)
+            lines.append(f"{rng.choice(['CZ', 'CX'])} {a} {b}")
+        elif kind < 0.7:
+            a, b = rng.sample(range(n), 2)
+            lines.append(f"{rng.choice(EDGE_EDITS)} {a} {b}")
+        elif kind < 0.85:
+            lines.append(f"M{rng.choice('XYZ')}[{rng.randint(0, 1)}] {rng.randrange(n)}")
+        elif kind < 0.92:
+            a, b = rng.sample(range(n), 2)
+            lines.append(f"FUSION_GATE[{rng.choice(['XXZZ', 'XZZX', 'XYYZ'])}] {a} {b}")
+        elif kind < 0.96 and n < 14:
+            qs = sorted(rng.sample(range(n), rng.randint(1, min(3, n))))
+            lines.append(f"DUPLICATE {' '.join(map(str, qs))}")
+            n += len(qs)
+        elif n > 3:
+            lines.append(f"REMOVE_NODE {rng.randrange(n)}")
+            n -= 1
+    return "\n".join(lines)
+
+
+SCRIPTS = {"physical": physical_script, "graph": graph_script, "mixed": mixed_script}
+
+
+def main(count: int = 450, seed: int = 1234) -> None:
     rng = random.Random(seed)
     cases = []
     for i in range(count):
-        kind = "physical" if i % 2 == 0 else "graph"
-        script = physical_script(rng) if kind == "physical" else graph_script(rng)
+        kind = list(SCRIPTS)[i % len(SCRIPTS)]
+        script = SCRIPTS[kind](rng)
         state = ClusterState.from_string(script)
         cases.append(
             {
