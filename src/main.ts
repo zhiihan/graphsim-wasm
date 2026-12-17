@@ -2,7 +2,7 @@ import "./style.css";
 import { initGraphSim } from "./core/graphsim";
 import { ClusterState, type Basis, type Force, type FusionForce, type FusionMode, type FusionType } from "./core/clusterState";
 import { Session, type Operation, type Result } from "./app/session";
-import { GraphView, type LabelMode } from "./app/graphView";
+import { GraphView, type LabelMode, type NodeStyle } from "./app/graphView";
 import {
   DEFAULT_PRESET,
   PRESETS,
@@ -84,7 +84,11 @@ async function main() {
     const parts = [];
     if (q.length) parts.push(`Selected: ${q.join(", ")}`);
     if (e) parts.push(`${e} edge${e > 1 ? "s" : ""}`);
-    $("#selection").textContent = parts.length ? parts.join(" · ") : `${session.state.numNodes} qubits · click to select, Ctrl/⌘-click to add`;
+    if (!parts.length) parts.push(`${session.state.numNodes} qubits · click to select, Ctrl/⌘-click to add`);
+    if (view.rewrites === null) parts.push("could not draw the stabilizer graph, showing VOPs");
+    else if (view.rewrites.length)
+      parts.push(`drawn after ${view.rewrites.length} local complementation${view.rewrites.length > 1 ? "s" : ""}`);
+    $("#selection").textContent = parts.join(" · ");
   };
 
   const renderStateTable = () => {
@@ -239,6 +243,27 @@ async function main() {
     view.labelMode = (e.target as HTMLSelectElement).value as LabelMode;
     view.relabel();
   });
+  const NODE_STYLE_KEY = "graphsim-wasm.nodeStyle";
+  const nodeStyle = $<HTMLSelectElement>("#node-style");
+  const setNodeStyle = (style: NodeStyle) => {
+    view.nodeStyle = style;
+    nodeStyle.value = style;
+    $("#node-style-hint").hidden = style !== "stabilizer";
+    try {
+      localStorage.setItem(NODE_STYLE_KEY, style);
+    } catch {
+      // Storage unavailable: the choice lasts for this page only.
+    }
+  };
+  nodeStyle.addEventListener("change", () => {
+    setNodeStyle(nodeStyle.value as NodeStyle);
+    refresh();
+  });
+  try {
+    if (localStorage.getItem(NODE_STYLE_KEY) === "stabilizer") setNodeStyle("stabilizer");
+  } catch {
+    // Ignore unreadable storage.
+  }
   $("#run-layout").addEventListener("click", () => void view.runLayout($<HTMLSelectElement>("#layout-name").value));
   $<HTMLInputElement>("#snap-grid").addEventListener("change", (e) => (view.snapToGrid = (e.target as HTMLInputElement).checked));
   $("#fit-view").addEventListener("click", () => view.fit());

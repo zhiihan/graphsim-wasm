@@ -146,6 +146,13 @@
         </section>
 
         <section class="tab" data-tab="view" hidden>
+          <label class="field">Draw nodes as
+            <select id="node-style">
+              <option value="vop">Coloured by vertex operator</option>
+              <option value="stabilizer">Stabilizer graph (hollow nodes, loops, signs)</option>
+            </select>
+          </label>
+          <p class="hint" id="node-style-hint" hidden>As in Elliott, Eastin and Caves, <a href="https://arxiv.org/abs/quant-ph/0703278" target="_blank" rel="noopener">quant-ph/0703278</a>: each qubit starts in |+&gt;, edges are CZ gates, then a minus sign is Z, a loop is S and a hollow node is H, applied in that order. VOPs with permutation D or F have no such drawing, so the graph is redrawn with local complementations (same state, different edges); those edges can't be selected.</p>
           <label class="field">Node labels
             <select id="label-mode">
               <option value="vop">Vertex operator</option>

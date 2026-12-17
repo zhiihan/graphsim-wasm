@@ -4,8 +4,18 @@
 import cytoscape, { type Core, type NodeSingular } from "cytoscape";
 import type { Position, Session } from "./session";
 import { cloneTheme, DEFAULT_PRESET, PRESETS, textColorOn, type Theme } from "./palette";
+import { stabilizerGraph } from "../core/stabilizerGraph";
 
 export type LabelMode = "vop" | "index" | "both" | "none";
+/** "vop": coloured nodes with VOP labels. "stabilizer": Elliott–Eastin–Caves stabilizer graph. */
+export type NodeStyle = "vop" | "stabilizer";
+
+interface NodeData {
+  vop: string;
+  hollow?: boolean;
+  loop?: boolean;
+  negative?: boolean;
+}
 
 const GRID = 25;
 
@@ -13,6 +23,13 @@ export class GraphView {
   readonly cy: Core;
   labelMode: LabelMode = "vop";
   snapToGrid = false;
+  nodeStyle: NodeStyle = "vop";
+  /**
+   * In the stabilizer-graph style: qubits where a local complementation was
+   * applied to draw the graph, or null when the drawing failed and fell back
+   * to the VOP style.
+   */
+  rewrites: number[] | null = [];
   /** Selected qubits in the order they were selected. */
   private order: number[] = [];
   onSelectionChange: () => void = () => {};
@@ -88,6 +105,19 @@ export class GraphView {
         selector: "edge:selected",
         style: { "line-color": t.selection, width: 4 },
       },
+      {
+        selector: "edge.loop",
+        style: {
+          "curve-style": "bezier",
+          "loop-direction": "0deg",
+          "loop-sweep": "-60deg",
+          "control-point-step-size": 46,
+        },
+      },
+      {
+        selector: "node.stabilizer",
+        style: { "font-size": 18, "font-weight": "bold" },
+      },
     ];
   }
 
@@ -101,14 +131,16 @@ export class GraphView {
     this.cy.style(this.stylesheet());
     this.cy.batch(() => {
       this.cy.nodes().forEach((n) => {
-        const fill = this.fill(n.data("vop"));
-        n.data({ color: fill, textColor: textColorOn(fill) });
+        n.data(this.paint(Number(n.id()), n.data()));
       });
     });
   }
 
-  private fill(vop: string): string {
-    return this.theme.vop[vop] ?? "#cccccc";
+  /** Fill, label colour and label of a node. */
+  private paint(i: number, d: NodeData) {
+    const color =
+      d.hollow === undefined ? (this.theme.vop[d.vop] ?? "#cccccc") : d.hollow ? this.theme.background : this.theme.border;
+    return { color, textColor: textColorOn(color), label: this.label(i, d) };
   }
 
   get selectedQubits(): number[] {
@@ -125,27 +157,47 @@ export class GraphView {
   render(keep: number[] = []) {
     const s = this.session();
     const vops = s.state.vertexOperators;
-    const edges = s.state.edges();
     const firstDraw = this.cy.nodes().length === 0;
+
+    let nodes: NodeData[] = vops.map((vop) => ({ vop }));
+    let edges = s.state.edges();
+    let loops: number[] = [];
+    let edgesSelectable = true;
+    this.rewrites = [];
+    if (this.nodeStyle === "stabilizer") {
+      try {
+        const g = stabilizerGraph(s.state);
+        nodes = g.nodes.map((n, i) => ({ vop: vops[i], ...n }));
+        edges = g.edges;
+        loops = g.nodes.flatMap((n, i) => (n.loop ? [i] : []));
+        this.rewrites = g.rewrites;
+        // Edges drawn after a rewrite are not the stored graph's, so editing them would be misleading.
+        edgesSelectable = g.rewrites.length === 0;
+      } catch {
+        this.rewrites = null;
+      }
+    }
 
     this.order = [];
     this.cy.batch(() => {
       this.cy.elements().remove();
       this.cy.add([
-        ...vops.map((vop, i) => ({
+        ...nodes.map((d, i) => ({
           group: "nodes" as const,
-          data: {
-            id: String(i),
-            vop,
-            label: this.label(i, vop),
-            color: this.fill(vop),
-            textColor: textColorOn(this.fill(vop)),
-          },
+          data: { id: String(i), ...d, ...this.paint(i, d) },
+          classes: d.hollow === undefined ? "" : "stabilizer",
           position: { ...s.positions[i] },
         })),
         ...edges.map(([u, v]) => ({
           group: "edges" as const,
           data: { id: `e${u}-${v}`, source: String(u), target: String(v) },
+          selectable: edgesSelectable,
+        })),
+        ...loops.map((i) => ({
+          group: "edges" as const,
+          data: { id: `l${i}`, source: String(i), target: String(i) },
+          classes: "loop",
+          selectable: false,
         })),
       ]);
     });
@@ -156,14 +208,20 @@ export class GraphView {
     this.onSelectionChange();
   }
 
-  private label(i: number, vop: string): string {
+  private label(i: number, d: NodeData): string {
+    if (d.hollow !== undefined) {
+      // Stabilizer graph: the sign is part of the drawing, so it stays whatever the label mode.
+      const sign = d.negative ? "−" : "";
+      if (this.labelMode === "index" || this.labelMode === "both") return sign ? `${i}\n${sign}` : String(i);
+      return sign;
+    }
     switch (this.labelMode) {
       case "vop":
-        return vop;
+        return d.vop;
       case "index":
         return String(i);
       case "both":
-        return `${i}\n${vop}`;
+        return `${i}\n${d.vop}`;
       default:
         return "";
     }
@@ -171,7 +229,7 @@ export class GraphView {
 
   relabel() {
     this.cy.nodes().forEach((n) => {
-      n.data("label", this.label(Number(n.id()), n.data("vop")));
+      n.data("label", this.label(Number(n.id()), n.data()));
     });
   }
 
@@ -222,11 +280,18 @@ export class GraphView {
     const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
     const pos = (id: string): Position => this.cy.getElementById(id).position();
     const lines = this.cy
-      .edges()
+      .edges(":simple")
       .map((e) => {
         const a = pos(e.source().id());
         const b = pos(e.target().id());
         return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
+      })
+      .join("\n    ");
+    const loops = this.cy
+      .edges(".loop")
+      .map((e) => {
+        const p = e.source().position();
+        return `<circle cx="${p.x}" cy="${p.y - r - 7}" r="11" fill="none"/>`;
       })
       .join("\n    ");
     const circles = nodes
@@ -243,6 +308,7 @@ export class GraphView {
   <rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="${this.theme.background}"/>
   <g stroke="${this.theme.edge}" stroke-width="2.5">
     ${lines}
+    ${loops}
   </g>
   <g stroke="${this.theme.border}" stroke-width="2" font-family="Menlo, Consolas, monospace" font-size="11" text-anchor="middle">
     ${circles.replace(/<text /g, '<text stroke="none" ')}
