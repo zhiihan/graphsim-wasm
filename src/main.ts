@@ -999,15 +999,6 @@ async function main() {
         label: "Node labels",
         items: optionsOf("#label-mode", $<HTMLSelectElement>("#label-mode").value, (v) => setControl("#label-mode", v)),
       },
-      {
-        kind: "submenu",
-        label: "Colours",
-        items: [
-          ...optionsOf("#palette-preset", $<HTMLSelectElement>("#palette-preset").value, (v) => setControl("#palette-preset", v)),
-          { kind: "separator" },
-          { label: "Edit colours…", run: () => openPanel("view") },
-        ],
-      },
       { kind: "separator" },
       {
         kind: "submenu",
