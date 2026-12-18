@@ -13,7 +13,7 @@ and Python and will be deprecated.
 
 - **Desktop-style layout**: File, Edit, View, Apply, Represent and Help menus at
   the top left, the operations toolbar below them, and a docked side panel on the
-  right (State, Drawing, Styles and Groups tabs) that you can resize by dragging its
+  right (State, Notation, Styles and Groups tabs) that you can resize by dragging its
   edge, or hide with View > Side panel (Ctrl+Shift+P). The menus are split by
   what you want to do: *Apply* changes the state (every gate, measurement and
   fusion with its shortcut, local complementation, qubits and edges),
@@ -21,7 +21,7 @@ and Python and will be deprecated.
   forms, LC rewrite, stabilizer graph or VOP colours, ZX colours), and *View*
   is the interface (panels, labels, layout, zoom). The move log, script loader
   and help open as dialogs from the menus.
-- **Two ways to show a state** (Drawing tab or the Represent menu):
+- **Two ways to show a state** (Notation tab or the Represent menu):
   - *Coloured by vertex operator*: each qubit is filled with the colour of its
     vertex operator (VOP). VOP names follow S. Anders, *Classical Simulation of
     Quantum Systems*, PhD thesis, University of Innsbruck (2007), Section 2.2

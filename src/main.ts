@@ -33,6 +33,15 @@ const EXAMPLES: Record<string, string> = {
   "Square lattice 3×3": "ADD_NODE 0 1 2 3 4 5 6 7 8\nCZ 0 1 1 2 3 4 4 5 6 7 7 8\nCZ 0 3 3 6 1 4 4 7 2 5 5 8",
 };
 
+/** Layouts for View > Layout, in menu order. */
+const LAYOUT_NAMES: [LayoutName, string][] = [
+  ["force", "Force-directed"],
+  ["circle", "Circle"],
+  ["grid", "Grid"],
+  ["tree", "Tree"],
+  ["rings", "Rings by distance from the centre"],
+];
+
 /** Toolbar button → operation. Measurement and fusion settings are read at click time. */
 function operationFor(id: string): Operation | null {
   const force = Number($<HTMLSelectElement>("#measure-force").value) as Force;
@@ -473,8 +482,6 @@ async function main() {
   } catch {
     // Ignore unreadable storage.
   }
-  $("#run-layout").addEventListener("click", () => view.runLayout($<HTMLSelectElement>("#layout-name").value as LayoutName));
-  $<HTMLInputElement>("#snap-grid").addEventListener("change", (e) => (view.snapToGrid = (e.target as HTMLInputElement).checked));
 
   // ------------------------------------------------------------ styles and labels
 
@@ -1015,7 +1022,7 @@ async function main() {
       return [
         { label: "Side panel", checked: panelPrefs.open, shortcut: `${mod}⇧P`, run: togglePanel },
         tab("State table", "state"),
-        tab("Drawing", "view"),
+        tab("Notation", "view"),
         tab("Styles and labels", "styles"),
         tab("Groups", "groups"),
         { label: "Move log…", run: () => openDialog("log") },
@@ -1028,15 +1035,9 @@ async function main() {
         {
           kind: "submenu",
           label: "Layout",
-          items: [...$<HTMLSelectElement>("#layout-name").options].map((o) => ({
-            label: o.text,
-            run: () => {
-              $<HTMLSelectElement>("#layout-name").value = o.value;
-              view.runLayout(o.value as LayoutName);
-            },
-          })),
+          items: LAYOUT_NAMES.map(([name, label]) => ({ label, run: () => view.runLayout(name) })),
         },
-        { label: "Snap to grid", checked: view.snapToGrid, run: () => setControl("#snap-grid", !view.snapToGrid) },
+        { label: "Snap to grid", checked: view.snapToGrid, run: () => (view.snapToGrid = !view.snapToGrid) },
         { label: "Fit to screen", run: () => view.fit() },
       ];
     },

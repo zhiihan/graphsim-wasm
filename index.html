@@ -114,7 +114,7 @@
           <div class="panel-head border-bottom">
             <nav class="nav nav-underline tabs" role="tablist">
               <button type="button" class="nav-link active" role="tab" data-tab="state" title="Each qubit's VOP and stabilizer" aria-selected="true">State</button>
-              <button type="button" class="nav-link" role="tab" data-tab="view" title="Drawing style, layout and colours" aria-selected="false">Drawing</button>
+              <button type="button" class="nav-link" role="tab" data-tab="view" title="How the state is written: stabilizer graph or VOP colours, ZX colours, labels and palette" aria-selected="false">Notation</button>
               <button type="button" class="nav-link" role="tab" data-tab="styles" id="styles-tab" title="Named node styles and labels" aria-selected="false">Styles</button>
               <button type="button" class="nav-link" role="tab" data-tab="groups" title="Groups of qubits that move together" aria-selected="false">Groups</button>
             </nav>
@@ -140,19 +140,6 @@
                 <option value="none">None</option>
               </select>
             </label>
-            <label class="field form-label">Layout
-              <span class="inline-row">
-                <select class="form-select form-select-sm" id="layout-name">
-                  <option value="force">Force-directed</option>
-                  <option value="circle">Circle</option>
-                  <option value="grid">Grid</option>
-                  <option value="tree">Tree</option>
-                  <option value="rings">Rings by distance from the centre</option>
-                </select>
-                <button type="button" class="btn btn-sm btn-outline-primary" id="run-layout" title="Arrange the nodes with this layout">Apply</button>
-              </span>
-            </label>
-            <div class="form-check"><input class="form-check-input" type="checkbox" id="snap-grid" /><label class="form-check-label" for="snap-grid">Snap nodes to grid when dragging</label></div>
             <h3 class="section-title">Colours</h3>
             <label class="field form-label">Palette
               <select class="form-select form-select-sm" id="palette-preset"></select>
