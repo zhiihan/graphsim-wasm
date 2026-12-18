@@ -90,6 +90,14 @@ const G: Record<string, M> = {
   Z: [[1, 0], [0, 0], [0, 0], [-1, 0]],
 };
 const word = (w: string) => [...w].reduce((m, g) => mm(m, G[g]), G.I);
+/** √P = exp(-iπ/4 P) = (I - iP)/√2, and √P† = (I + iP)/√2. */
+const root = (p: string, sign: number): M => G.I.map(([re], i) => [r * re + sign * r * G[p][i][1], -sign * r * G[p][i][0]]) as M;
+for (const p of ["X", "Y", "Z"]) {
+  G[`√${p}`] = root(p, 1);
+  G[`√${p}†`] = root(p, -1);
+}
+/** A space-separated product such as "√Z X", read left to right. */
+const gates = (w: string) => w.split(" ").reduce((m, g) => mm(m, G[g]), G.I);
 /** Equal up to a global phase: |<A, B>| = 2 for unitaries. */
 const samePhase = (a: M, b: M) => {
   let re = 0;
@@ -136,6 +144,21 @@ const close = (a: M, b: M) => a.every((c, i) => Math.abs(c[0] - b[i][0]) < 1e-9 
 describe("Clifford table", () => {
   it("lists the 24 VOPs with the checked gate words", () => {
     expect(Object.fromEntries(CLIFFORDS.map((c) => [c.name, c.word]))).toEqual(VOP_WORDS);
+  });
+
+  it("√X, √Y and √Z are quarter turns, with √Z = S", () => {
+    expect(samePhase(G["√Z"], G.S)).toBe(true);
+    for (const p of ["X", "Y", "Z"]) {
+      expect(samePhase(mm(G[`√${p}`], G[`√${p}`]), G[p])).toBe(true);
+      expect(close(mm(G[`√${p}`], G[`√${p}†`]), G.I)).toBe(true);
+    }
+  });
+
+  it.each(CLIFFORDS.map((c) => [c.name, c] as const))("%s has the same operator in all three columns", (_, c) => {
+    expect(c.sh).toMatch(/^(I|[HS]+)$/);
+    expect(samePhase(word(c.sh), word(c.word)), "sh").toBe(true);
+    expect(c.gates.split(" ").length).toBeLessThanOrEqual(2);
+    expect(samePhase(gates(c.gates), word(c.word)), "gates").toBe(true);
   });
 
   it.each(CLIFFORDS.map((c) => [c.name, c] as const))("%s conjugates X, Y, Z as listed", (_, c) => {

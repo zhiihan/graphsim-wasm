@@ -42,7 +42,7 @@ and Python and will be deprecated.
   palette can be saved to and loaded from a JSON file. The palette and the
   *Show state as* choice are remembered in the browser.
 - **Vertex operator table** under Help > Vertex operator table: all 24
-  VOPs as H/S gate words, how they map X, Y and Z, and how each is drawn in a
+  VOPs as at most two Pauli gates or square roots of them, as H/S words, how they map X, Y and Z, and how each is drawn in a
   stabilizer graph.
 - Gates, measurements, fusions, edge edits and local complementations, with a
   move log, undo/redo, share links and SVG/PNG export.

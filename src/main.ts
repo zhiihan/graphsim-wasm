@@ -679,14 +679,14 @@ async function main() {
 
   // Help: table of the 24 vertex operators.
   $("#clifford-table tbody").replaceChildren(
-    ...CLIFFORDS.map(({ name, word, conj }) => {
+    ...CLIFFORDS.map(({ name, sh, gates, conj }) => {
       const dec = DECORATIONS[name];
       const drawing = dec
         ? [dec.hollow ? "hollow" : "solid", dec.loop && "loop", dec.z && "−", dec.x && "neighbours −"].filter(Boolean).join(", ")
         : "needs LC";
       const alias = CLIFFORD_ALIASES[name];
       const tr = document.createElement("tr");
-      for (const text of [alias ? `${name} (${alias})` : name, word, ...conj.map((c) => c.replace("-", "−")), drawing]) {
+      for (const text of [alias ? `${name} (${alias})` : name, gates, sh, ...conj.map((c) => c.replace("-", "−")), drawing]) {
         const td = document.createElement("td");
         td.textContent = text;
         tr.append(td);
