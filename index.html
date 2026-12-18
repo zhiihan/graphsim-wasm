@@ -75,14 +75,14 @@
         <section class="group">
           <h2>Clifford gates</h2>
           <div class="buttons grid4">
-            <button data-op="X" title="Pauli X">X</button>
-            <button data-op="Y" title="Pauli Y">Y</button>
-            <button data-op="Z" title="Pauli Z">Z</button>
+            <button data-op="X" title="Pauli X (X)">X</button>
+            <button data-op="Y" title="Pauli Y (Y)">Y</button>
+            <button data-op="Z" title="Pauli Z (Z)">Z</button>
             <button data-op="H" title="Hadamard (H)">H</button>
-            <button data-op="S" title="Phase gate S">S</button>
-            <button data-op="S_DAG" title="S dagger">S†</button>
-            <button data-op="CX" title="Controlled X on pairs (control, target) in selection order">CX</button>
-            <button data-op="CZ" title="Controlled Z on pairs in selection order">CZ</button>
+            <button data-op="S" title="Phase gate S (S)">S</button>
+            <button data-op="S_DAG" title="S dagger (A)">S†</button>
+            <button data-op="CX" title="Controlled X on pairs (control, target) in selection order (hold C, press X)">CX</button>
+            <button data-op="CZ" title="Controlled Z on pairs in selection order (hold C, press Z)">CZ</button>
           </div>
         </section>
 
@@ -270,7 +270,12 @@
             <tr><td><kbd>E</kbd></td><td>Toggle edges</td></tr>
             <tr><td><kbd>Shift</kbd>+<kbd>E</kbd></td><td>Delete edges</td></tr>
             <tr><td><kbd>H</kbd></td><td>Hadamard</td></tr>
+            <tr><td><kbd>X</kbd> / <kbd>Y</kbd> / <kbd>Z</kbd></td><td>Pauli X / Y / Z</td></tr>
+            <tr><td><kbd>S</kbd> / <kbd>A</kbd></td><td>S / S†</td></tr>
+            <tr><td><kbd>C</kbd>+<kbd>X</kbd></td><td>CX on pairs (hold C, press X)</td></tr>
+            <tr><td><kbd>C</kbd>+<kbd>Z</kbd></td><td>CZ on pairs (hold C, press Z)</td></tr>
             <tr><td><kbd>W</kbd></td><td>Local complementation</td></tr>
+            <tr><td><kbd>Q</kbd></td><td>LC rewrite</td></tr>
             <tr><td><kbd>Backspace</kbd>/<kbd>Delete</kbd></td><td>Delete selected qubits</td></tr>
             <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>V</kbd></td><td>Copy / paste qubits</td></tr>
             <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></td><td>Undo / redo</td></tr>
