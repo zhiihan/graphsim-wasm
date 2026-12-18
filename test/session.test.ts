@@ -353,30 +353,33 @@ describe("Reduced and canonical forms", () => {
     expect(s.state.vertexOperators).toEqual(["YC", "YC", "IA"]);
     expect(s.state.adjacencyList).toEqual([[2], [2], [0, 1]]);
     expect(canonicalStabilizers(s.state.stabilizers)).toEqual(before);
-    expect(s.log.at(-1)).toBe("CANONICALIZE");
+    expect(s.log.some((l) => /REDUCE|CANONICALIZE/.test(l))).toBe(false);
     s.undo();
     expect(s.state.isCanonical).toBe(false);
   });
 
-  it("reduces, and the log replays", () => {
+  it("reduces without writing to the move log", () => {
     const s = ghz();
     s.apply({ kind: "single", gate: "LCR" }, [1]);
     s.apply({ kind: "single", gate: "S" }, [2]);
     expect(s.state.isReduced).toBe(false);
+    const log = [...s.log];
+    const before = canonicalStabilizers(s.state.stabilizers);
     s.apply({ kind: "transform", form: "reduced" }, [0]);
     expect(s.state.isReduced).toBe(true);
-    expect(s.log.at(-1)).toBe("REDUCE");
+    expect(s.log).toEqual(log);
+    // The log still replays to the same state, just not the same graph.
     const replay = ClusterState.fromString(s.log.join("\n"));
-    expect(replay.equals(s.state)).toBe(true);
+    expect(canonicalStabilizers(replay.stabilizers)).toEqual(before);
   });
 
   it("does nothing, and adds no undo step, when already in that form", () => {
     const s = ghz();
     s.apply({ kind: "transform", form: "canonical" }, []);
-    const steps = s.log.length;
     const r = s.apply({ kind: "transform", form: "canonical" }, []);
     expect(r).toEqual({ ok: true, message: "Already in canonical form" });
-    expect(s.log.length).toBe(steps);
+    s.undo();
+    expect(s.state.isCanonical).toBe(false);
   });
 
   it("states reached by different routes have the same canonical form", () => {

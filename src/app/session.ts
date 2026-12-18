@@ -564,7 +564,10 @@ export class Session {
     return [...new Set(qubits)].filter((q) => Number.isInteger(q) && q >= 0 && q < n);
   }
 
-  /** Rewrite the graph and VOPs into reduced or canonical form, keeping the state. */
+  /**
+   * Rewrite the graph and VOPs into reduced or canonical form, keeping the
+   * state. Undoable, but not written to the move log.
+   */
   private transform(form: "reduced" | "canonical"): Result {
     const s = this.state;
     if (s.numNodes === 0) return { ok: false, message: "The graph is empty" };
@@ -573,7 +576,6 @@ export class Session {
     return this.transaction(() => {
       if (form === "reduced") s.reduce();
       else s.canonicalize();
-      this.log.push(form === "reduced" ? "REDUCE" : "CANONICALIZE");
       return `Rewrote the graph in ${form} form (same state)`;
     });
   }
