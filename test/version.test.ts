@@ -10,6 +10,7 @@ describe("Help > Version", () => {
     expect(byLabel["Built"].value).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d UTC$/);
     expect(byLabel[`GraphSim (${graphsim.package})`].value).toBe(graphsim.version);
     expect(byLabel["GraphSim commit"].href).toBe(`https://github.com/zhiihan/GraphSim/commit/${graphsim.commit}`);
+    expect(byLabel["GraphSim docs"].href).toBe("https://graphsim.readthedocs.io/en/latest/");
     expect(byLabel["Browser"].value).toBe("TestBrowser/1.0");
   });
 
