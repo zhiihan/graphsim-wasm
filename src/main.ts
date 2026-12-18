@@ -887,8 +887,11 @@ async function main() {
   };
   const pasteQubits = () => {
     if (!clipboard.length) return show({ ok: false, message: "Clipboard is empty" });
-    const valid = clipboard.filter((q) => q < session.state.numNodes);
-    run(session.apply({ kind: "duplicate" }, valid), []);
+    const n = session.state.numNodes;
+    const valid = clipboard.filter((q) => q < n);
+    // The copies are appended after the existing qubits; select them so they
+    // can be moved or pasted from straight away.
+    run(session.apply({ kind: "duplicate" }, valid), valid.map((_, i) => n + i));
   };
 
   // ------------------------------------------------------------ menu bar
