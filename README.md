@@ -52,7 +52,7 @@ npm run dev        # http://localhost:5173
 ```
 
 ```bash
-npm test           # unit tests, and parity tests against the Python ClusterState
+npm test           # unit tests
 npm run build      # static site in dist/
 ```
 
@@ -75,7 +75,7 @@ works from a sub-folder. Pushes to `main` deploy it to GitHub Pages.
 | `src/app/graphView.ts` | Cytoscape.js drawing, selection order, SVG/PNG export |
 | `src/app/palette.ts` | Colour presets, palette JSON import/export, text contrast |
 | `src/main.ts`, `index.html`, `src/style.css` | The page |
-| `test/` | Vitest tests: parity with the Python `ClusterState`, the VOP table and stabilizer graphs (checked against 2×2 matrices), palettes, the session |
+| `test/` | Vitest tests: `ClusterState`, the VOP table and stabilizer graphs (checked against 2×2 matrices), palettes, the session |
 
 ## Updating GraphSim
 
