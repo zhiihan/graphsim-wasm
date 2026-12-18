@@ -185,6 +185,117 @@ describe("Session styles and labels", () => {
   });
 });
 
+describe("Session groups", () => {
+  it("groups, moves and ungroups qubits; empty groups go away", () => {
+    const s = lineSession(4);
+    const log = [...s.log];
+    const r = s.group([0, 1]);
+    expect(r.ok).toBe(true);
+    expect(s.groups.map((g) => g.name)).toEqual(["Group 1"]);
+    expect(s.qubitsInGroup(r.id!)).toEqual([0, 1]);
+    const r2 = s.group([1, 2], "Pair");
+    expect(s.groupOf).toEqual([r.id, r2.id, r2.id, null]);
+    expect(s.addToGroup([3], r.id!).ok).toBe(true);
+    expect(s.qubitsInGroup(r.id!)).toEqual([0, 3]);
+    expect(s.ungroup([0, 3]).ok).toBe(true);
+    expect(s.groups.map((g) => g.name)).toEqual(["Pair"]);
+    expect(s.ungroup([0]).ok).toBe(false);
+    expect(s.log).toEqual(log);
+    s.undo();
+    expect(s.groups.length).toBe(2);
+    expect(s.deleteGroup(r2.id!).ok).toBe(true);
+    expect(s.groupOf).toEqual([r.id, null, null, r.id]);
+  });
+
+  it("renames and recolours groups", () => {
+    const s = lineSession(3);
+    const a = s.group([0]).id!;
+    s.group([1], "B");
+    expect(s.updateGroup(a, { name: "B", color: "#00FF00" }).ok).toBe(true);
+    expect(s.groupById(a)).toMatchObject({ name: "B 2", color: "#00ff00" });
+    expect(s.updateGroup(a, { name: "  ", color: "green" }).ok).toBe(false);
+  });
+
+  it("follows qubits through add, remove and duplicate", () => {
+    const s = lineSession(4);
+    const g = s.group([1, 2], "Pair").id!;
+    s.apply({ kind: "addNode" }, [1]);
+    expect(s.groupOf[4]).toBeNull();
+    s.apply({ kind: "duplicate" }, [2, 3]);
+    expect(s.groups.map((x) => x.name)).toEqual(["Pair", "Pair copy"]);
+    expect(s.groupOf.slice(5)).toEqual([s.groups[1].id, null]);
+    s.apply({ kind: "removeNodes" }, [1, 2]);
+    expect(s.groups.map((x) => x.name)).toEqual(["Pair copy"]);
+    expect(s.qubitsInGroup(g)).toEqual([]);
+    expect(s.groupOf.length).toBe(s.state.numNodes);
+  });
+
+  it("round-trips groups through JSON", () => {
+    const s = lineSession(3);
+    s.group([0, 2], "Ends");
+    const json = JSON.stringify(s.toJSON());
+    expect(JSON.parse(json).attrs.groups).toEqual(s.groups);
+    const t = new Session();
+    expect(t.loadText(json).ok).toBe(true);
+    expect(t.groups).toEqual(s.groups);
+    expect(t.groupOf).toEqual(s.groupOf);
+    // No groups, no attrs.
+    expect(lineSession(2).toJSON().attrs).toBeNull();
+  });
+
+  it("drops unknown group ids when loading", () => {
+    const s = lineSession(2);
+    s.group([0]);
+    const data = s.toJSON() as any;
+    data.nodes[1].data.group = "nope";
+    data.attrs.groups.push({ id: "empty", name: "Empty" });
+    const t = new Session();
+    t.loadText(JSON.stringify(data));
+    expect(t.groupOf).toEqual(["g1", null]);
+    expect(t.groups.map((g) => g.id)).toEqual(["g1"]);
+  });
+
+  it("imports a JSON graph next to the current one as a group", () => {
+    const s = lineSession(3);
+    s.positions = [0, 1, 2].map((i) => ({ x: i * 100, y: 0 }));
+    const other = lineSession(2);
+    other.apply({ kind: "single", gate: "S" }, [0]);
+    other.positions = [{ x: -50, y: 10 }, { x: 50, y: 10 }];
+    other.setLabel([1], "out");
+    other.assignStyle([0], "input");
+    const r = s.importJSON(JSON.stringify(other.toJSON()), "wire.json");
+    expect(r.ok).toBe(true);
+    expect(s.state.numNodes).toBe(5);
+    expect(s.state.vertexOperators.slice(3)).toEqual(other.state.vertexOperators);
+    expect(s.state.edges()).toContainEqual([3, 4]);
+    expect(s.positions.slice(3)).toEqual([{ x: 300, y: 0 }, { x: 400, y: 0 }]);
+    expect(s.labelOf.slice(3)).toEqual([null, "out"]);
+    expect(s.styleOf.slice(3)).toEqual(["input", null]);
+    expect(s.styles.length).toBe(3);
+    expect(s.groups.map((g) => g.name)).toEqual(["wire.json"]);
+    expect(s.qubitsInGroup(s.groups[0].id)).toEqual([3, 4]);
+    // The move log still rebuilds the state.
+    const replay = ClusterState.fromString(s.log.join("\n"));
+    expect(canonicalStabilizers(replay.stabilizers)).toEqual(canonicalStabilizers(s.state.stabilizers));
+    s.undo();
+    expect(s.state.numNodes).toBe(3);
+    expect(s.groups).toEqual([]);
+  });
+
+  it("keeps the imported file's own groups, under new ids", () => {
+    const s = lineSession(2);
+    s.group([0, 1], "Left");
+    const other = lineSession(3);
+    other.group([0, 1], "Left");
+    expect(s.importJSON(JSON.stringify(other.toJSON())).ok).toBe(true);
+    expect(s.groups.map((g) => g.name)).toEqual(["Left", "Left 2"]);
+    expect(s.groups[0].color).not.toBe(s.groups[1].color);
+    expect(s.groupOf).toEqual(["g1", "g1", "g2", "g2", null]);
+    expect(s.importJSON("ADD_NODE 0").ok).toBe(false);
+    expect(s.importJSON(JSON.stringify(new Session().toJSON())).ok).toBe(false);
+  });
+});
+
 describe("Session.toCSV", () => {
   it("writes one row per qubit with VOP, neighbours and stabilizer", () => {
     const s = lineSession(3);

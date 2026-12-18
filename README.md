@@ -13,7 +13,7 @@ and Python and will be deprecated.
 
 - **Desktop-style layout**: File, Edit, View and Help menus at the top left,
   the operations toolbar below them, and a docked format panel on the right
-  (View, Styles and State tabs) that you can resize by dragging its edge, or
+  (State, View, Styles and Groups tabs) that you can resize by dragging its edge, or
   hide with View > Format panel (Ctrl+Shift+P). The move log, script loader
   and help open as dialogs from the menus.
 - **Two ways to show a state** (View tab, *Show state as*):
@@ -35,6 +35,17 @@ and Python and will be deprecated.
   it on a touch screen, for a menu to style or label it. Styles and labels are
   saved in the JSON export (not in scripts or share links), and the SVG export
   draws the shapes and a legend.
+- **Groups** (Groups tab): select qubits and press G (or Edit > Group, or
+  Group in the right-click menu) to draw a named box around them. Click the
+  box to select the whole group, drag it to move the qubits together, and
+  rename or recolour it in the Groups tab. Shift+G ungroups. A qubit is in at
+  most one group, and copying grouped qubits makes a new group. Groups are
+  saved in the JSON export and drawn in the SVG and PNG exports.
+- **Import JSON** (File > Import JSON…): adds the graph in a JSON file next to
+  the current one instead of replacing it, with its positions, styles, labels
+  and groups. A file with no groups comes in as one new group named after the
+  file. The move log gets the new qubits and edges, so it still rebuilds the
+  state.
 - **Colour palettes**: the default, *By Clifford structure*, gives each
   permutation (A–F) its own colour and each sign symbol (I, X, Y, Z) a shade.
   There are also *By sign symbol*, *Classic (Dash app)*, *Colour-blind safe*,
@@ -74,7 +85,8 @@ works from a sub-folder. Pushes to `main` deploy it to GitHub Pages.
 | `src/core/` | `ClusterState` (port of ClusterSim's Python `ClusterState`), the script parser, stabilizer canonical form |
 | `src/core/clifford.ts` | The 24 VOPs in Anders' notation: gate words and Pauli conjugations |
 | `src/core/stabilizerGraph.ts` | Turns a state into an Elliott–Eastin–Caves stabilizer graph |
-| `src/app/session.ts` | Editing session: state, positions, qubit styles and labels, move log, undo/redo (no DOM) |
+| `src/app/session.ts` | Editing session: state, positions, qubit styles, labels and groups, move log, undo/redo (no DOM) |
+| `src/app/qubitGroups.ts` | Named qubit groups: ids, names, colours, parsing |
 | `src/app/qubitStyles.ts` | Named qubit styles for the Custom drawing: parsing, shapes as SVG |
 | `src/app/contextMenu.ts` | The right-click / long-press menu |
 | `src/app/graphView.ts` | Cytoscape.js drawing, selection order, SVG/PNG export |

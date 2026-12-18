@@ -232,7 +232,7 @@ async function main() {
   window.addEventListener("resize", () => setPanelWidth(panelPrefs.width, false));
   resizer.setAttribute("aria-valuemin", "240");
   setPanelWidth(panelPrefs.width, false);
-  selectTab(["state", "view", "styles"].includes(panelPrefs.tab) ? panelPrefs.tab : "state");
+  selectTab(["state", "view", "styles", "groups"].includes(panelPrefs.tab) ? panelPrefs.tab : "state");
   setPanelOpen(panelPrefs.open);
 
   // ------------------------------------------------------------ dialogs
@@ -292,6 +292,25 @@ async function main() {
     if (file.size > 20 * 1024 * 1024) return show({ ok: false, message: "Error: file is larger than 20 MB" });
     loadText(await file.text());
   };
+  /** Add the graph in a JSON file to the current one (see Session.importJSON). */
+  const importFile = async (file: File) => {
+    if (file.size > 20 * 1024 * 1024) return show({ ok: false, message: "Error: file is larger than 20 MB" });
+    const name = file.name.replace(/\.json$/i, "");
+    const before = session.state.numNodes;
+    const r = session.importJSON(await file.text(), name);
+    show(r);
+    if (!r.ok) return;
+    const dialog = $<HTMLDialogElement>("#dialog-load");
+    if (dialog.open) dialog.close();
+    const added = [...Array(session.state.numNodes - before).keys()].map((i) => before + i);
+    refresh(added);
+    view.fit();
+  };
+  $<HTMLInputElement>("#import-input").addEventListener("change", (e) => {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    if (f) void importFile(f);
+    (e.target as HTMLInputElement).value = "";
+  });
   $<HTMLInputElement>("#file-input").addEventListener("change", (e) => {
     const f = (e.target as HTMLInputElement).files?.[0];
     if (f) void readFile(f);
@@ -520,7 +539,128 @@ async function main() {
     run(session.setLabel(view.selectedQubits, null));
   });
 
-  /** Right-click (or long-press) menu: styles and labels. */
+  // ------------------------------------------------------------ groups
+
+  const qubitGroup = $<HTMLSelectElement>("#qubit-group");
+  const groupSelection = (qs = view.selectedQubits) => {
+    if (!qs.length) return show({ ok: false, message: "Select one or more qubits to group" });
+    run(session.group(qs), qs);
+  };
+  const ungroupSelection = (qs = view.selectedQubits) => {
+    if (!qs.length) return show({ ok: false, message: "Select the qubits to ungroup" });
+    run(session.ungroup(qs), qs);
+  };
+  const selectGroup = (id: string) => {
+    const qs = session.qubitsInGroup(id);
+    view.clearSelection();
+    for (const q of qs) view.cy.getElementById(String(q)).select();
+    show({ ok: true, message: `Selected ${session.groupById(id)?.name} (${qs.length} qubit${qs.length === 1 ? "" : "s"})` });
+  };
+  /** The groups of `qs`, each once, in qubit order. */
+  const groupsOf = (qs: number[]) => [...new Set(qs.map((q) => session.groupOf[q]).filter((g): g is string => g != null))];
+
+  const renderGroups = () => {
+    $("#group-empty").hidden = session.groups.length > 0;
+    $("#group-list").replaceChildren(
+      ...session.groups.map((g) => {
+        const row = document.createElement("div");
+        row.className = "group-row";
+        const color = document.createElement("input");
+        color.type = "color";
+        color.value = g.color;
+        color.title = `Box colour of ${g.name}`;
+        color.addEventListener("change", () => run(session.updateGroup(g.id, { color: color.value })));
+        const nameWrap = document.createElement("label");
+        nameWrap.className = "group-name";
+        const name = document.createElement("input");
+        name.type = "text";
+        name.value = g.name;
+        name.maxLength = 24;
+        name.spellcheck = false;
+        name.setAttribute("aria-label", "Group name");
+        name.addEventListener("change", () => {
+          const r = session.updateGroup(g.id, { name: name.value });
+          if (r.ok) run(r);
+          else name.value = g.name;
+        });
+        name.addEventListener("keydown", (e) => e.key === "Enter" && name.blur());
+        const count = document.createElement("span");
+        count.className = "style-count";
+        const n = session.qubitsInGroup(g.id).length;
+        count.textContent = `${n} qubit${n === 1 ? "" : "s"}`;
+        nameWrap.append(name, count);
+        const select = document.createElement("button");
+        select.textContent = "Select";
+        select.title = "Select the qubits in this group";
+        select.addEventListener("click", () => selectGroup(g.id));
+        const del = document.createElement("button");
+        del.textContent = "Ungroup";
+        del.title = "Delete this group; its qubits stay";
+        del.addEventListener("click", () => run(session.deleteGroup(g.id)));
+        row.append(color, nameWrap, select, del);
+        return row;
+      }),
+    );
+    updateGroupControls();
+  };
+
+  const updateGroupControls = () => {
+    const qs = view.selectedQubits;
+    const none = qs.length === 0;
+    $<HTMLButtonElement>("#group-selection").disabled = none;
+    $<HTMLButtonElement>("#ungroup-selection").disabled = qs.every((q) => session.groupOf[q] == null);
+    qubitGroup.replaceChildren(
+      new Option(none ? "Select qubits first" : "None", ""),
+      ...session.groups.map((g) => new Option(g.name, g.id)),
+      new Option("New group", "new"),
+    );
+    const shared = common(qs, (q) => session.groupOf[q] ?? null);
+    if (!none && shared === undefined) qubitGroup.add(new Option("(mixed)", "mixed"), 0);
+    qubitGroup.value = none ? "" : shared === undefined ? "mixed" : (shared ?? "");
+    qubitGroup.disabled = none;
+  };
+  qubitGroup.addEventListener("change", () => {
+    const qs = view.selectedQubits;
+    const v = qubitGroup.value;
+    if (v === "mixed") return;
+    if (v === "new") groupSelection(qs);
+    else if (v === "") ungroupSelection(qs);
+    else run(session.addToGroup(qs, v), qs);
+  });
+  $("#group-selection").addEventListener("click", () => groupSelection());
+  $("#ungroup-selection").addEventListener("click", () => ungroupSelection());
+
+  {
+    const renderStylesOnly = renderStyles;
+    renderStyles = () => {
+      renderStylesOnly();
+      renderGroups();
+    };
+    const updateStyleControls = updateQubitControls;
+    updateQubitControls = () => {
+      updateStyleControls();
+      updateGroupControls();
+    };
+  }
+
+  /** The "Group" submenu for the right-click menu and the Edit menu. */
+  const groupMenu = (qs: number[]): MenuItem[] => {
+    const mine = groupsOf(qs);
+    const shared = common(qs, (q) => session.groupOf[q] ?? null);
+    return [
+      { label: "Group", shortcut: "G", disabled: !qs.length, run: () => groupSelection(qs) },
+      { label: "Ungroup", shortcut: "⇧G", disabled: !mine.length, run: () => ungroupSelection(qs) },
+      {
+        kind: "submenu",
+        label: "Move to group",
+        disabled: !qs.length || !session.groups.length,
+        items: session.groups.map((g) => ({ label: g.name, checked: shared === g.id, run: () => run(session.addToGroup(qs, g.id), qs) })),
+      },
+      { label: "Select whole group", disabled: mine.length !== 1, run: () => mine.length === 1 && selectGroup(mine[0]) },
+    ];
+  };
+
+  /** Right-click (or long-press) menu: styles, labels and groups. */
   const openMenu = (q: number | null, x: number, y: number) => {
     if (q !== null && !view.selectedQubits.includes(q)) {
       view.clearSelection();
@@ -574,12 +714,15 @@ async function main() {
           disabled: !style,
           run: () => style && selectStyle(style),
         },
+        { kind: "separator" },
+        { kind: "submenu", label: "Group", items: [...groupMenu(qs), { kind: "separator" }, { label: "Edit groups…", run: () => openPanel("groups") }] },
       );
     } else {
       items.push(
         { kind: "header", label: "Styles" },
         { label: "New style…", run: () => addStyle() },
         { label: "Edit styles…", run: () => openPanel("styles") },
+        { label: "Edit groups…", run: () => openPanel("groups") },
         { kind: "separator" },
         { label: "Select all", run: () => view.selectAll() },
       );
@@ -740,6 +883,7 @@ async function main() {
     file: () => [
       { label: "New", hint: "Clear the graph (you can undo this)", run: resetGraph },
       { label: "Open…", run: () => $<HTMLInputElement>("#file-input").click() },
+      { label: "Import JSON…", hint: "Add the graph in a JSON file to this one, as a group", run: () => $<HTMLInputElement>("#import-input").click() },
       { label: "Load script…", run: () => openDialog("load") },
       {
         kind: "submenu",
@@ -751,7 +895,7 @@ async function main() {
         kind: "submenu",
         label: "Export as",
         items: [
-          { label: "JSON (positions, styles)…", run: exporters.json },
+          { label: "JSON (positions, styles, groups)…", run: exporters.json },
           { label: "Script (.txt)…", run: exporters.txt },
           { label: "SVG image…", run: exporters.svg },
           { label: "PNG image…", run: exporters.png },
@@ -770,11 +914,14 @@ async function main() {
         { label: "Paste qubits", shortcut: `${mod}V`, disabled: !clipboard.length, run: pasteQubits },
         { label: "Delete qubits", shortcut: "Del", disabled: !sel, run: () => apply({ kind: "removeNodes" }) },
         { kind: "separator" },
+        ...groupMenu(view.selectedQubits),
+        { kind: "separator" },
         { label: "Select all", shortcut: `${mod}A`, run: () => view.selectAll() },
         { label: "Select none", shortcut: "Esc", run: () => view.clearSelection() },
         { kind: "separator" },
         { label: "Move log…", run: () => openDialog("log") },
         { label: "Styles and labels…", run: () => openPanel("styles") },
+        { label: "Groups…", run: () => openPanel("groups") },
       ];
     },
     view: () => [
@@ -879,6 +1026,7 @@ async function main() {
     if (mod && key === "c") return handled(), copyQubits();
     if (mod && key === "v") return handled(), pasteQubits();
     if (mod && key === "a") return handled(), view.selectAll();
+    if (mod && key === "g") return handled(), e.shiftKey ? ungroupSelection() : groupSelection();
     if (mod || e.altKey) return;
 
     if (key === "escape") return handled(), view.clearSelection();
@@ -886,6 +1034,7 @@ async function main() {
     if (key === "n") return handled(), apply({ kind: "addNode" });
     if (key === "e") return handled(), apply({ kind: "edges", action: e.shiftKey ? "remove" : "toggle" });
     if (key === "h" && !e.shiftKey) return handled(), apply({ kind: "single", gate: "H" });
+    if (key === "g") return handled(), e.shiftKey ? ungroupSelection() : groupSelection();
     if (key === "w" && !e.shiftKey) return handled(), apply({ kind: "single", gate: "LC" });
   });
 

@@ -110,6 +110,7 @@
               <button role="tab" data-tab="state" aria-selected="true">State</button>
               <button role="tab" data-tab="view" aria-selected="false">View</button>
               <button role="tab" data-tab="styles" id="styles-tab" aria-selected="false">Styles</button>
+              <button role="tab" data-tab="groups" aria-selected="false">Groups</button>
             </nav>
             <button id="close-panel" class="icon" aria-label="Close the format panel" title="Close (Ctrl+Shift+P)">✕</button>
           </div>
@@ -192,6 +193,21 @@
             </label>
           </section>
 
+          <section class="tab" data-tab="groups" hidden>
+            <p class="hint">A group draws a box around qubits that belong together. Click the box to select them all, or drag it to move them. A qubit is in at most one group. Groups are saved in the JSON export.</p>
+            <h3>Selected qubits</h3>
+            <div class="buttons">
+              <button id="group-selection" title="Put the selected qubits in a new group (G)" disabled>Group</button>
+              <button id="ungroup-selection" title="Take the selected qubits out of their groups (Shift+G)" disabled>Ungroup</button>
+            </div>
+            <label class="field">Move to group
+              <select id="qubit-group" disabled></select>
+            </label>
+            <h3>Groups</h3>
+            <p class="hint" id="group-empty">No groups yet. Select some qubits and press <kbd>G</kbd>.</p>
+            <div id="group-list" class="style-list"></div>
+          </section>
+
           <section class="tab" data-tab="state">
             <p class="hint" id="state-summary"></p>
             <div class="buttons">
@@ -221,6 +237,7 @@
         <div class="buttons">
           <button id="load-button" class="primary">Load</button>
           <label class="button">Open file…<input id="file-input" type="file" accept=".json,.txt,text/plain,application/json" hidden /></label>
+          <label class="button" title="Add the graph in a JSON file to this one, as a group">Import JSON…<input id="import-input" type="file" accept=".json,application/json" hidden /></label>
           <button id="reset-button" class="danger">Reset</button>
         </div>
         <h3>Examples</h3>
@@ -244,7 +261,7 @@
     <dialog id="dialog-help" class="dialog wide" aria-labelledby="dialog-help-title">
       <div class="dialog-head"><h2 id="dialog-help-title">Help</h2><button class="icon" data-close aria-label="Close">✕</button></div>
       <div class="dialog-body">
-        <p>Click a qubit to select it; drag on the background to box-select (Shift-drag adds; on touch screens, long-press then drag). Ctrl/⌘-click adds one qubit. Right- or middle-drag pans the view. Two-qubit gates and fusions use pairs in the order you selected them.</p>
+        <p>Click a qubit to select it; drag on the background to box-select (Shift-drag adds; on touch screens, long-press then drag). Ctrl/⌘-click adds one qubit. Right- or middle-drag pans the view. Two-qubit gates and fusions use pairs in the order you selected them. Press <kbd>G</kbd> to group the selection: click a group's box to select its qubits, or drag it to move them together.</p>
         <table class="keys">
           <tbody>
             <tr><td><kbd>N</kbd></td><td>Add node (connected to the selection)</td></tr>
@@ -255,6 +272,8 @@
             <tr><td><kbd>Backspace</kbd>/<kbd>Delete</kbd></td><td>Delete selected qubits</td></tr>
             <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>V</kbd></td><td>Copy / paste qubits</td></tr>
             <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></td><td>Undo / redo</td></tr>
+            <tr><td><kbd>G</kbd></td><td>Group the selected qubits</td></tr>
+            <tr><td><kbd>Shift</kbd>+<kbd>G</kbd></td><td>Ungroup the selected qubits</td></tr>
             <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>Select all</td></tr>
             <tr><td><kbd>Esc</kbd></td><td>Clear selection</td></tr>
           </tbody>

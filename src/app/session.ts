@@ -19,6 +19,7 @@ import {
   starterStyles,
   type QubitStyle,
 } from "./qubitStyles";
+import { cleanGroupName, cloneGroups, newGroupId, newGroupName, nextGroupColor, parseGroups, type QubitGroup } from "./qubitGroups";
 
 export interface Position {
   x: number;
@@ -46,6 +47,8 @@ interface Snapshot {
   styles: QubitStyle[];
   styleOf: (string | null)[];
   labelOf: (string | null)[];
+  groups: QubitGroup[];
+  groupOf: (string | null)[];
   log: string[];
 }
 
@@ -55,6 +58,8 @@ interface Extras {
   styles?: QubitStyle[];
   styleOf?: (string | null)[];
   labelOf?: (string | null)[];
+  groups?: QubitGroup[];
+  groupOf?: (string | null)[];
 }
 
 const MAX_HISTORY = 100;
@@ -72,6 +77,10 @@ export class Session {
   styleOf: (string | null)[];
   /** labelOf[i] is qubit i's own label, or null. It wins over its style's label. */
   labelOf: (string | null)[];
+  /** Groups of qubits, drawn as boxes. Only groups with members are kept. */
+  groups: QubitGroup[] = [];
+  /** groupOf[i] is the id of qubit i's group, or null. */
+  groupOf: (string | null)[];
   log: string[];
   private undoStack: Snapshot[] = [];
   private redoStack: Snapshot[] = [];
@@ -81,6 +90,7 @@ export class Session {
     this.positions = positions ?? defaultPositions(state.numNodes);
     this.styleOf = Array(state.numNodes).fill(null);
     this.labelOf = Array(state.numNodes).fill(null);
+    this.groupOf = Array(state.numNodes).fill(null);
     this.log = log;
   }
 
@@ -98,6 +108,8 @@ export class Session {
       styles: cloneStyles(this.styles),
       styleOf: [...this.styleOf],
       labelOf: [...this.labelOf],
+      groups: cloneGroups(this.groups),
+      groupOf: [...this.groupOf],
       log: [...this.log],
     };
   }
@@ -109,6 +121,8 @@ export class Session {
     this.styles = s.styles;
     this.styleOf = s.styleOf;
     this.labelOf = s.labelOf;
+    this.groups = s.groups;
+    this.groupOf = s.groupOf;
     this.log = s.log;
   }
 
@@ -149,13 +163,20 @@ export class Session {
     return { ok: true, message: "Redone" };
   }
 
-  /** Keep styleOf and labelOf one entry per qubit, whatever an operation did. */
+  /**
+   * Keep styleOf, labelOf and groupOf one entry per qubit, whatever an
+   * operation did, and drop groups left with no members.
+   */
   private syncQubitArrays() {
     const n = this.state.numNodes;
     const fit = (a: (string | null)[]) => (a.length > n ? a.slice(0, n) : [...a, ...Array<null>(n - a.length).fill(null)]);
     const ids = new Set(this.styles.map((s) => s.id));
     this.styleOf = fit(this.styleOf).map((id) => (id !== null && ids.has(id) ? id : null));
     this.labelOf = fit(this.labelOf);
+    const groupIds = new Set(this.groups.map((g) => g.id));
+    this.groupOf = fit(this.groupOf).map((id) => (id !== null && groupIds.has(id) ? id : null));
+    const used = new Set(this.groupOf);
+    this.groups = this.groups.filter((g) => used.has(g.id));
   }
 
   /** Moving nodes is not an undo step (matches dragging in the Python app). */
@@ -172,6 +193,8 @@ export class Session {
       this.styles = extras.styles ? cloneStyles(extras.styles) : starterStyles();
       this.styleOf = extras.styleOf ? [...extras.styleOf] : [];
       this.labelOf = extras.labelOf ? [...extras.labelOf] : [];
+      this.groups = extras.groups ? cloneGroups(extras.groups) : [];
+      this.groupOf = extras.groupOf ? [...extras.groupOf] : [];
       this.log = log ?? [];
       return `${message} (${state.numNodes} qubits)`;
     });
@@ -185,7 +208,7 @@ export class Session {
       if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
         const data = JSON.parse(trimmed);
         const state = ClusterState.fromJSON(data);
-        return this.load(state, { positions: positionsFromJSON(data, state.numNodes), ...stylesFromJSON(data, state.numNodes) }, [], "Loaded JSON");
+        return this.load(state, extrasFromJSON(data, state.numNodes), [], "Loaded JSON");
       }
       const { state, log } = ClusterState.fromStringWithLog(trimmed);
       return this.load(state, {}, log.split("\n"), "Loaded script");
@@ -194,14 +217,94 @@ export class Session {
     }
   }
 
+  /**
+   * Add the graph in a JSON document (as written by toJSON) next to the
+   * current one, keeping its positions, styles, labels and groups. If it has
+   * no groups, its qubits become one new group named `name`. Undoable. The
+   * move log gets the new qubits and edges, so replaying it still gives the
+   * same state.
+   */
+  importJSON(text: string, name = "Imported"): Result {
+    let other: ClusterState;
+    let extras: Extras;
+    try {
+      const data = JSON.parse(text.trim());
+      other = ClusterState.fromJSON(data);
+      extras = extrasFromJSON(data, other.numNodes);
+    } catch (e) {
+      return { ok: false, message: `Error: ${e instanceof Error ? e.message : String(e)}` };
+    }
+    const k = other.numNodes;
+    if (k === 0) {
+      other.dispose();
+      return { ok: false, message: "Error: the file has no qubits" };
+    }
+    const n = this.state.numNodes;
+    return this.transaction(() => {
+      const vops = other.vertexOperators;
+      const edges = other.edges();
+      const next = this.state.concat(other);
+      other.dispose();
+      this.state.dispose();
+      this.state = next;
+
+      // Place the new qubits to the right of the current ones, tops aligned.
+      const ps = extras.positions ?? defaultPositions(k);
+      const minX = Math.min(...ps.map((p) => p.x));
+      const minY = Math.min(...ps.map((p) => p.y));
+      const at = n ? { x: Math.max(...this.positions.map((p) => p.x)) + 2 * OFFSET, y: Math.min(...this.positions.map((p) => p.y)) } : { x: 0, y: 0 };
+      this.positions.push(...ps.map((p) => ({ x: p.x - minX + at.x, y: p.y - minY + at.y })));
+
+      // Styles: reuse one with the same id and look, otherwise add it under a new id.
+      const styleMap = new Map<string, string>();
+      for (const st of extras.styles ?? []) {
+        const same = this.styles.find((s) => s.id === st.id && sameStyles([s], [{ ...st, id: s.id }]));
+        if (same) styleMap.set(st.id, same.id);
+        else {
+          const id = this.styles.some((s) => s.id === st.id) ? newStyleId(this.styles) : st.id;
+          let styleName = st.name;
+          for (let m = 2; this.styles.some((s) => s.name === styleName); m++) styleName = `${st.name} ${m}`;
+          this.styles.push({ ...st, id, name: styleName });
+          styleMap.set(st.id, id);
+        }
+      }
+      const styleOf = extras.styleOf ?? [];
+      const labelOf = extras.labelOf ?? [];
+      for (let i = 0; i < k; i++) {
+        this.styleOf.push(styleOf[i] != null ? (styleMap.get(styleOf[i]!) ?? null) : null);
+        this.labelOf.push(labelOf[i] ?? null);
+      }
+
+      // Groups: the file's own under new ids, or one group for all its qubits.
+      const groupMap = new Map<string, string>();
+      const theirs = extras.groups ?? [];
+      const groupOf = extras.groupOf ?? [];
+      const grouped = theirs.length > 0 && groupOf.some((g) => g != null);
+      for (const g of grouped ? theirs : [{ id: "", name: cleanGroupName(name) || "Imported", color: "" }]) {
+        const id = newGroupId(this.groups);
+        const taken = !g.color || this.groups.some((x) => x.color === g.color);
+        this.groups.push({ id, name: newGroupName(this.groups, g.name), color: taken ? nextGroupColor(this.groups) : g.color });
+        groupMap.set(g.id, id);
+      }
+      for (let i = 0; i < k; i++) {
+        const g = grouped ? groupOf[i] : "";
+        this.groupOf.push(g != null ? (groupMap.get(g) ?? null) : null);
+      }
+
+      this.log.push(...vops.map((vop, i) => `ADD_NODE[${vop}] ${n + i}`), ...edges.map(([u, v]) => `ADD_EDGE ${n + u} ${n + v}`));
+      return `Imported ${k} qubit${k === 1 ? "" : "s"} as ${fmt([n, n + k - 1])}`;
+    });
+  }
+
   reset(): Result {
     return this.load(new ClusterState(), { positions: [] }, [], "Reset");
   }
 
   /**
    * Node-link JSON (readable by the Python app) with positions added to each
-   * node. Styles and labels are written only once used: each node's style id
-   * and label go in its data, the style definitions in the graph attrs.
+   * node. Styles, labels and groups are written only once used: each node's
+   * style id, label and group id go in its data, the style and group
+   * definitions in the graph attrs.
    */
   toJSON() {
     const json = this.state.toJSON();
@@ -210,11 +313,13 @@ export class Session {
       d.position = this.positions[i];
       if (this.styleOf[i] != null) d.style = this.styleOf[i];
       if (this.labelOf[i] != null) d.label = this.labelOf[i];
+      if (this.groupOf[i] != null) d.group = this.groupOf[i];
     });
+    const attrs: { styles?: QubitStyle[]; groups?: QubitGroup[] } = {};
     const used = this.styleOf.some((s) => s != null) || this.labelOf.some((l) => l != null);
-    if (used || !sameStyles(this.styles, starterStyles())) {
-      (json as { attrs: unknown }).attrs = { styles: cloneStyles(this.styles) };
-    }
+    if (used || !sameStyles(this.styles, starterStyles())) attrs.styles = cloneStyles(this.styles);
+    if (this.groups.length) attrs.groups = cloneGroups(this.groups);
+    if (Object.keys(attrs).length) (json as { attrs: unknown }).attrs = attrs;
     return json;
   }
 
@@ -306,6 +411,81 @@ export class Session {
     return this.styleOf.flatMap((s, i) => (s === id ? [i] : []));
   }
 
+  // ------------------------------------------------------------ groups
+
+  groupById(id: string | null | undefined): QubitGroup | undefined {
+    return id == null ? undefined : this.groups.find((g) => g.id === id);
+  }
+
+  /** Qubits in group `id`. */
+  qubitsInGroup(id: string): number[] {
+    return this.groupOf.flatMap((g, i) => (g === id ? [i] : []));
+  }
+
+  /**
+   * Put `qubits` in a new group, taking them out of any group they were in.
+   * `id` in the result is the new group's id. Undoable, not in the move log.
+   */
+  group(qubits: number[], name?: string): Result & { id?: string } {
+    const qs = this.validQubits(qubits);
+    if (!qs.length) return { ok: false, message: "Select one or more qubits first" };
+    const id = newGroupId(this.groups);
+    const r = this.transaction(() => {
+      const g = { id, name: newGroupName(this.groups, name), color: nextGroupColor(this.groups) };
+      this.groups.push(g);
+      for (const q of qs) this.groupOf[q] = id;
+      return `Grouped ${fmt(qs)} as ${g.name}`;
+    });
+    return r.ok ? { ...r, id } : r;
+  }
+
+  /** Move `qubits` into group `id`. */
+  addToGroup(qubits: number[], id: string): Result {
+    const g = this.groupById(id);
+    if (!g) return { ok: false, message: "Error: no such group" };
+    const qs = this.validQubits(qubits);
+    if (!qs.length) return { ok: false, message: "Select one or more qubits first" };
+    return this.transaction(() => {
+      for (const q of qs) this.groupOf[q] = id;
+      return `Added ${fmt(qs)} to ${g.name}`;
+    });
+  }
+
+  /** Take `qubits` out of their groups. A group left empty is deleted. */
+  ungroup(qubits: number[]): Result {
+    const qs = this.validQubits(qubits).filter((q) => this.groupOf[q] != null);
+    if (!qs.length) return { ok: false, message: "No selected qubit is in a group" };
+    return this.transaction(() => {
+      for (const q of qs) this.groupOf[q] = null;
+      return `Ungrouped ${fmt(qs)}`;
+    });
+  }
+
+  /** Delete a group; its qubits stay, ungrouped. */
+  deleteGroup(id: string): Result {
+    const g = this.groupById(id);
+    if (!g) return { ok: false, message: "Error: no such group" };
+    return this.transaction(() => {
+      this.groupOf = this.groupOf.map((x) => (x === id ? null : x));
+      return `Ungrouped ${g.name}`;
+    });
+  }
+
+  /** Rename a group and/or change its colour. Invalid fields are ignored. */
+  updateGroup(id: string, fields: { name?: string; color?: string }): Result {
+    const i = this.groups.findIndex((g) => g.id === id);
+    if (i < 0) return { ok: false, message: "Error: no such group" };
+    const patch: Partial<QubitGroup> = {};
+    const name = typeof fields.name === "string" ? cleanGroupName(fields.name) : "";
+    if (name && name !== this.groups[i].name) patch.name = newGroupName(this.groups.filter((_, j) => j !== i), name);
+    if (typeof fields.color === "string" && /^#[0-9a-f]{6}$/i.test(fields.color)) patch.color = fields.color.toLowerCase();
+    if (!Object.keys(patch).length) return { ok: false, message: "Nothing to change" };
+    return this.transaction(() => {
+      this.groups[i] = { ...this.groups[i], ...patch };
+      return `Changed group ${this.groups[i].name}`;
+    });
+  }
+
   private validQubits(qubits: number[]): number[] {
     const n = this.state.numNodes;
     return [...new Set(qubits)].filter((q) => Number.isInteger(q) && q >= 0 && q < n);
@@ -387,6 +567,7 @@ export class Session {
           this.positions.push(sel.length ? offsetFrom(sel.map((q) => this.positions[q])) : freeSpot(this.positions));
           this.styleOf.push(null);
           this.labelOf.push(null);
+          this.groupOf.push(null);
           this.log.push(`ADD_NODE ${idx}`);
           for (const q of sel) this.log.push(`ADD_EDGE ${idx} ${q}`);
           return sel.length ? `Added node ${idx} connected to ${fmt(sel)}` : `Added node ${idx}`;
@@ -399,6 +580,7 @@ export class Session {
           this.positions = this.positions.filter((_, i) => !drop.has(i));
           this.styleOf = this.styleOf.filter((_, i) => !drop.has(i));
           this.labelOf = this.labelOf.filter((_, i) => !drop.has(i));
+          this.groupOf = this.groupOf.filter((_, i) => !drop.has(i));
           this.log.push(`REMOVE_NODE ${list}`);
           return `Removed ${fmt(sel)}`;
         });
@@ -409,11 +591,22 @@ export class Session {
           const next = s.duplicate(ordered);
           s.dispose();
           this.state = next;
+          // Copies of a group's qubits make a new group of their own.
+          const copyOf = new Map<string, string>();
+          for (const q of ordered) {
+            const g = this.groupById(this.groupOf[q]);
+            if (g && !copyOf.has(g.id)) {
+              const id = newGroupId(this.groups);
+              this.groups.push({ id, name: newGroupName(this.groups, `${g.name} copy`), color: g.color });
+              copyOf.set(g.id, id);
+            }
+          }
           for (const q of ordered) {
             const p = this.positions[q];
             this.positions.push({ x: p.x + OFFSET, y: p.y + OFFSET });
             this.styleOf.push(this.styleOf[q] ?? null);
             this.labelOf.push(this.labelOf[q] ?? null);
+            this.groupOf.push(copyOf.get(this.groupOf[q] ?? "") ?? null);
           }
           this.log.push(`DUPLICATE ${ordered.join(" ")}`);
           return `Copied ${fmt(ordered)} to ${fmt(ordered.map((_, i) => n + i))}`;
@@ -479,10 +672,12 @@ function positionsFromJSON(data: any, n: number): Position[] | undefined {
   return valid ? (ps as Position[]).map((p) => ({ x: p.x, y: p.y })) : undefined;
 }
 
-/** Styles and labels stored in our JSON export, if present. */
-function stylesFromJSON(data: any, n: number): Extras {
+/** Positions, styles, labels and groups stored in our JSON export, if present. */
+function extrasFromJSON(data: any, n: number): Extras {
+  const positions = positionsFromJSON(data, n);
   const styles = parseStyles(data?.attrs?.styles) ?? undefined;
-  if (!Array.isArray(data?.nodes) || data.nodes.length !== n) return { styles };
+  const groups = parseGroups(data?.attrs?.groups) ?? undefined;
+  if (!Array.isArray(data?.nodes) || data.nodes.length !== n) return { positions, styles };
   const ids = new Set((styles ?? starterStyles()).map((s) => s.id));
   const styleOf = data.nodes.map((nd: any) => {
     const id = nd?.data?.style;
@@ -492,5 +687,10 @@ function stylesFromJSON(data: any, n: number): Extras {
     const l = nd?.data?.label;
     return typeof l === "string" && cleanLabel(l) ? cleanLabel(l) : null;
   });
-  return { styles, styleOf, labelOf };
+  const groupIds = new Set((groups ?? []).map((g) => g.id));
+  const groupOf = data.nodes.map((nd: any) => {
+    const id = nd?.data?.group;
+    return typeof id === "string" && groupIds.has(id) ? id : null;
+  });
+  return { positions, styles, styleOf, labelOf, groups, groupOf };
 }
