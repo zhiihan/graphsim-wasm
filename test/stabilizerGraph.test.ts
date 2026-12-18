@@ -34,7 +34,7 @@ function rng(seed: number) {
   return { next, int, pick, sample };
 }
 
-const SINGLE = ["H", "S", "X", "Y", "Z", "S_DAG", "LCR", "LC"];
+const SINGLE = ["H", "S", "X", "Y", "Z", "S_DAG", "SQRT_X", "SQRT_X_DAG", "SQRT_Y", "SQRT_Y_DAG", "LCR", "LC"];
 const EDGE_EDITS = ["ADD_EDGE", "REMOVE_EDGE", "TOGGLE_EDGE"];
 
 /** A random script mixing gates, graph edits, measurements, fusions, duplication and removal. */

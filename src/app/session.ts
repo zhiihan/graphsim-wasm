@@ -29,7 +29,7 @@ export interface Position {
 export type Operation =
   | { kind: "measure"; basis: Basis; force: Force }
   | { kind: "fusion"; type: FusionType; mode: FusionMode; force: FusionForce }
-  | { kind: "single"; gate: "X" | "Y" | "Z" | "H" | "S" | "S_DAG" | "LC" | "LCR" }
+  | { kind: "single"; gate: SingleGate }
   | { kind: "pair"; gate: "CX" | "CZ" }
   | { kind: "edges"; action: "add" | "remove" | "toggle" }
   | { kind: "addNode" }
@@ -67,7 +67,18 @@ interface Extras {
 const MAX_HISTORY = 100;
 const OFFSET = 50;
 
-const SINGLE_NAMES = { LC: "local complementation", LCR: "LC rewrite" } as Record<string, string>;
+export const SINGLE_GATES = ["X", "Y", "Z", "H", "S", "S_DAG", "SQRT_X", "SQRT_X_DAG", "SQRT_Y", "SQRT_Y_DAG", "LC", "LCR"] as const;
+export type SingleGate = (typeof SINGLE_GATES)[number];
+
+const SINGLE_NAMES = {
+  LC: "local complementation",
+  LCR: "LC rewrite",
+  S_DAG: "S†",
+  SQRT_X: "√X",
+  SQRT_X_DAG: "√X†",
+  SQRT_Y: "√Y",
+  SQRT_Y_DAG: "√Y†",
+} as Record<string, string>;
 
 export class Session {
   state: ClusterState;

@@ -2,7 +2,7 @@ import "bootstrap/dist/css/bootstrap.min.css";
 import "./style.css";
 import { initGraphSim } from "./core/graphsim";
 import { ClusterState, type Basis, type Force, type FusionForce, type FusionMode, type FusionType } from "./core/clusterState";
-import { Session, type Operation, type Result } from "./app/session";
+import { SINGLE_GATES, Session, type Operation, type Result, type SingleGate } from "./app/session";
 import { CLIFFORD_ALIASES, CLIFFORDS } from "./core/clifford";
 import { describeVop } from "./core/stabilizerGraph";
 import { GraphView, type LabelMode, type NodeStyle } from "./app/graphView";
@@ -40,8 +40,7 @@ function operationFor(id: string): Operation | null {
   const fusionForce = Number($<HTMLSelectElement>("#fusion-force").value) as FusionForce;
   if (/^M[XYZ]$/.test(id)) return { kind: "measure", basis: id[1] as Basis, force };
   if (id.startsWith("F-")) return { kind: "fusion", type: id.slice(2) as FusionType, mode: fusionMode, force: fusionForce };
-  if (["X", "Y", "Z", "H", "S", "S_DAG", "LC", "LCR"].includes(id))
-    return { kind: "single", gate: id as "X" };
+  if ((SINGLE_GATES as readonly string[]).includes(id)) return { kind: "single", gate: id as SingleGate };
   if (id === "CX" || id === "CZ") return { kind: "pair", gate: id };
   if (id === "add-node") return { kind: "addNode" };
   if (id === "remove-node") return { kind: "removeNodes" };

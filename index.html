@@ -81,6 +81,10 @@
             <button type="button" class="btn btn-sm btn-outline-primary" data-op="H" title="Hadamard (H)">H</button>
             <button type="button" class="btn btn-sm btn-outline-primary" data-op="S" title="Phase gate S (S)">S</button>
             <button type="button" class="btn btn-sm btn-outline-primary" data-op="S_DAG" title="S dagger (A)">S†</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-op="SQRT_X" title="Square root of X, exp(−iπ/4 X) = HSH">√X</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-op="SQRT_X_DAG" title="Inverse square root of X, exp(+iπ/4 X)">√X†</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-op="SQRT_Y" title="Square root of Y, exp(−iπ/4 Y) = HZ">√Y</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-op="SQRT_Y_DAG" title="Inverse square root of Y, exp(+iπ/4 Y)">√Y†</button>
             <button type="button" class="btn btn-sm btn-outline-primary" data-op="CX" title="Controlled X on pairs (control, target) in selection order (hold C, press X)">CX</button>
             <button type="button" class="btn btn-sm btn-outline-primary" data-op="CZ" title="Controlled Z on pairs in selection order (hold C, press Z)">CZ</button>
           </div>
@@ -299,6 +303,7 @@
         <pre class="bg-body-tertiary border rounded p-2">ADD_NODE[IA] 0 1 2   # new qubits in |+&gt; ([YC] for |0&gt;)
   CZ 0 1 1 2           # pairs
   H 0  S 1  S_DAG 2  X 0  Y 1  Z 2
+  SQRT_X 0  SQRT_X_DAG 1  SQRT_Y 2  SQRT_Y_DAG 0
   MX[0] 1              # measure, forcing outcome 0
   MZ 2                 # measure, random outcome
   LC 0  LCR 1          # local complementation (rewrite)

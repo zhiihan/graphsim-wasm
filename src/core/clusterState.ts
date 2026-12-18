@@ -150,6 +150,28 @@ export class ClusterState {
     this.reg.S(q);
     this.reg.S(q);
   }
+  // Square roots of X and Y, with √P = exp(-iπ/4 P) up to a global phase, as
+  // in Stim. Gates are applied in the order written: √X = HSH, √Y = HZ.
+  SQRT_X(q: number) {
+    this.reg.H(q);
+    this.reg.S(q);
+    this.reg.H(q);
+  }
+  SQRT_X_DAG(q: number) {
+    this.reg.S(q);
+    this.reg.H(q);
+    this.reg.S(q);
+  }
+  SQRT_Y(q: number) {
+    this.reg.S(q);
+    this.reg.S(q);
+    this.reg.H(q);
+  }
+  SQRT_Y_DAG(q: number) {
+    this.reg.H(q);
+    this.reg.S(q);
+    this.reg.S(q);
+  }
 
   /** Multiply a vertex operator onto a qubit: an index 0..23 or a name like "YC". */
   applyVOP(qubit: number, vop: number | string): void {
@@ -355,6 +377,10 @@ export class ClusterState {
         case "Z":
         case "S":
         case "S_DAG":
+        case "SQRT_X":
+        case "SQRT_X_DAG":
+        case "SQRT_Y":
+        case "SQRT_Y_DAG":
           for (const q of qubits) s[name](q);
           break;
         case "MX":
