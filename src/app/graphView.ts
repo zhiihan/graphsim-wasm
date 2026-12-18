@@ -298,11 +298,25 @@ export class GraphView {
     let holdNode: number | null = null;
     let holdClient = { x: 0, y: 0 };
 
+    // Tell Cytoscape the touch is over, so it neither pans nor taps. Its
+    // touchcancel handler leaves the grey "active background" circle drawn
+    // under the finger, and the real touchend never reaches it, so clear that too.
+    const releaseCytoscape = () => {
+      window.dispatchEvent(new Event("touchcancel"));
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const r = (this.cy as any).renderer?.();
+      if (r?.data?.bgActivePosistion) {
+        r.data.bgActivePosistion = undefined; // sic: Cytoscape's spelling
+        r.redrawHint("select", true);
+        r.redraw();
+      }
+    };
+
     const begin = () => {
       timer = undefined;
       if (!start) return;
       if (holdNode !== null) {
-        window.dispatchEvent(new Event("touchcancel"));
+        releaseCytoscape();
         navigator.vibrate?.(20);
         const q = holdNode;
         holdNode = null;
@@ -310,8 +324,7 @@ export class GraphView {
         this.onContextMenu(q, holdClient.x, holdClient.y);
         return;
       }
-      // Tell Cytoscape the touch is over, so it neither pans nor taps.
-      window.dispatchEvent(new Event("touchcancel"));
+      releaseCytoscape();
       box = document.createElement("div");
       // Same look as Cytoscape's own Shift-drag selection box.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
