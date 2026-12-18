@@ -277,7 +277,7 @@ select {
   position: relative;
   min-width: 0;
   min-height: 0;
-  background-color: var(--graph-bg, var(--canvas));
+  background-color: var(--graph-bg, #ffffff);
   /* draw.io-style grid: faint minor lines with a stronger line every 4th.
      GraphView sets the step and offset from the camera's zoom and pan. */
   --grid-minor: 10px;

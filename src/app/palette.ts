@@ -165,7 +165,7 @@ export const PRESETS: Record<string, Preset> = {
       edge: "#94a3b8",
       border: "#334155",
       selection: "#f43f5e",
-      background: "#f8fafc",
+      background: "#ffffff",
     },
   },
   families: {
@@ -177,12 +177,12 @@ export const PRESETS: Record<string, Preset> = {
       edge: "#94a3b8",
       border: "#334155",
       selection: "#f43f5e",
-      background: "#f8fafc",
+      background: "#ffffff",
     },
   },
   classic: {
     name: "Classic (Dash app)",
-    theme: { vop: CLASSIC_VOP, edge: "#6b7280", border: "#000000", selection: "#dc3545", background: "#f8f9fa" },
+    theme: { vop: CLASSIC_VOP, edge: "#6b7280", border: "#000000", selection: "#dc3545", background: "#ffffff" },
   },
   colorblind: {
     name: "Colour-blind safe",
@@ -207,7 +207,7 @@ export const PRESETS: Record<string, Preset> = {
       edge: "#b8b8c8",
       border: "#6b6b80",
       selection: "#ff6b81",
-      background: "#fdfcfb",
+      background: "#ffffff",
     },
   },
   dark: {
