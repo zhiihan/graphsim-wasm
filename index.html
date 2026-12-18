@@ -107,18 +107,18 @@
         <aside id="panel" class="panel" aria-label="Format panel">
           <div class="panel-head">
             <nav class="tabs" role="tablist">
-              <button role="tab" data-tab="view" aria-selected="true">View</button>
+              <button role="tab" data-tab="state" aria-selected="true">State</button>
+              <button role="tab" data-tab="view" aria-selected="false">View</button>
               <button role="tab" data-tab="styles" id="styles-tab" aria-selected="false">Styles</button>
-              <button role="tab" data-tab="state" aria-selected="false">State</button>
             </nav>
             <button id="close-panel" class="icon" aria-label="Close the format panel" title="Close (Ctrl+Shift+P)">✕</button>
           </div>
 
-          <section class="tab" data-tab="view">
+          <section class="tab" data-tab="view" hidden>
             <label class="field">Show state as
               <select id="node-style">
-                <option value="vop">Coloured by vertex operator</option>
                 <option value="stabilizer">Stabilizer graph (hollow nodes, loops, signs)</option>
+                <option value="vop">Coloured by vertex operator</option>
               </select>
             </label>
             <p class="hint" id="vop-style-hint">Vertex operator names follow S. Anders, <i>Classical Simulation of Quantum Systems</i>, PhD thesis, University of Innsbruck (2007), Section 2.2 and Table 2.1: the first letter (I, X, Y, Z) is the sign symbol and the second (A–F) the permutation of X, Y, Z. The default palette gives each permutation its own colour and each sign symbol a shade, I lightest.</p>
@@ -192,7 +192,7 @@
             </label>
           </section>
 
-          <section class="tab" data-tab="state" hidden>
+          <section class="tab" data-tab="state">
             <p class="hint" id="state-summary"></p>
             <div class="buttons">
               <button id="state-csv" title="Download this table, for every qubit, as a CSV file">Download CSV</button>

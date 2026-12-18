@@ -24,9 +24,8 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySe
 const EXAMPLES: Record<string, string> = {
   "Line (5)": "ADD_NODE 0 1 2 3 4\nCZ 0 1 1 2 2 3 3 4",
   "Ring (6)": "ADD_NODE 0 1 2 3 4 5\nCZ 0 1 1 2 2 3 3 4 4 5 5 0",
-  "GHZ star (5)": "ADD_NODE 0 1 2 3 4\nCZ 0 1 0 2 0 3 0 4",
+  "Star graph (5)": "ADD_NODE 0 1 2 3 4\nCZ 0 1 0 2 0 3 0 4",
   "Square lattice 3×3": "ADD_NODE 0 1 2 3 4 5 6 7 8\nCZ 0 1 1 2 3 4 4 5 6 7 7 8\nCZ 0 3 3 6 1 4 4 7 2 5 5 8",
-  "Fusion of two lines": "ADD_NODE 0 1 2 3 4 5\nCZ 0 1 1 2 3 4 4 5\nFUSION_GATE[XXZZ] 2 3",
 };
 
 /** Toolbar button → operation. Measurement and fusion settings are read at click time. */
@@ -158,7 +157,7 @@ async function main() {
   const PANEL_DEFAULT_W = 320;
   const panel = $("#panel");
   const resizer = $("#panel-resizer");
-  const panelPrefs = { open: window.innerWidth > 700, width: PANEL_DEFAULT_W, tab: "view" };
+  const panelPrefs = { open: window.innerWidth > 700, width: PANEL_DEFAULT_W, tab: "state" };
   try {
     Object.assign(panelPrefs, JSON.parse(localStorage.getItem(PANEL_KEY) ?? "{}"));
   } catch {
@@ -232,7 +231,7 @@ async function main() {
   window.addEventListener("resize", () => setPanelWidth(panelPrefs.width, false));
   resizer.setAttribute("aria-valuemin", "240");
   setPanelWidth(panelPrefs.width, false);
-  selectTab(["view", "styles", "state"].includes(panelPrefs.tab) ? panelPrefs.tab : "view");
+  selectTab(["state", "view", "styles"].includes(panelPrefs.tab) ? panelPrefs.tab : "state");
   setPanelOpen(panelPrefs.open);
 
   // ------------------------------------------------------------ dialogs
@@ -378,12 +377,14 @@ async function main() {
     setNodeStyle(nodeStyle.value as NodeStyle);
     refresh();
   });
+  // The stabilizer graph is the default; a stored choice of VOP colours wins.
+  let storedStyle: string | null = null;
   try {
-    const stored = localStorage.getItem(NODE_STYLE_KEY);
-    if (stored === "stabilizer") setNodeStyle(stored);
+    storedStyle = localStorage.getItem(NODE_STYLE_KEY);
   } catch {
     // Ignore unreadable storage.
   }
+  setNodeStyle(storedStyle === "vop" ? "vop" : "stabilizer");
   $("#run-layout").addEventListener("click", () => void view.runLayout($<HTMLSelectElement>("#layout-name").value));
   $<HTMLInputElement>("#snap-grid").addEventListener("change", (e) => (view.snapToGrid = (e.target as HTMLInputElement).checked));
 
