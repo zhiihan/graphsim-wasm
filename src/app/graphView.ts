@@ -35,6 +35,13 @@ interface NodeData {
 /** Pixels a right-button press may move and still count as a click (not a pan). */
 const CLICK_SLOP = 4;
 const NODE_SIZE = 34;
+/** Qubits are the nodes with no children; a group is a compound node around its qubits. */
+const QUBITS = "node:childless";
+const GROUPS = "node:parent";
+/** Space between a group's box and its qubits. */
+const GROUP_PAD = 14;
+/** Cytoscape id of a group's box: not a number, so it can't be taken for a qubit. */
+const groupNodeId = (id: string) => `group:${id}`;
 
 /**
  * Grid step in graph units: a minor line every 20 units, so a node is about
@@ -90,20 +97,47 @@ export class GraphView {
     this.cy.on("viewport resize", () => this.drawGrid(container));
     this.drawGrid(container);
 
-    this.cy.on("select", "node", (e) => {
+    this.cy.on("select", QUBITS, (e) => {
       const q = Number(e.target.id());
       if (!this.order.includes(q)) this.order.push(q);
       this.onSelectionChange();
     });
-    this.cy.on("unselect", "node", (e) => {
+    this.cy.on("unselect", QUBITS, (e) => {
       const q = Number(e.target.id());
       this.order = this.order.filter((x) => x !== q);
       this.onSelectionChange();
     });
     this.cy.on("select unselect", "edge", () => this.onSelectionChange());
 
-    this.cy.on("dragfree", "node", (e) => {
+    // A click on a group's box selects its qubits (Ctrl/⌘/Shift-click adds them).
+    this.cy.on("tap", GROUPS, (e) => {
+      const oe = e.originalEvent as MouseEvent | undefined;
+      const add = !!oe && (oe.ctrlKey || oe.metaKey || oe.shiftKey);
+      this.cy.batch(() => {
+        if (!add) this.cy.$(":selected").unselect();
+        (e.target as NodeSingular).children().select();
+      });
+    });
+    // Dragging a group's box moves its qubits. Snapping moves them all by one
+    // step, so the group keeps its shape.
+    this.cy.on("dragfree", GROUPS, (e) => {
+      const kids = (e.target as NodeSingular).children();
+      if (this.snapToGrid && kids.length) {
+        const p = kids[0].position();
+        const dx = Math.round(p.x / GRID) * GRID - p.x;
+        const dy = Math.round(p.y / GRID) * GRID - p.y;
+        kids.forEach((k) => {
+          k.position({ x: k.position().x + dx, y: k.position().y + dy });
+        });
+      }
+      kids.forEach((k) => this.session().setPosition(Number(k.id()), k.position()));
+    });
+
+    this.cy.on("dragfree", QUBITS, (e) => {
       const node: NodeSingular = e.target;
+      // Moved with its group's box: the group handler stores it.
+      const parent = node.parent().first() as NodeSingular;
+      if (parent.nonempty() && parent.grabbed()) return;
       let pos = node.position();
       if (this.snapToGrid) {
         pos = { x: Math.round(pos.x / GRID) * GRID, y: Math.round(pos.y / GRID) * GRID };
@@ -203,7 +237,7 @@ export class GraphView {
     const r = this.cy.container()!.getBoundingClientRect();
     const x = clientX - r.left;
     const y = clientY - r.top;
-    const hits = this.cy.nodes().filter((n) => {
+    const hits = this.cy.nodes(QUBITS).filter((n) => {
       const b = n.renderedBoundingBox({ includeLabels: false, includeOverlays: false });
       return x >= b.x1 && x <= b.x2 && y >= b.y1 && y <= b.y2;
     });
@@ -221,13 +255,13 @@ export class GraphView {
 
   /** Hovering a node shows its VOP (and style), which a style can hide. */
   private enableTooltips(container: HTMLElement) {
-    this.cy.on("mouseover", "node", (e) => {
+    this.cy.on("mouseover", QUBITS, (e) => {
       const d = e.target.data() as NodeData;
       const parts = [`Qubit ${e.target.id()}`, `VOP ${d.vop}`];
       if (d.styleName) parts.push(`style ${d.styleName}${d.fixedFill ? " (fixed colour, ignores VOP)" : ""}`);
       container.title = parts.join(" · ");
     });
-    this.cy.on("mouseout", "node", () => (container.title = ""));
+    this.cy.on("mouseout", QUBITS, () => (container.title = ""));
   }
 
   /**
@@ -351,7 +385,7 @@ export class GraphView {
   private selectInBox(a: { x: number; y: number }, b: { x: number; y: number }) {
     const x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x);
     const y1 = Math.min(a.y, b.y), y2 = Math.max(a.y, b.y);
-    const nodes = this.cy.nodes().filter((n) => {
+    const nodes = this.cy.nodes(QUBITS).filter((n) => {
       const bb = n.renderedBoundingBox();
       return bb.x1 <= x2 && bb.x2 >= x1 && bb.y1 <= y2 && bb.y2 >= y1;
     });
@@ -365,7 +399,7 @@ export class GraphView {
     const t = this.theme;
     return [
       {
-        selector: "node",
+        selector: QUBITS,
         style: {
           "background-color": "data(color)",
           shape: "data(cyShape)" as unknown as cytoscape.Css.NodeShape,
@@ -387,8 +421,28 @@ export class GraphView {
         },
       },
       {
-        selector: "node:selected",
+        selector: `${QUBITS}:selected`,
         style: { "border-width": "data(selectedWidth)" as unknown as number, "border-color": t.selection, "overlay-opacity": 0 },
+      },
+      {
+        selector: GROUPS,
+        style: {
+          shape: "round-rectangle",
+          "background-color": "data(color)",
+          "background-opacity": 0.08,
+          "border-color": "data(color)",
+          "border-width": 1.5,
+          "border-style": "dashed",
+          padding: `${GROUP_PAD}px`,
+          label: "data(label)",
+          "text-valign": "top",
+          "text-halign": "center",
+          "text-margin-y": -3,
+          "font-size": 12,
+          "font-family": "system-ui, sans-serif",
+          color: "data(color)",
+          "min-zoomed-font-size": 6,
+        },
       },
       {
         selector: "edge",
@@ -419,7 +473,7 @@ export class GraphView {
     this.theme = cloneTheme(theme);
     this.cy.style(this.stylesheet());
     this.cy.batch(() => {
-      this.cy.nodes().forEach((n) => {
+      this.cy.nodes(QUBITS).forEach((n) => {
         n.data(this.paint(Number(n.id()), n.data()));
       });
     });
@@ -458,7 +512,7 @@ export class GraphView {
   render(keep: number[] = []) {
     const s = this.session();
     const vops = s.state.vertexOperators;
-    const firstDraw = this.cy.nodes().length === 0;
+    const firstDraw = this.cy.nodes(QUBITS).length === 0;
 
     let nodes: NodeData[] = vops.map((vop) => ({ vop }));
     let edges = s.state.edges();
@@ -485,9 +539,14 @@ export class GraphView {
     this.cy.batch(() => {
       this.cy.elements().remove();
       this.cy.add([
+        ...s.groups.map((g) => ({
+          group: "nodes" as const,
+          data: { id: groupNodeId(g.id), label: g.name, color: g.color },
+          selectable: false,
+        })),
         ...nodes.map((d, i) => ({
           group: "nodes" as const,
-          data: { id: String(i), ...d, ...this.paint(i, d) },
+          data: { id: String(i), ...d, ...this.paint(i, d), ...(s.groupOf[i] ? { parent: groupNodeId(s.groupOf[i]!) } : {}) },
           classes: d.hollow === undefined ? "" : "stabilizer",
           position: { ...s.positions[i] },
         })),
@@ -551,13 +610,13 @@ export class GraphView {
   }
 
   relabel() {
-    this.cy.nodes().forEach((n) => {
+    this.cy.nodes(QUBITS).forEach((n) => {
       n.data("label", this.label(Number(n.id()), n.data()));
     });
   }
 
   selectAll() {
-    this.cy.nodes().select();
+    this.cy.nodes(QUBITS).select();
   }
 
   clearSelection() {
@@ -594,10 +653,15 @@ export class GraphView {
 
   /** Standalone SVG of the current drawing, with a legend of the styles in use. */
   svg(): string {
-    const nodes = this.cy.nodes();
+    const nodes = this.cy.nodes(QUBITS);
     if (nodes.length === 0) return `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>`;
     const r = NODE_SIZE / 2;
-    const bb = nodes.boundingBox({ includeLabels: false });
+    const groupBoxes = this.cy.nodes(GROUPS);
+    // Room above a group's box for its name.
+    const GROUP_LABEL = 16;
+    const bb = this.cy.nodes().boundingBox({ includeLabels: false });
+    if (groupBoxes.nonempty()) bb.y1 -= GROUP_LABEL;
+    bb.h = bb.y2 - bb.y1;
     const pad = 20;
     const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
     const pos = (id: string): Position => this.cy.getElementById(id).position();
@@ -623,6 +687,14 @@ export class GraphView {
         .join("");
       return `<text x="${x}" y="${y}" fill="${fill}">${spans}</text>`;
     };
+    const groupsSvg = groupBoxes
+      .map((g) => {
+        const b = g.boundingBox({ includeLabels: false, includeOverlays: false });
+        const c = String(g.data("color"));
+        const inset = 0.75;
+        return `<rect x="${b.x1 + inset}" y="${b.y1 + inset}" width="${b.w - 2 * inset}" height="${b.h - 2 * inset}" rx="6" fill="${c}" fill-opacity="0.08" stroke="${c}" stroke-width="1.5" stroke-dasharray="6 3"/><text x="${(b.x1 + b.x2) / 2}" y="${b.y1 - 6}" fill="${c}" font-family="system-ui, sans-serif" font-size="12" text-anchor="middle">${esc(String(g.data("label")))}</text>`;
+      })
+      .join("\n    ");
     const shapes = nodes
       .map((n) => {
         const p = n.position();
@@ -656,7 +728,7 @@ export class GraphView {
     const w = bb.w + 2 * pad + (used.size ? legendW + 90 : 0);
     const h = Math.max(bb.h, used.size * ROW) + 2 * pad;
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${y0} ${w} ${h}" width="${w}" height="${h}">
-  <rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="${this.theme.background}"/>
+  <rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="${this.theme.background}"/>${groupsSvg ? `\n  <g>\n    ${groupsSvg}\n  </g>` : ""}
   <g stroke="${this.theme.edge}" stroke-width="2.5">
     ${lines}
     ${loops}

@@ -760,3 +760,42 @@ kbd {
 .style-editor[hidden] {
   display: none;
 }
+
+/* ---------------------------------------------------------- groups list */
+
+.group-row {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+}
+
+.group-row input[type="color"] {
+  width: 26px;
+  height: 22px;
+  padding: 0 1px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: none;
+}
+
+.group-row .group-name {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.group-row .group-name input {
+  font: inherit;
+  font-size: 0.78rem;
+  padding: 2px 5px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  min-width: 0;
+}
+
+.group-row .style-count {
+  color: var(--muted);
+  font-size: 0.7rem;
+}
