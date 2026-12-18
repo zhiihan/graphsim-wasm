@@ -633,8 +633,8 @@ async function main() {
     const root = document.documentElement.style;
     root.setProperty("--graph-bg", t.background);
     const dark = luminance(t.background) < 0.2;
-    root.setProperty("--grid-minor-line", dark ? "rgba(255, 255, 255, 0.05)" : "rgba(0, 0, 0, 0.05)");
-    root.setProperty("--grid-major-line", dark ? "rgba(255, 255, 255, 0.1)" : "rgba(0, 0, 0, 0.1)");
+    root.setProperty("--grid-minor-line", dark ? "rgba(255, 255, 255, 0.04)" : "rgba(0, 0, 0, 0.03)");
+    root.setProperty("--grid-major-line", dark ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.07)");
     root.setProperty("--swatch-border", t.border);
     for (const [key, input] of colorInputs) {
       input.value = key.startsWith("vop:") ? t.vop[key.slice(4)] : t[key as keyof typeof UI_COLORS];

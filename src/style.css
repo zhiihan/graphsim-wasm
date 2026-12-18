@@ -285,10 +285,10 @@ select {
   --grid-x: 0px;
   --grid-y: 0px;
   background-image:
-    linear-gradient(to right, var(--grid-major-line, rgba(0, 0, 0, 0.1)) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--grid-major-line, rgba(0, 0, 0, 0.1)) 1px, transparent 1px),
-    linear-gradient(to right, var(--grid-minor-line, rgba(0, 0, 0, 0.05)) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--grid-minor-line, rgba(0, 0, 0, 0.05)) 1px, transparent 1px);
+    linear-gradient(to right, var(--grid-major-line, rgba(0, 0, 0, 0.07)) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-major-line, rgba(0, 0, 0, 0.07)) 1px, transparent 1px),
+    linear-gradient(to right, var(--grid-minor-line, rgba(0, 0, 0, 0.03)) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-minor-line, rgba(0, 0, 0, 0.03)) 1px, transparent 1px);
   background-size:
     var(--grid-major) var(--grid-major),
     var(--grid-major) var(--grid-major),
