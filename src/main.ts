@@ -111,17 +111,39 @@ async function main() {
   }
   view.onPositionsChange = scheduleShareLink;
 
-  view.onSelectionChange = () => {
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  /**
+   * Status bar text for the selection. The full list of qubits when it fits;
+   * otherwise a count ("Selected 1500 qubits and 3 edges"), with the full list
+   * on hover.
+   */
+  const renderSelectionText = () => {
+    const el = $("#selection");
     const q = view.selectedQubits;
     const e = view.selectedEdges.length;
-    const parts = [];
-    if (q.length) parts.push(`Selected: ${q.join(", ")}`);
-    if (e) parts.push(`${e} edge${e > 1 ? "s" : ""}`);
-    if (!parts.length) parts.push(`${session.state.numNodes} qubits · click to select, Ctrl/⌘-click to add`);
-    if (view.rewrites === null) parts.push("could not draw the stabilizer graph, showing VOPs");
-    else if (view.rewrites.length)
-      parts.push(`drawn after ${view.rewrites.length} local complementation${view.rewrites.length > 1 ? "s" : ""}`);
-    $("#selection").textContent = parts.join(" · ");
+    const notes: string[] = [];
+    if (view.rewrites === null) notes.push("could not draw the stabilizer graph, showing VOPs");
+    else if (view.rewrites.length) notes.push(`drawn after ${plural(view.rewrites.length, "local complementation")}`);
+    const show = (parts: string[]) => (el.textContent = [...parts, ...notes].join(" · "));
+    if (!q.length && !e) {
+      show([`${session.state.numNodes} qubits · click to select, Ctrl/⌘-click to add`]);
+      el.title = "";
+      return;
+    }
+    const list: string[] = [];
+    if (q.length) list.push(`Selected: ${q.join(", ")}`);
+    if (e) list.push(plural(e, "edge"));
+    show(list);
+    el.title = q.length ? `Selected: ${q.join(", ")}` : "";
+    if (q.length && el.scrollWidth > el.clientWidth) {
+      show([`Selected ${plural(q.length, "qubit")}${e ? ` and ${plural(e, "edge")}` : ""}`]);
+    }
+  };
+  // The panel or window can change the room the list has.
+  new ResizeObserver(renderSelectionText).observe($("#selection"));
+
+  view.onSelectionChange = () => {
+    renderSelectionText();
     updateQubitControls();
   };
   let updateQubitControls = () => {};
