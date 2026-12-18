@@ -20,7 +20,7 @@ import { OUTLINES, SHAPES, svgOutline, type Outline, type QubitStyle, type Shape
 import { ContextMenu, type MenuItem } from "./app/contextMenu";
 import { SHARE_KEY, decodeShareData, encodeShareHash } from "./app/shareLink";
 import type { LayoutName } from "./app/layouts";
-import { versionRows, versionText } from "./app/version";
+import { GRAPHSIM_DOCS, versionRows, versionText } from "./app/version";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -1063,6 +1063,7 @@ async function main() {
       },
       { label: "Version", run: () => openDialog("version") },
       { kind: "separator" },
+      { label: "GraphSim documentation", run: () => window.open(GRAPHSIM_DOCS, "_blank", "noopener") },
       { label: "Source code on GitHub", run: () => window.open("https://github.com/zhiihan/graphsim-wasm", "_blank", "noopener") },
     ],
   };

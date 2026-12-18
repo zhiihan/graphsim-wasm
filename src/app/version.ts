@@ -10,6 +10,7 @@ declare const __BUILD_INFO__: {
 
 export const APP_REPO = "https://github.com/zhiihan/graphsim-wasm";
 export const GRAPHSIM_REPO = "https://github.com/zhiihan/GraphSim";
+export const GRAPHSIM_DOCS = "https://graphsim.readthedocs.io/en/latest/";
 
 export interface VersionRow {
   label: string;
@@ -46,6 +47,7 @@ export function versionRows(userAgent = ""): VersionRow[] {
     copy: graphsim.commit,
   });
   rows.push({ label: "GraphSim commit date", value: graphsim.commitDate });
+  rows.push({ label: "GraphSim docs", value: "graphsim.readthedocs.io", href: GRAPHSIM_DOCS, copy: GRAPHSIM_DOCS });
   rows.push({ label: "Emscripten", value: graphsim.emscripten });
   if (userAgent) rows.push({ label: "Browser", value: userAgent });
   return rows;
