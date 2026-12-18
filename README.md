@@ -54,8 +54,7 @@ and Python and will be deprecated.
   state.
 - **Colour palettes**: the default, *By Clifford structure*, gives each
   permutation (A–F) its own colour and each sign symbol (I, X, Y, Z) a shade.
-  There are also *By sign symbol*, *Classic (Dash app)*, *Colour-blind safe*,
-  *Pastel*, *Dark* and *Greyscale (print)*. Every colour can be changed, and a
+  There are also *Colour-blind safe*, *Dark* and *Greyscale (print)*. Every colour can be changed, and a
   palette can be saved to and loaded from a JSON file. The palette and the
   *Show state as* choice are remembered in the browser.
 - **Vertex operator table** under Help > Vertex operator table: all 24
