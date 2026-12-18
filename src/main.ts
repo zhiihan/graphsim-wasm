@@ -175,6 +175,8 @@ async function main() {
   };
 
   const apply = (op: Operation) => {
+    // In the stabilizer graph, edge tools edit the graph as drawn.
+    if ((op.kind === "edges" || op.kind === "addNode") && view.nodeStyle === "stabilizer") op = { ...op, drawn: true };
     const sel = view.selectedQubits;
     const r = session.apply(op, sel, view.selectedEdges);
     // Keep the selection unless qubits were removed (indices shift).

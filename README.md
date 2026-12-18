@@ -36,6 +36,10 @@ and Python and will be deprecated.
     [zxcalculus.com](https://zxcalculus.com/accessibility.html)), and edges
     are blue Hadamard edges. A loop (S) is written as the phase π/2 and a
     minus sign (Z) as π, so a node with both shows 3π/2.
+    While the stabilizer graph is shown, Add qubit and the edge tools edit
+    the graph as drawn: every node keeps its loop, sign and colour (the edge
+    is a CZ conjugated by the two nodes' decorations, which is what goes in
+    the move log). In the VOP drawing they edit GraphSim's stored graph.
 - **Reduced and canonical forms** (Represent > Reduced form, Represent > Canonical form): rewrite the graph and
   VOPs into the reduced or canonical form of Hsieh, Lim and Wang
   ([arXiv:2109.10210](https://arxiv.org/abs/2109.10210), Section III) without

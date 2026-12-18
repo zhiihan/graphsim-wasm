@@ -19,6 +19,7 @@ import {
   starterStyles,
   type QubitStyle,
 } from "./qubitStyles";
+import { stabilizerGraph } from "../core/stabilizerGraph";
 import { cleanGroupName, cloneGroups, newGroupId, newGroupName, nextGroupColor, parseGroups, type QubitGroup } from "./qubitGroups";
 
 export interface Position {
@@ -31,8 +32,12 @@ export type Operation =
   | { kind: "fusion"; type: FusionType; mode: FusionMode; force: FusionForce }
   | { kind: "single"; gate: SingleGate }
   | { kind: "pair"; gate: "CX" | "CZ" }
-  | { kind: "edges"; action: "add" | "remove" | "toggle" }
-  | { kind: "addNode" }
+  /**
+   * `drawn`: act on the stabilizer graph as drawn (keeping every node's loop,
+   * sign and colour) rather than on GraphSim's stored graph under the VOPs.
+   */
+  | { kind: "edges"; action: "add" | "remove" | "toggle"; drawn?: boolean }
+  | { kind: "addNode"; drawn?: boolean }
   | { kind: "removeNodes" }
   | { kind: "duplicate" }
   /** Rewrite the whole graph into reduced or canonical form; the state is unchanged. */
@@ -590,6 +595,46 @@ export class Session {
   }
 
   /**
+   * Add, remove or toggle the edge a–b in the stabilizer graph as drawn, so
+   * every node keeps its loop, sign and colour. The drawing stands for
+   * (⊗ H^h S^l Z^z) CZ(edges) |+...+>, so this is CZ conjugated by the two
+   * decorations: undo them on a and b, apply CZ, redo them. Those gates go in
+   * the move log, so it still rebuilds the state.
+   */
+  private drawnEdge(a: number, b: number, action: "add" | "remove" | "toggle") {
+    const s = this.state;
+    let g;
+    try {
+      g = stabilizerGraph(s);
+    } catch {
+      // No drawing for this state: fall back to the stored graph.
+      s[edgeMethod(action)](a, b);
+      this.log.push(`${edgeLogName(action)} ${a} ${b}`);
+      return;
+    }
+    const has = g.edges.some(([u, v]) => (u === a && v === b) || (u === b && v === a));
+    if ((action === "add" && has) || (action === "remove" && !has)) return;
+    const undo: [string, number][] = [];
+    const redo: [string, number][] = [];
+    for (const q of [a, b]) {
+      const n = g.nodes[q];
+      // C = H^h S^l Z^z (Z first). C† applies H, then S†, then Z.
+      if (n.hollow) undo.push(["H", q]);
+      if (n.loop) undo.push(["S_DAG", q]);
+      if (n.negative) undo.push(["Z", q]);
+      if (n.negative) redo.push(["Z", q]);
+      if (n.loop) redo.push(["S", q]);
+      if (n.hollow) redo.push(["H", q]);
+    }
+    for (const [gate, q] of undo) s[gate as "H" | "S_DAG" | "Z"](q);
+    s.CZ(a, b);
+    for (const [gate, q] of redo) s[gate as "H" | "S" | "Z"](q);
+    for (const [gate, q] of undo) this.log.push(`${gate} ${q}`);
+    this.log.push(`CZ ${a} ${b}`);
+    for (const [gate, q] of redo) this.log.push(`${gate} ${q}`);
+  }
+
+  /**
    * Apply an operation to the selected qubits, in selection order. With no
    * qubits selected, edge operations use `selectedEdges` instead.
    */
@@ -603,8 +648,11 @@ export class Session {
       return this.transaction(() => {
         const method = edgeMethod(op.action);
         for (const [a, b] of selectedEdges) {
-          this.state[method](a, b);
-          this.log.push(`${edgeLogName(op.action)} ${a} ${b}`);
+          if (op.drawn) this.drawnEdge(a, b, op.action);
+          else {
+            this.state[method](a, b);
+            this.log.push(`${edgeLogName(op.action)} ${a} ${b}`);
+          }
         }
         return `${edgeVerb(op.action)} ${selectedEdges.length} edge${selectedEdges.length > 1 ? "s" : ""}`;
       });
@@ -654,21 +702,26 @@ export class Session {
         return this.transaction(() => {
           if (sel.length < 2) throw new Error("Select at least two qubits");
           const method = edgeMethod(op.action);
-          for (let i = 0; i < sel.length; i++) for (let j = i + 1; j < sel.length; j++) s[method](sel[i], sel[j]);
-          this.log.push(`${edgeLogName(op.action)} ${list}`);
+          if (op.drawn) {
+            for (let i = 0; i < sel.length; i++) for (let j = i + 1; j < sel.length; j++) this.drawnEdge(sel[i], sel[j], op.action);
+          } else {
+            for (let i = 0; i < sel.length; i++) for (let j = i + 1; j < sel.length; j++) s[method](sel[i], sel[j]);
+            this.log.push(`${edgeLogName(op.action)} ${list}`);
+          }
           return `${edgeVerb(op.action)} edges among ${fmt(sel)}`;
         });
 
       case "addNode":
         return this.transaction(() => {
           const idx = s.addNode();
-          for (const q of sel) s.addEdge(idx, q);
+          if (!op.drawn) for (const q of sel) s.addEdge(idx, q);
           this.positions.push(sel.length ? offsetFrom(sel.map((q) => this.positions[q])) : freeSpot(this.positions));
           this.styleOf.push(null);
           this.labelOf.push(null);
           this.groupOf.push(null);
           this.log.push(`ADD_NODE ${idx}`);
-          for (const q of sel) this.log.push(`ADD_EDGE ${idx} ${q}`);
+          if (op.drawn) for (const q of sel) this.drawnEdge(idx, q, "add");
+          else for (const q of sel) this.log.push(`ADD_EDGE ${idx} ${q}`);
           return sel.length ? `Added node ${idx} connected to ${fmt(sel)}` : `Added node ${idx}`;
         });
 
