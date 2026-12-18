@@ -39,7 +39,8 @@ and Python and will be deprecated.
     While the stabilizer graph is shown, Add qubit and the edge tools edit
     the graph as drawn: every node keeps its loop, sign and colour (the edge
     is a CZ conjugated by the two nodes' decorations, which is what goes in
-    the move log). In the VOP drawing they edit GraphSim's stored graph.
+    the move log), and afterwards GraphSim stores that drawn graph, so the
+    two agree. In the VOP drawing they edit GraphSim's stored graph.
 - **Reduced and canonical forms** (Represent > Reduced form, Represent > Canonical form): rewrite the graph and
   VOPs into the reduced or canonical form of Hsieh, Lim and Wang
   ([arXiv:2109.10210](https://arxiv.org/abs/2109.10210), Section III) without

@@ -413,15 +413,16 @@ describe("edges in the drawn stabilizer graph", () => {
       expect(s.apply({ kind: "edges", action: "toggle", drawn: true }, [a, b]).ok).toBe(true);
       const after = stabilizerGraph(s.state);
 
-      // Only meaningful when no rewrite is needed: then the drawn graph is fixed.
-      if (before.rewrites.length === 0 && after.rewrites.length === 0) {
-        expect(after.nodes).toEqual(before.nodes);
-        const want = new Set(key(before.edges));
-        const e = a < b ? `${a}-${b}` : `${b}-${a}`;
-        if (want.has(e)) want.delete(e);
-        else want.add(e);
-        expect(key(after.edges)).toEqual([...want].sort());
-      }
+      // Even when the drawing needed local complementations (D or F VOPs).
+      expect(after.nodes).toEqual(before.nodes);
+      const want = new Set(key(before.edges));
+      const e = a < b ? `${a}-${b}` : `${b}-${a}`;
+      if (want.has(e)) want.delete(e);
+      else want.add(e);
+      expect(key(after.edges)).toEqual([...want].sort());
+      // From then on the stored graph is the drawn one.
+      expect(after.rewrites).toEqual([]);
+      expect(key(s.state.edges())).toEqual(key(after.edges));
       const replay = ClusterState.fromString(s.log.join("\n"));
       expect(canonicalStabilizers(replay.stabilizers)).toEqual(canonicalStabilizers(s.state.stabilizers));
     }

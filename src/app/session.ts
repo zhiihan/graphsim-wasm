@@ -19,7 +19,7 @@ import {
   starterStyles,
   type QubitStyle,
 } from "./qubitStyles";
-import { stabilizerGraph } from "../core/stabilizerGraph";
+import { DECORATIONS, stabilizerGraph } from "../core/stabilizerGraph";
 import { cleanGroupName, cloneGroups, newGroupId, newGroupName, nextGroupColor, parseGroups, type QubitGroup } from "./qubitGroups";
 
 export interface Position {
@@ -626,9 +626,15 @@ export class Session {
       if (n.loop) redo.push(["S", q]);
       if (n.hollow) redo.push(["H", q]);
     }
-    for (const [gate, q] of undo) s[gate as "H" | "S_DAG" | "Z"](q);
-    s.CZ(a, b);
-    for (const [gate, q] of redo) s[gate as "H" | "S" | "Z"](q);
+    // Store the drawing itself, edge toggled, so the stored graph is the drawn
+    // one from here on. Otherwise a state that needs local complementations
+    // to draw could be redrawn as another (equivalent) graph after the edit.
+    // Same state as applying the logged gates below, up to a global phase.
+    const edges = g.edges.filter(([u, v]) => !((u === a && v === b) || (u === b && v === a)));
+    if (!has) edges.push([a, b]);
+    const vops = g.nodes.map((n) => VOP_OF_DECORATION[`${+n.hollow}${+n.loop}${+n.negative}`]);
+    this.state = ClusterState.fromGraph(s.numNodes, edges, vops);
+    s.dispose();
     for (const [gate, q] of undo) this.log.push(`${gate} ${q}`);
     this.log.push(`CZ ${a} ${b}`);
     for (const [gate, q] of redo) this.log.push(`${gate} ${q}`);
@@ -777,6 +783,13 @@ function toPairs(qs: number[], what: string): [number, number][] {
   for (let i = 0; i < qs.length; i += 2) out.push([qs[i], qs[i + 1]]);
   return out;
 }
+
+/** VOP name for H^h S^l Z^z (no X part), keyed "hlz". */
+const VOP_OF_DECORATION: Record<string, string> = Object.fromEntries(
+  Object.entries(DECORATIONS)
+    .filter(([, d]) => !d.x)
+    .map(([name, d]) => [`${+d.hollow}${+d.loop}${+d.z}`, name]),
+);
 
 function edgeMethod(action: "add" | "remove" | "toggle") {
   return action === "add" ? "addEdge" : action === "remove" ? "removeEdge" : "toggleEdge";
