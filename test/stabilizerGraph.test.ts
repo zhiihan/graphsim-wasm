@@ -189,8 +189,8 @@ describe("stabilizer graphs", () => {
     expect(describeVop("IA")).toBe("no change");
     expect(describeVop("YC")).toBe("swap colour");
     expect(describeVop("XE")).toBe("swap colour, add loop, flip sign, flip neighbours' signs");
-    expect(describeVop("ZD")).toBe("LC: toggle edges among neighbours, S on neighbours");
-    expect(describeVop("ZF")).toBe("LC: toggle edges among neighbours, S on neighbours, then swap colour, flip sign, flip neighbours' signs");
+    expect(describeVop("ZD")).toBe("local complementation");
+    expect(describeVop("ZF")).toBe("local complementation, then swap colour, flip sign, flip neighbours' signs");
   });
 
   it("decorations are H^h S^l Z^z X^x for 16 VOPs, and none exists for the other 8", () => {

@@ -57,7 +57,7 @@ export function describeVop(vop: string): string {
   const dec = DECORATIONS[vop];
   if (!dec) {
     const then = describeVop(LC_RESULT[vop]);
-    return `LC: toggle edges among neighbours, S on neighbours${then === "no change" ? "" : `, then ${then}`}`;
+    return `local complementation${then === "no change" ? "" : `, then ${then}`}`;
   }
   const parts = [dec.hollow && "swap colour", dec.loop && "add loop", dec.z && "flip sign", dec.x && "flip neighbours' signs"];
   return parts.filter(Boolean).join(", ") || "no change";
