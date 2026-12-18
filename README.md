@@ -123,8 +123,8 @@ uses, so a change there should come with a matching change to GraphSim's
   `FUSION_GATE` with more than two qubits fuses consecutive pairs.
 - Undo history is capped at 100 steps and kept in memory only.
 - Share links: the address bar always holds a link to the current drawing
-  (`#graph=…`): the state, qubit positions, styles, labels, groups and move
-  log as compact JSON, deflate-compressed and base64url-encoded. It updates
-  after every change. The move log is left out once the link would pass 8000
-  characters. Older `#script=…` links (a plain move log) still load.
+  (`#graph=…`): the state, qubit positions, styles, labels and groups (not
+  the move log) as compact JSON, deflate-compressed and base64url-encoded. It
+  updates after every change. Older `#script=…` links (a plain move log)
+  still load.
 

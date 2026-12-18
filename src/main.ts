@@ -96,7 +96,7 @@ async function main() {
   let shareSeq = 0;
   const updateShareLink = async () => {
     const seq = ++shareSeq;
-    const empty = session.state.numNodes === 0 && session.log.length === 0;
+    const empty = session.state.numNodes === 0;
     const hash = empty ? "" : await encodeShareHash(session);
     if (seq !== shareSeq) return; // A newer update is on its way.
     const url = new URL(location.href);
@@ -1073,8 +1073,7 @@ async function main() {
     if (data) {
       let r: Result;
       try {
-        const { json, log } = await decodeShareData(data);
-        r = session.loadJSON(json, log, "Loaded link");
+        r = session.loadJSON(await decodeShareData(data), [], "Loaded link");
       } catch (e) {
         r = { ok: false, message: `Error: could not read the link (${e instanceof Error ? e.message : String(e)})` };
       }

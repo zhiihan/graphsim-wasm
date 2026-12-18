@@ -1,5 +1,5 @@
-// Share links: the whole drawing (state, positions, styles, labels, groups
-// and the move log) packed into the URL hash as #graph=<data>. The data is
+// Share links: the whole drawing (state, positions, styles, labels and
+// groups, but not the move log) packed into the URL hash as #graph=<data>. The data is
 // compact JSON, compressed with deflate and written as base64url, so links
 // stay short. No DOM code here, so it can be unit tested.
 
@@ -7,13 +7,7 @@ import type { Session } from "./session";
 
 export const SHARE_KEY = "graph";
 
-/**
- * Links longer than this leave out the move log. The state, positions,
- * styles and groups are always kept, since they are what the link draws.
- */
-export const MAX_LOG_LINK = 8000;
-
-/** Compact form of Session.toJSON, plus the move log. */
+/** Compact form of Session.toJSON. */
 interface Payload {
   v: 1;
   /** VOP of each qubit, space separated. */
@@ -32,11 +26,9 @@ interface Payload {
   g?: unknown;
   /** Group id of each qubit (null for none). */
   go?: (string | null)[];
-  /** Move log, one move per line. */
-  l?: string;
 }
 
-function payload(session: Session, withLog: boolean): Payload {
+function payload(session: Session): Payload {
   const json = session.toJSON();
   const nodes = json.nodes.map((n) => (n.data ?? {}) as Record<string, any>);
   const p: Payload = { v: 1, o: nodes.map((d) => d.vop ?? "IA").join(" ") };
@@ -55,12 +47,11 @@ function payload(session: Session, withLog: boolean): Payload {
   if (so) p.so = so;
   if (lb) p.lb = lb;
   if (go) p.go = go;
-  if (withLog && session.log.length) p.l = session.log.join("\n");
   return p;
 }
 
-/** Turn a payload back into node-link JSON (as Session.toJSON writes) and a move log. */
-function unpack(p: any): { json: object; log: string[] } {
+/** Turn a payload back into node-link JSON (as Session.toJSON writes). */
+function unpack(p: any): object {
   if (!p || typeof p !== "object" || p.v !== 1 || typeof p.o !== "string") throw new Error("not a graph link");
   const vops = p.o ? p.o.split(" ") : [];
   const n = vops.length;
@@ -91,8 +82,7 @@ function unpack(p: any): { json: object; log: string[] } {
   const attrs: Record<string, unknown> = {};
   if (p.st !== undefined) attrs.styles = p.st;
   if (p.g !== undefined) attrs.groups = p.g;
-  const log = typeof p.l === "string" && p.l ? p.l.split("\n") : [];
-  return { json: { directed: false, multigraph: false, attrs, nodes, links }, log };
+  return { directed: false, multigraph: false, attrs, nodes, links };
 }
 
 async function pipe(bytes: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
@@ -116,19 +106,13 @@ async function pack(p: Payload): Promise<string> {
   return toBase64Url(await pipe(new TextEncoder().encode(JSON.stringify(p)), new CompressionStream("deflate-raw")));
 }
 
-/**
- * The hash for a link that rebuilds the session's drawing, without the "#".
- * The move log is left out when it would make the link longer than
- * MAX_LOG_LINK characters.
- */
+/** The hash for a link that rebuilds the session's drawing, without the "#". */
 export async function encodeShareHash(session: Session): Promise<string> {
-  const full = `${SHARE_KEY}=${await pack(payload(session, true))}`;
-  if (full.length <= MAX_LOG_LINK || session.log.length === 0) return full;
-  return `${SHARE_KEY}=${await pack(payload(session, false))}`;
+  return `${SHARE_KEY}=${await pack(payload(session))}`;
 }
 
-/** Read the data of a #graph= hash: node-link JSON for Session.loadJSON, and the move log. */
-export async function decodeShareData(data: string): Promise<{ json: object; log: string[] }> {
+/** Read the data of a #graph= hash as node-link JSON for Session.loadJSON. */
+export async function decodeShareData(data: string): Promise<object> {
   let p: unknown;
   try {
     const bytes = await pipe(fromBase64Url(data), new DecompressionStream("deflate-raw"));
