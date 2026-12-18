@@ -584,6 +584,15 @@ export class GraphView {
     }
   }
 
+  /** Edges with both ends selected, plus any edge selected on its own (loops left out). */
+  get edgesInSelection(): number {
+    let n = 0;
+    this.cy.edges(":simple").forEach((e) => {
+      if (e.selected() || (this.selected.has(Number(e.source().id())) && this.selected.has(Number(e.target().id())))) n++;
+    });
+    return n;
+  }
+
   get selectedEdges(): [number, number][] {
     return this.cy
       .edges(":selected")

@@ -114,7 +114,7 @@ async function main() {
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   /**
    * Status bar text for the selection. The full list of qubits when it fits;
-   * otherwise a count ("Selected 1500 qubits and 3 edges"), with the full list
+   * otherwise a count ("Selected 1500 qubits and 9979 edges"), with the full list
    * on hover.
    */
   const renderSelectionText = () => {
@@ -130,13 +130,15 @@ async function main() {
       el.title = "";
       return;
     }
+    // Box select picks qubits only, so count the edges among them too.
+    const edges = q.length ? view.edgesInSelection : e;
     const list: string[] = [];
     if (q.length) list.push(`Selected: ${q.join(", ")}`);
-    if (e) list.push(plural(e, "edge"));
+    if (edges) list.push(plural(edges, "edge"));
     show(list);
     el.title = q.length ? `Selected: ${q.join(", ")}` : "";
     if (q.length && el.scrollWidth > el.clientWidth) {
-      show([`Selected ${plural(q.length, "qubit")}${e ? ` and ${plural(e, "edge")}` : ""}`]);
+      show([`Selected ${plural(q.length, "qubit")} and ${plural(edges, "edge")}`]);
     }
   };
   // The panel or window can change the room the list has.
