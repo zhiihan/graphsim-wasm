@@ -18,6 +18,7 @@ import {
 } from "./app/palette";
 import { OUTLINES, SHAPES, svgOutline, type Outline, type QubitStyle, type Shape } from "./app/qubitStyles";
 import { ContextMenu, type MenuItem } from "./app/contextMenu";
+import type { LayoutName } from "./app/layouts";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -263,8 +264,7 @@ async function main() {
     refresh([]);
     const hasPositions = text.trim().startsWith("{") || text.trim().startsWith("[");
     if (layout && !hasPositions && session.state.numNodes > 0) {
-      const name = session.state.numNodes > 300 ? "grid" : "cose";
-      void view.runLayout(name).then(() => view.fit());
+      view.runLayout(session.state.numNodes > 300 ? "grid" : "force");
     } else view.fit();
     return true;
   };
@@ -385,7 +385,7 @@ async function main() {
     // Ignore unreadable storage.
   }
   setNodeStyle(storedStyle === "vop" ? "vop" : "stabilizer");
-  $("#run-layout").addEventListener("click", () => void view.runLayout($<HTMLSelectElement>("#layout-name").value));
+  $("#run-layout").addEventListener("click", () => view.runLayout($<HTMLSelectElement>("#layout-name").value as LayoutName));
   $<HTMLInputElement>("#snap-grid").addEventListener("change", (e) => (view.snapToGrid = (e.target as HTMLInputElement).checked));
 
   // ------------------------------------------------------------ styles and labels
@@ -808,7 +808,7 @@ async function main() {
           label: o.text,
           run: () => {
             $<HTMLSelectElement>("#layout-name").value = o.value;
-            void view.runLayout(o.value);
+            view.runLayout(o.value as LayoutName);
           },
         })),
       },
