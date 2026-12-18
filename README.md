@@ -57,6 +57,12 @@ and Python and will be deprecated.
   stabilizer graph.
 - Gates, measurements, fusions, edge edits and local complementations, with a
   move log, undo/redo, share links and SVG/PNG export.
+- **Python snippet** (File > Export as > Python snippet, or *Copy as Python*
+  in the State tab): a script that builds the current state with the
+  [graphsim Python package](https://github.com/zhiihan/graphsim)
+  (`pip install graphstatesim`) and prints its VOPs, adjacency list and
+  stabilizers. It puts each qubit in |+>, adds the edges, then applies the
+  VOPs, so `vop_list()` and `adjacency_list()` give exactly what the app shows.
 
 ## Quick start
 

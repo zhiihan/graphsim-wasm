@@ -849,8 +849,10 @@ async function main() {
     svg: () => download("clustersim.svg", view.svg(), "image/svg+xml"),
     png: () => download("clustersim.png", view.png(), "image/png"),
     csv: () => download("clustersim.csv", session.toCSV(), "text/csv"),
+    py: () => download("clustersim.py", session.toPython(), "text/x-python"),
   };
   $("#state-csv").addEventListener("click", exporters.csv);
+  $("#state-python").addEventListener("click", () => void copyText(session.toPython(), "a Python script that builds this state"));
 
   // ------------------------------------------------------------ clipboard
 
@@ -900,6 +902,7 @@ async function main() {
           { label: "SVG image…", run: exporters.svg },
           { label: "PNG image…", run: exporters.png },
           { label: "State table (.csv)…", run: exporters.csv },
+          { label: "Python snippet (.py)…", hint: "A script that builds this state with the graphsim Python package", run: exporters.py },
         ],
       },
       { label: "Copy share link", run: copyShareLink },

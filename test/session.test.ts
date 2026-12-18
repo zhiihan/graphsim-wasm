@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { initGraphSim } from "../src/core/graphsim";
+import { graphsim, initGraphSim } from "../src/core/graphsim";
 import { ClusterState } from "../src/core/clusterState";
 import { canonicalStabilizers } from "../src/core/stabilizer";
 import { Session } from "../src/app/session";
@@ -307,5 +307,29 @@ describe("Session.toCSV", () => {
     const stabs = s.state.stabilizers;
     expect(lines[1]).toBe(`0,${vops[0]},1,${stabs[0]}`);
     expect(lines[2]).toBe(`1,${vops[1]},0 2,${stabs[1]}`);
+  });
+
+  it("exports a Python script that rebuilds the same graph and VOPs", () => {
+    const s = lineSession(5);
+    s.apply({ kind: "single", gate: "S" }, [1]);
+    s.apply({ kind: "single", gate: "H" }, [3]);
+    s.apply({ kind: "measure", basis: "Y", force: 1 }, [2]);
+    s.apply({ kind: "addNode" }, [0]);
+    const py = s.toPython();
+    const n = s.state.numNodes;
+    expect(py).toContain("import graphsim");
+    expect(py).toContain(`gr = graphsim.GraphRegister(${n})`);
+
+    // Follow the script's steps with the same simulator, compiled to WebAssembly.
+    const lit = (name: string) => py.match(new RegExp(`^${name} = ([\\[{][\\s\\S]*?^[\\]}])`, "m"))![1];
+    const edges = [...lit("edges").matchAll(/\((\d+), (\d+)\)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+    const vops = [...lit("vops").matchAll(/(\d+): "(\w\w)"/g)].map((m) => [Number(m[1]), m[2]] as const);
+    const gr = new (graphsim().GraphRegister)(n);
+    for (let q = 0; q < n; q++) gr.H(q);
+    for (const [u, v] of edges) gr.add_edge(u, v);
+    for (const [q, vop] of vops) gr.VOP(q, vop);
+    expect(gr.vop_list()).toEqual(s.state.vertexOperators);
+    expect(gr.adjacency_list()).toEqual(s.state.adjacencyList);
+    gr.delete();
   });
 });
