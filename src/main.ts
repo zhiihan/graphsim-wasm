@@ -20,6 +20,7 @@ import { OUTLINES, SHAPES, svgOutline, type Outline, type QubitStyle, type Shape
 import { ContextMenu, type MenuItem } from "./app/contextMenu";
 import { SHARE_KEY, decodeShareData, encodeShareHash } from "./app/shareLink";
 import type { LayoutName } from "./app/layouts";
+import { versionRows, versionText } from "./app/version";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -374,6 +375,22 @@ async function main() {
       show({ ok: false, message: "Error: the browser did not allow copying" });
     }
   };
+  // Help > Version
+  const versionBody = $<HTMLTableSectionElement>("#version-rows");
+  for (const row of versionRows(navigator.userAgent)) {
+    const tr = versionBody.insertRow();
+    tr.insertCell().textContent = row.label;
+    const cell = tr.insertCell();
+    if (row.href) {
+      const a = cell.appendChild(document.createElement("a"));
+      a.href = row.href;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.textContent = row.value;
+    } else cell.textContent = row.value;
+  }
+  $("#copy-version").addEventListener("click", () => void copyText(versionText(navigator.userAgent), "the version details"));
+
   $("#copy-log").addEventListener("click", () => void copyText(session.log.join("\n"), "the move log"));
   $("#log-to-input").addEventListener("click", () => {
     $<HTMLTextAreaElement>("#load-input").value = session.log.join("\n");
@@ -1044,6 +1061,7 @@ async function main() {
           details.scrollIntoView({ block: "start" });
         },
       },
+      { label: "Version", run: () => openDialog("version") },
       { kind: "separator" },
       { label: "Source code on GitHub", run: () => window.open("https://github.com/zhiihan/graphsim-wasm", "_blank", "noopener") },
     ],
