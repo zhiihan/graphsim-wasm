@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { initGraphSim } from "../src/core/graphsim";
 import { Session } from "../src/app/session";
+import { ClusterState } from "../src/core/clusterState";
 import { SHARE_KEY, decodeShareData, encodeShareHash } from "../src/app/shareLink";
 
 beforeAll(async () => {
@@ -51,5 +52,22 @@ describe("share links", () => {
 
   it("reject damaged data", async () => {
     await expect(decodeShareData("not-a-link")).rejects.toThrow();
+  });
+});
+
+describe("share link size", () => {
+  it("stays tiny for a laid-out grid graph", async () => {
+    const n = 1000;
+    const edges: [number, number][] = [];
+    for (let i = 0; i < n; i++) {
+      if ((i + 1) % 32 && i + 1 < n) edges.push([i, i + 1]);
+      if (i + 32 < n) edges.push([i, i + 32]);
+    }
+    const s = new Session();
+    s.load(ClusterState.fromGraph(n, edges), { positions: [...Array(n).keys()].map((i) => ({ x: (i % 32) * 80, y: Math.floor(i / 32) * 80 })) });
+    const { t, hash } = await roundTrip(s);
+    expect(hash.length).toBeLessThan(300);
+    expect(t.state.equals(s.state)).toBe(true);
+    expect(t.positions).toEqual(s.positions);
   });
 });
