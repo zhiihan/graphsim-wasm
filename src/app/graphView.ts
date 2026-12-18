@@ -409,7 +409,7 @@ export class GraphView {
     container.addEventListener("touchcancel", (e) => e.isTrusted && cancelHold(), true);
   }
 
-  /** Add the nodes inside a rendered-coordinate box, and edges between them, to the selection. */
+  /** Add the nodes inside a rendered-coordinate box to the selection (edges are left out, as with a mouse box). */
   private selectInBox(a: { x: number; y: number }, b: { x: number; y: number }) {
     const x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x);
     const y1 = Math.min(a.y, b.y), y2 = Math.max(a.y, b.y);
@@ -417,10 +417,7 @@ export class GraphView {
       const bb = n.renderedBoundingBox();
       return bb.x1 <= x2 && bb.x2 >= x1 && bb.y1 <= y2 && bb.y2 >= y1;
     });
-    this.cy.batch(() => {
-      nodes.select();
-      nodes.edgesWith(nodes).select();
-    });
+    nodes.select();
   }
 
   private stylesheet(): cytoscape.StylesheetStyle[] {
@@ -474,7 +471,15 @@ export class GraphView {
       },
       {
         selector: "edge",
-        style: { width: 2.5, "line-color": t.edge, "curve-style": "straight" },
+        style: {
+          width: 2.5,
+          "line-color": t.edge,
+          "curve-style": "straight",
+          // A drag box selects qubits only. Restyling thousands of edges made it
+          // slow, and box-selected edges were never used: edge operations act on
+          // selected edges only when no qubit is selected. A click still selects an edge.
+          "box-selection": "none",
+        },
       },
       {
         selector: "edge:selected",
@@ -577,6 +582,15 @@ export class GraphView {
         true,
       );
     }
+  }
+
+  /** Edges with both ends selected, plus any edge selected on its own (loops left out). */
+  get edgesInSelection(): number {
+    let n = 0;
+    this.cy.edges(":simple").forEach((e) => {
+      if (e.selected() || (this.selected.has(Number(e.source().id())) && this.selected.has(Number(e.target().id())))) n++;
+    });
+    return n;
   }
 
   get selectedEdges(): [number, number][] {

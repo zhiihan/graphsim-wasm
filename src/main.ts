@@ -111,17 +111,24 @@ async function main() {
   }
   view.onPositionsChange = scheduleShareLink;
 
-  view.onSelectionChange = () => {
-    const q = view.selectedQubits;
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  /** Status bar text for the selection: counts only, however many qubits are selected. */
+  const renderSelectionText = () => {
+    const q = view.selectedQubits.length;
     const e = view.selectedEdges.length;
-    const parts = [];
-    if (q.length) parts.push(`Selected: ${q.join(", ")}`);
-    if (e) parts.push(`${e} edge${e > 1 ? "s" : ""}`);
-    if (!parts.length) parts.push(`${session.state.numNodes} qubits · click to select, Ctrl/⌘-click to add`);
+    const parts: string[] = [];
+    if (q || e) {
+      // Box select picks qubits only, so count the edges among them too.
+      const edges = q ? view.edgesInSelection : e;
+      parts.push(`Selected ${plural(q, "qubit")} and ${plural(edges, "edge")}`);
+    } else parts.push(`${session.state.numNodes} qubits · click to select, Ctrl/⌘-click to add`);
     if (view.rewrites === null) parts.push("could not draw the stabilizer graph, showing VOPs");
-    else if (view.rewrites.length)
-      parts.push(`drawn after ${view.rewrites.length} local complementation${view.rewrites.length > 1 ? "s" : ""}`);
+    else if (view.rewrites.length) parts.push(`drawn after ${plural(view.rewrites.length, "local complementation")}`);
     $("#selection").textContent = parts.join(" · ");
+  };
+
+  view.onSelectionChange = () => {
+    renderSelectionText();
     updateQubitControls();
   };
   let updateQubitControls = () => {};
