@@ -184,3 +184,17 @@ describe("Session styles and labels", () => {
     expect(s.styles.map((x) => x.id)).toEqual(["input", "output", "ancilla"]);
   });
 });
+
+describe("Session.toCSV", () => {
+  it("writes one row per qubit with VOP, neighbours and stabilizer", () => {
+    const s = lineSession(3);
+    const lines = s.toCSV().split("\r\n");
+    expect(lines[0]).toBe("Qubit,VOP,Neighbors,Stabilizer");
+    expect(lines).toHaveLength(5);
+    expect(lines.at(-1)).toBe("");
+    const vops = s.state.vertexOperators;
+    const stabs = s.state.stabilizers;
+    expect(lines[1]).toBe(`0,${vops[0]},1,${stabs[0]}`);
+    expect(lines[2]).toBe(`1,${vops[1]},0 2,${stabs[1]}`);
+  });
+});

@@ -704,7 +704,9 @@ async function main() {
     txt: () => download("clustersim.txt", session.log.join("\n") + "\n", "text/plain"),
     svg: () => download("clustersim.svg", view.svg(), "image/svg+xml"),
     png: () => download("clustersim.png", view.png(), "image/png"),
+    csv: () => download("clustersim.csv", session.toCSV(), "text/csv"),
   };
+  $("#state-csv").addEventListener("click", exporters.csv);
 
   // ------------------------------------------------------------ clipboard
 
@@ -752,6 +754,7 @@ async function main() {
           { label: "Script (.txt)…", run: exporters.txt },
           { label: "SVG image…", run: exporters.svg },
           { label: "PNG image…", run: exporters.png },
+          { label: "State table (.csv)…", run: exporters.csv },
         ],
       },
       { label: "Copy share link", run: copyShareLink },

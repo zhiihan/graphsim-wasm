@@ -218,6 +218,21 @@ export class Session {
     return json;
   }
 
+  /**
+   * The State tab's table as CSV (RFC 4180, CRLF line ends): one row per
+   * qubit with its VOP, neighbours and stabilizer generator. Unlike the tab,
+   * every qubit is written.
+   */
+  toCSV() {
+    const s = this.state;
+    const adj = s.adjacencyList;
+    const stabs = s.stabilizers;
+    const cell = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+    const rows = [["Qubit", "VOP", "Neighbors", "Stabilizer"]];
+    s.vertexOperators.forEach((vop, i) => rows.push([String(i), vop, adj[i].join(" "), stabs[i] ?? ""]));
+    return rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+  }
+
   // ------------------------------------------------------------ styles and labels
 
   styleById(id: string | null | undefined): QubitStyle | undefined {
