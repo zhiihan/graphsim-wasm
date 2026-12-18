@@ -16,7 +16,7 @@ and Python and will be deprecated.
   (View, Styles and State tabs) that you can resize by dragging its edge, or
   hide with View > Format panel (Ctrl+Shift+P). The move log, script loader
   and help open as dialogs from the menus.
-- **Three ways to draw a state** (View tab):
+- **Two ways to draw a state** (View tab):
   - *Coloured by vertex operator*: each qubit is filled with the colour of its
     vertex operator (VOP). VOP names follow S. Anders, *Classical Simulation of
     Quantum Systems*, PhD thesis, University of Innsbruck (2007), Section 2.2
@@ -26,14 +26,15 @@ and Python and will be deprecated.
     hollow node is H, a loop is S and a minus sign is Z. VOPs with permutation
     D or F have no such drawing, so the graph is redrawn with local
     complementations (same state, different edges).
-  - *Custom*: the VOP drawing plus named styles per qubit (Input, Output,
-    Ancilla to start with, or your own). A style sets a shape, outline and
-    label that mark what a qubit is for; the fill keeps showing the VOP colour
-    unless the style opts in to a fixed colour. Each qubit can also have its
-    own label (`{i}` is its index). Right-click a node, or long-press it on a
-    touch screen, for a menu to style or label it. Styles and labels are saved
-    in the JSON export (not in scripts or share links), and the SVG export
-    draws the shapes and a legend.
+- **Qubit styles and labels** (Styles tab), on top of either drawing: named
+  styles (Input, Output, Ancilla to start with, or your own) set a shape,
+  outline and label that mark what a qubit is for, and each qubit can have
+  its own label (`{i}` is its index). These are role channels and don't change
+  as you compute; the fill and VOP text stay the drawing's (state channels)
+  unless a style opts in to a fixed colour. Right-click a node, or long-press
+  it on a touch screen, for a menu to style or label it. Styles and labels are
+  saved in the JSON export (not in scripts or share links), and the SVG export
+  draws the shapes and a legend.
 - **Colour palettes**: the default, *By Clifford structure*, gives each
   permutation (A–F) its own colour and each sign symbol (I, X, Y, Z) a shade.
   There are also *By sign symbol*, *Classic (Dash app)*, *Colour-blind safe*,
