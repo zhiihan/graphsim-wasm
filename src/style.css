@@ -661,3 +661,7 @@ kbd {
   border: 1px solid var(--border);
   border-radius: 5px;
 }
+
+.style-editor[hidden] {
+  display: none;
+}

@@ -262,7 +262,11 @@ async function main() {
     nodeStyle.value = style;
     $("#node-style-hint").hidden = style !== "stabilizer";
     $("#vop-style-hint").hidden = style !== "vop";
-    $("#custom-section").hidden = style !== "custom";
+    // The Styles tab only applies to the Custom drawing.
+    const custom = style === "custom";
+    $("#styles-tab").hidden = !custom;
+    $("#custom-hint").hidden = !custom;
+    if (!custom && !$('.tab[data-tab="styles"]').hidden) selectTab("view");
     // The stabilizer graph draws no VOP colours, and its labels are only the
     // signs, with or without the index: hide what it doesn't use.
     const stab = style === "stabilizer";
@@ -326,7 +330,7 @@ async function main() {
     editing = id;
     renderStyles();
     if (id) {
-      openPanel("view");
+      openPanel("styles");
       $<HTMLInputElement>("#style-name").focus();
     }
   };
@@ -468,7 +472,7 @@ async function main() {
             {
               label: "Edit styles…",
               run: () => {
-                openPanel("view");
+                openPanel("styles");
                 editStyle(style ?? null);
               },
             },
@@ -495,7 +499,7 @@ async function main() {
       items.push(
         { kind: "header", label: "Custom drawing" },
         { label: "New style…", run: () => addStyle() },
-        { label: "Edit styles…", run: () => openPanel("view") },
+        { label: "Edit styles…", run: () => openPanel("styles") },
         { kind: "separator" },
         { label: "Select all", run: () => view.selectAll() },
       );
