@@ -112,37 +112,20 @@ async function main() {
   view.onPositionsChange = scheduleShareLink;
 
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-  /**
-   * Status bar text for the selection. The full list of qubits when it fits;
-   * otherwise a count ("Selected 1500 qubits and 9979 edges"), with the full list
-   * on hover.
-   */
+  /** Status bar text for the selection: counts only, however many qubits are selected. */
   const renderSelectionText = () => {
-    const el = $("#selection");
-    const q = view.selectedQubits;
+    const q = view.selectedQubits.length;
     const e = view.selectedEdges.length;
-    const notes: string[] = [];
-    if (view.rewrites === null) notes.push("could not draw the stabilizer graph, showing VOPs");
-    else if (view.rewrites.length) notes.push(`drawn after ${plural(view.rewrites.length, "local complementation")}`);
-    const show = (parts: string[]) => (el.textContent = [...parts, ...notes].join(" · "));
-    if (!q.length && !e) {
-      show([`${session.state.numNodes} qubits · click to select, Ctrl/⌘-click to add`]);
-      el.title = "";
-      return;
-    }
-    // Box select picks qubits only, so count the edges among them too.
-    const edges = q.length ? view.edgesInSelection : e;
-    const list: string[] = [];
-    if (q.length) list.push(`Selected: ${q.join(", ")}`);
-    if (edges) list.push(plural(edges, "edge"));
-    show(list);
-    el.title = q.length ? `Selected: ${q.join(", ")}` : "";
-    if (q.length && el.scrollWidth > el.clientWidth) {
-      show([`Selected ${plural(q.length, "qubit")} and ${plural(edges, "edge")}`]);
-    }
+    const parts: string[] = [];
+    if (q || e) {
+      // Box select picks qubits only, so count the edges among them too.
+      const edges = q ? view.edgesInSelection : e;
+      parts.push(`Selected ${plural(q, "qubit")} · ${plural(edges, "edge")}`);
+    } else parts.push(`${session.state.numNodes} qubits · click to select, Ctrl/⌘-click to add`);
+    if (view.rewrites === null) parts.push("could not draw the stabilizer graph, showing VOPs");
+    else if (view.rewrites.length) parts.push(`drawn after ${plural(view.rewrites.length, "local complementation")}`);
+    $("#selection").textContent = parts.join(" · ");
   };
-  // The panel or window can change the room the list has.
-  new ResizeObserver(renderSelectionText).observe($("#selection"));
 
   view.onSelectionChange = () => {
     renderSelectionText();
