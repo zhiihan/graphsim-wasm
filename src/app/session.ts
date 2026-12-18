@@ -348,6 +348,67 @@ export class Session {
     return rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
   }
 
+  /**
+   * A Python script that builds the current state with the `graphsim`
+   * package (`pip install graphstatesim`) and prints its VOPs, adjacency
+   * list and stabilizers. It rebuilds the state itself, not the move log:
+   * every qubit is put in |+>, the edges are added, then each VOP is
+   * applied, so `vop_list()` and `adjacency_list()` match this app exactly.
+   */
+  toPython() {
+    const s = this.state;
+    const n = s.numNodes;
+    const wrap = (items: string[], open: string, close: string) => {
+      if (!items.length) return open + close;
+      const lines: string[] = [];
+      let line = "";
+      for (const item of items) {
+        if (line && line.length + item.length + 2 > 76) {
+          lines.push(line + ",");
+          line = item;
+        } else line = line ? `${line}, ${item}` : item;
+      }
+      lines.push(line + ",");
+      return `${open}\n${lines.map((l) => "    " + l).join("\n")}\n${close}`;
+    };
+    const edges = wrap(
+      s.edges().map(([u, v]) => `(${u}, ${v})`),
+      "[",
+      "]",
+    );
+    const vops = wrap(
+      s.vertexOperators.flatMap((vop, q) => (vop === "IA" ? [] : [`${q}: "${vop}"`])),
+      "{",
+      "}",
+    );
+    return [
+      "# Graph state exported from graphsim-wasm.",
+      "# Needs the graphsim Python package: pip install graphstatesim",
+      "import graphsim",
+      "",
+      `gr = graphsim.GraphRegister(${n})`,
+      "",
+      "# Put every qubit in |+> (vertex operator IA), then add the edges.",
+      `for q in range(${n}):`,
+      "    gr.H(q)",
+      `edges = ${edges}`,
+      "for u, v in edges:",
+      "    gr.add_edge(u, v)",
+      "",
+      "# Vertex operators that are not the identity (IA).",
+      `vops = ${vops}`,
+      "for q, vop in vops.items():",
+      "    gr.VOP(q, graphsim.LocCliffOp(vop))",
+      "",
+      'print("VOPs:", gr.vop_list())',
+      'print("Adjacency list:", [sorted(nbrs) for nbrs in gr.adjacency_list()])',
+      'print("Stabilizers:")',
+      "for row in gr.stabilizer_list():",
+      "    print(row)",
+      "",
+    ].join("\n");
+  }
+
   // ------------------------------------------------------------ styles and labels
 
   styleById(id: string | null | undefined): QubitStyle | undefined {
