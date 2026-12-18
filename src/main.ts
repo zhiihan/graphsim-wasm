@@ -3,7 +3,7 @@ import { initGraphSim } from "./core/graphsim";
 import { ClusterState, type Basis, type Force, type FusionForce, type FusionMode, type FusionType } from "./core/clusterState";
 import { Session, type Operation, type Result } from "./app/session";
 import { CLIFFORD_ALIASES, CLIFFORDS } from "./core/clifford";
-import { DECORATIONS } from "./core/stabilizerGraph";
+import { describeVop } from "./core/stabilizerGraph";
 import { GraphView, type LabelMode, type NodeStyle } from "./app/graphView";
 import {
   DEFAULT_PRESET,
@@ -680,13 +680,9 @@ async function main() {
   // Help: table of the 24 vertex operators.
   $("#clifford-table tbody").replaceChildren(
     ...CLIFFORDS.map(({ name, sh, gates, conj }) => {
-      const dec = DECORATIONS[name];
-      const drawing = dec
-        ? [dec.hollow ? "hollow" : "solid", dec.loop && "loop", dec.z && "−", dec.x && "neighbours −"].filter(Boolean).join(", ")
-        : "needs LC";
       const alias = CLIFFORD_ALIASES[name];
       const tr = document.createElement("tr");
-      for (const text of [alias ? `${name} (${alias})` : name, gates, sh, ...conj.map((c) => c.replace("-", "−")), drawing]) {
+      for (const text of [alias ? `${name} (${alias})` : name, gates, sh, ...conj.map((c) => c.replace("-", "−")), describeVop(name)]) {
         const td = document.createElement("td");
         td.textContent = text;
         tr.append(td);

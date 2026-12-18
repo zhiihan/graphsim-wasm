@@ -3,7 +3,7 @@ import { initGraphSim } from "../src/core/graphsim";
 import { ClusterState } from "../src/core/clusterState";
 import { canonicalStabilizers } from "../src/core/stabilizer";
 import { CLIFFORDS } from "../src/core/clifford";
-import { DECORATIONS, stabilizerGraph, type StabilizerGraph } from "../src/core/stabilizerGraph";
+import { DECORATIONS, LC_RESULT, describeVop, stabilizerGraph, type StabilizerGraph } from "../src/core/stabilizerGraph";
 
 beforeAll(async () => {
   await initGraphSim();
@@ -172,6 +172,27 @@ describe("Clifford table", () => {
 });
 
 describe("stabilizer graphs", () => {
+  it("LC_RESULT is what local complementation does to each D and F VOP, with S on the neighbours", () => {
+    expect(Object.keys(LC_RESULT).sort()).toEqual(CLIFFORDS.map((c) => c.name).filter((v) => !(v in DECORATIONS)).sort());
+    for (const [vop, after] of Object.entries(LC_RESULT)) {
+      const s = ClusterState.fromGraph(3, [[0, 1], [0, 2]]);
+      s.applyVOP(0, vop);
+      s.localComplementationRewrite(0);
+      expect(s.vertexOperators, vop).toEqual([after, "YB", "YB"]);
+      expect(s.edges(), vop).toEqual([[0, 1], [0, 2], [1, 2]]);
+      expect(DECORATIONS[after], vop).toBeDefined();
+      s.dispose();
+    }
+  });
+
+  it("describes each VOP as a change to the plain graph-state drawing", () => {
+    expect(describeVop("IA")).toBe("no change");
+    expect(describeVop("YC")).toBe("swap colour");
+    expect(describeVop("XE")).toBe("swap colour, add loop, flip sign, flip neighbours' signs");
+    expect(describeVop("ZD")).toBe("LC: toggle edges among neighbours, S on neighbours");
+    expect(describeVop("ZF")).toBe("LC: toggle edges among neighbours, S on neighbours, then swap colour, flip sign, flip neighbours' signs");
+  });
+
   it("decorations are H^h S^l Z^z X^x for 16 VOPs, and none exists for the other 8", () => {
     for (const [vop, w] of Object.entries(VOP_WORDS)) {
       const dec = DECORATIONS[vop];
