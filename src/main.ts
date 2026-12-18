@@ -899,12 +899,9 @@ async function main() {
   });
   const shared = sharedScript();
   if (!(shared && loadText(shared))) {
-    // Start with a small example. It is not an undo step.
-    const { state, log } = ClusterState.fromStringWithLog(EXAMPLES["Line (5)"]);
-    session = new Session(state, [0, 1, 2, 3, 4].map((i) => ({ x: i * 90, y: 0 })), log.split("\n"));
+    // Start with an empty graph.
     refresh([]);
-    view.fit();
-    show({ ok: true, message: "Ready. Select qubits, then apply a gate or measurement." });
+    show({ ok: true, message: "Ready. Press N to add a qubit, or load an example." });
   }
 }
 
