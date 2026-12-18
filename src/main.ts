@@ -1006,50 +1006,29 @@ async function main() {
         { label: "Select none", shortcut: "Esc", run: () => view.clearSelection() },
       ];
     },
-    view: () => [
-      { label: "Side panel", checked: panelPrefs.open, shortcut: `${mod}⇧P`, run: togglePanel },
-      { label: "State table", run: () => openPanel("state") },
-      { label: "Styles and labels", run: () => openPanel("styles") },
-      { label: "Groups", run: () => openPanel("groups") },
-      { label: "Move log…", run: () => openDialog("log") },
-      { kind: "separator" },
-      {
-        kind: "submenu",
-        label: "Show state as",
-        items: optionsOf("#node-style", view.nodeStyle, (v) => setControl("#node-style", v)),
-      },
-      {
-        label: "ZX calculus colours",
-        hint: "Stabilizer graph only: green Z spiders, red X spiders, blue edges, phases π/2 and π for loops and signs",
-        checked: view.zxColors,
-        disabled: view.nodeStyle !== "stabilizer",
-        run: () => setControl("#zx-colors", !view.zxColors),
-      },
-      {
-        kind: "submenu",
-        label: "Node labels",
-        items: optionsOf("#label-mode", $<HTMLSelectElement>("#label-mode").value, (v) => setControl("#label-mode", v)),
-      },
-      { kind: "separator" },
-      {
-        kind: "submenu",
-        label: "Layout",
-        items: [...$<HTMLSelectElement>("#layout-name").options].map((o) => ({
-          label: o.text,
-          run: () => {
-            $<HTMLSelectElement>("#layout-name").value = o.value;
-            view.runLayout(o.value as LayoutName);
-          },
-        })),
-      },
-      { label: "Snap to grid", checked: view.snapToGrid, run: () => setControl("#snap-grid", !view.snapToGrid) },
-      { label: "Fit to screen", run: () => view.fit() },
-    ],
+    view: () => {
+      /** A side-panel tab: ticked while it shows; choosing it again closes the panel. */
+      const tab = (label: string, name: string): MenuItem => {
+        const showing = panelPrefs.open && panelPrefs.tab === name;
+        return { label, checked: showing, run: () => (showing ? closePanel() : openPanel(name)) };
+      };
+      return [
+        { label: "Side panel", checked: panelPrefs.open, shortcut: `${mod}⇧P`, run: togglePanel },
+        { kind: "separator" },
+        tab("State table", "state"),
+        tab("Drawing", "view"),
+        tab("Styles and labels", "styles"),
+        tab("Groups", "groups"),
+        { kind: "separator" },
+        { label: "Move log…", run: () => openDialog("log") },
+      ];
+    },
     graph: () => {
       const nq = view.selectedQubits.length;
       const edgesOk = nq >= 2 || (nq === 0 && view.selectedEdges.length > 0);
       const empty = session.state.numNodes === 0;
       return [
+        { kind: "header", label: "Transform" },
         {
           label: "Reduced form",
           disabled: empty,
@@ -1062,15 +1041,48 @@ async function main() {
           hint: "Rewrite the graph into the one standard form of its state (Hsieh, Lim and Wang, arXiv:2109.10210). Same state.",
           run: () => apply({ kind: "transform", form: "canonical" }),
         },
-        { kind: "separator" },
         { label: "Local complementation", shortcut: "W", disabled: !nq, run: () => apply({ kind: "single", gate: "LC" }) },
         { label: "LC rewrite", shortcut: "Q", hint: "Local complementation with compensating Cliffords: same state, new graph", disabled: !nq, run: () => apply({ kind: "single", gate: "LCR" }) },
         { kind: "separator" },
+        { kind: "header", label: "Qubits and edges" },
         { label: "Add qubit", shortcut: "N", hint: "Connected to the selected qubits", run: () => apply({ kind: "addNode" }) },
-        { kind: "separator" },
         { label: "Add edges", disabled: !edgesOk || nq === 0, run: () => apply({ kind: "edges", action: "add" }) },
         { label: "Toggle edges", shortcut: "E", disabled: !edgesOk, run: () => apply({ kind: "edges", action: "toggle" }) },
         { label: "Delete edges", shortcut: "⇧E", disabled: !edgesOk, run: () => apply({ kind: "edges", action: "remove" }) },
+        { kind: "separator" },
+        { kind: "header", label: "Drawing" },
+        {
+          kind: "submenu",
+          label: "Show state as",
+          items: optionsOf("#node-style", view.nodeStyle, (v) => setControl("#node-style", v)),
+        },
+        {
+          label: "ZX calculus colours",
+          hint: "Stabilizer graph only: green Z spiders, red X spiders, blue edges, phases π/2 and π for loops and signs",
+          checked: view.zxColors,
+          disabled: view.nodeStyle !== "stabilizer",
+          run: () => setControl("#zx-colors", !view.zxColors),
+        },
+        {
+          kind: "submenu",
+          label: "Node labels",
+          items: optionsOf("#label-mode", $<HTMLSelectElement>("#label-mode").value, (v) => setControl("#label-mode", v)),
+        },
+        { kind: "separator" },
+        { kind: "header", label: "Arrange" },
+        {
+          kind: "submenu",
+          label: "Layout",
+          items: [...$<HTMLSelectElement>("#layout-name").options].map((o) => ({
+            label: o.text,
+            run: () => {
+              $<HTMLSelectElement>("#layout-name").value = o.value;
+              view.runLayout(o.value as LayoutName);
+            },
+          })),
+        },
+        { label: "Snap to grid", checked: view.snapToGrid, run: () => setControl("#snap-grid", !view.snapToGrid) },
+        { label: "Fit to screen", run: () => view.fit() },
       ];
     },
     operations: () => {

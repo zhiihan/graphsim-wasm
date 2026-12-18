@@ -13,11 +13,11 @@ and Python and will be deprecated.
 
 - **Desktop-style layout**: File, Edit, View, Graph, Operations and Help menus at
   the top left, the operations toolbar below them, and a docked side panel on the
-  right (State, View, Styles and Groups tabs) that you can resize by dragging its
+  right (State, Drawing, Styles and Groups tabs) that you can resize by dragging its
   edge, or hide with View > Side panel (Ctrl+Shift+P). The Operations menu lists
   every gate, measurement and fusion with its shortcut. The move log, script loader
   and help open as dialogs from the menus.
-- **Two ways to show a state** (View tab, *Show state as*):
+- **Two ways to show a state** (Drawing tab or Graph > *Show state as*):
   - *Coloured by vertex operator*: each qubit is filled with the colour of its
     vertex operator (VOP). VOP names follow S. Anders, *Classical Simulation of
     Quantum Systems*, PhD thesis, University of Innsbruck (2007), Section 2.2
