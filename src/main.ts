@@ -1,3 +1,4 @@
+import "bootstrap/dist/css/bootstrap.min.css";
 import "./style.css";
 import { initGraphSim } from "./core/graphsim";
 import { ClusterState, type Basis, type Force, type FusionForce, type FusionMode, type FusionType } from "./core/clusterState";
@@ -21,6 +22,7 @@ import { ContextMenu, type MenuItem } from "./app/contextMenu";
 import { SHARE_KEY, decodeShareData, encodeShareHash } from "./app/shareLink";
 import type { LayoutName } from "./app/layouts";
 import { GRAPHSIM_DOCS, versionRows, versionText } from "./app/version";
+import { initTooltips } from "./app/tooltips";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -51,6 +53,7 @@ function operationFor(id: string): Operation | null {
 }
 
 async function main() {
+  initTooltips();
   const status = $<HTMLOutputElement>("#status");
   const show = (r: Result) => {
     status.textContent = r.message;
@@ -219,7 +222,10 @@ async function main() {
     renderStateTable();
   };
   const selectTab = (name: string) => {
-    panel.querySelectorAll<HTMLButtonElement>("[role=tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
+    panel.querySelectorAll<HTMLButtonElement>("[role=tab]").forEach((b) => {
+      b.setAttribute("aria-selected", String(b.dataset.tab === name));
+      b.classList.toggle("active", b.dataset.tab === name);
+    });
     panel.querySelectorAll<HTMLElement>(".tab").forEach((t) => (t.hidden = t.dataset.tab !== name));
     panelPrefs.tab = name;
     savePanel();
@@ -316,6 +322,8 @@ async function main() {
   const examples = $("#examples");
   for (const [name, script] of Object.entries(EXAMPLES)) {
     const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn btn-sm btn-outline-secondary";
     b.textContent = name;
     b.title = `Load the ${name} example`;
     b.addEventListener("click", () => loadExample(script));
@@ -537,6 +545,8 @@ async function main() {
         small.textContent = `${count} qubit${count === 1 ? "" : "s"}${st.fill ? " · fixed colour" : ""}`;
         name.append(small);
         const edit = document.createElement("button");
+        edit.type = "button";
+        edit.className = "btn btn-sm btn-outline-primary";
         edit.textContent = editing === st.id ? "Editing" : "Edit";
         edit.disabled = editing === st.id;
         edit.title = `Edit the ${st.name} style`;
@@ -618,6 +628,7 @@ async function main() {
         row.className = "group-row";
         const color = document.createElement("input");
         color.type = "color";
+        color.className = "form-control form-control-sm form-control-color";
         color.value = g.color;
         color.title = `Box colour of ${g.name}`;
         color.addEventListener("change", () => run(session.updateGroup(g.id, { color: color.value })));
@@ -625,6 +636,7 @@ async function main() {
         nameWrap.className = "group-name";
         const name = document.createElement("input");
         name.type = "text";
+        name.className = "form-control form-control-sm";
         name.value = g.name;
         name.maxLength = 24;
         name.spellcheck = false;
@@ -641,10 +653,14 @@ async function main() {
         count.textContent = `${n} qubit${n === 1 ? "" : "s"}`;
         nameWrap.append(name, count);
         const select = document.createElement("button");
+        select.type = "button";
+        select.className = "btn btn-sm btn-outline-primary";
         select.textContent = "Select";
         select.title = "Select the qubits in this group";
         select.addEventListener("click", () => selectGroup(g.id));
         const del = document.createElement("button");
+        del.type = "button";
+        del.className = "btn btn-sm btn-outline-danger";
         del.textContent = "Ungroup";
         del.title = "Delete this group; its qubits stay";
         del.addEventListener("click", () => run(session.deleteGroup(g.id)));

@@ -57,7 +57,7 @@ export class ContextMenu {
 
   private openLevel(items: MenuItem[], x: number, y: number, anchor: HTMLElement | null) {
     const menu = document.createElement("div");
-    menu.className = "context-menu";
+    menu.className = "context-menu dropdown-menu show shadow";
     menu.setAttribute("role", "menu");
     menu.addEventListener("contextmenu", (e) => e.preventDefault());
     for (const item of items) menu.append(this.row(item, menu));
@@ -85,13 +85,13 @@ export class ContextMenu {
   private row(item: MenuItem, menu: HTMLElement): HTMLElement {
     if (item.kind === "separator") {
       const hr = document.createElement("div");
-      hr.className = "context-menu-separator";
+      hr.className = "context-menu-separator dropdown-divider";
       hr.setAttribute("role", "separator");
       return hr;
     }
     if (item.kind === "header") {
       const h = document.createElement("div");
-      h.className = "context-menu-header";
+      h.className = "context-menu-header dropdown-header";
       h.textContent = item.label;
       return h;
     }
@@ -102,6 +102,7 @@ export class ContextMenu {
       caption.textContent = item.label;
       const input = document.createElement("input");
       input.type = "text";
+      input.className = "form-control form-control-sm";
       input.value = item.value;
       input.placeholder = item.placeholder ?? "";
       input.spellcheck = false;
@@ -126,7 +127,7 @@ export class ContextMenu {
 
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "context-menu-item";
+    btn.className = "context-menu-item dropdown-item";
     btn.setAttribute("role", "menuitem");
     btn.disabled = !!item.disabled;
     const check = document.createElement("span");

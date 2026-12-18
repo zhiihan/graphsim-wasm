@@ -13,9 +13,12 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@popperjs/core": "^2.11.8",
+    "bootstrap": "^5.3.9",
     "cytoscape": "^3.35.1"
   },
   "devDependencies": {
+    "@types/bootstrap": "^5.2.11",
     "@types/cytoscape": "^3.21.9",
     "@types/node": "^26.6.12",
     "typescript": "^7.0.2",
