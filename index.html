@@ -13,6 +13,7 @@
           <button role="menuitem" data-menu="file" aria-haspopup="menu" aria-expanded="false">File</button>
           <button role="menuitem" data-menu="edit" aria-haspopup="menu" aria-expanded="false">Edit</button>
           <button role="menuitem" data-menu="view" aria-haspopup="menu" aria-expanded="false">View</button>
+          <button role="menuitem" data-menu="graph" aria-haspopup="menu" aria-expanded="false">Graph</button>
           <button role="menuitem" data-menu="help" aria-haspopup="menu" aria-expanded="false">Help</button>
         </nav>
         <button id="toggle-panel" class="icon panel-toggle" title="Format panel (Ctrl+Shift+P)" aria-label="Format panel" aria-controls="panel" aria-pressed="true">
@@ -296,6 +297,7 @@
   MX[0] 1              # measure, forcing outcome 0
   MZ 2                 # measure, random outcome
   LC 0  LCR 1          # local complementation (rewrite)
+  REDUCE  CANONICALIZE # rewrite the whole graph in reduced / canonical form
   ADD_EDGE 0 2  REMOVE_EDGE 0 2  TOGGLE_EDGE 0 2
   FUSION_GATE[XXZZ] 0 1
   DUPLICATE 0 1  REMOVE_NODE 2</pre>

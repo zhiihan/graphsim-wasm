@@ -333,3 +333,55 @@ describe("Session.toCSV", () => {
     gr.delete();
   });
 });
+
+describe("Reduced and canonical forms", () => {
+  // GHZ state as GraphSim stores it: reduced but not canonical.
+  const ghz = () => {
+    const s = new Session();
+    s.loadText("ADD_NODE[YC] 0 1 2\nH 0\nCX 0 1 0 2");
+    return s;
+  };
+
+  it("canonicalizes the whole graph without a selection, keeping the state", () => {
+    const s = ghz();
+    const before = canonicalStabilizers(s.state.stabilizers);
+    expect(s.state.isReduced).toBe(true);
+    expect(s.state.isCanonical).toBe(false);
+    const r = s.apply({ kind: "transform", form: "canonical" }, []);
+    expect(r.ok).toBe(true);
+    expect(s.state.isCanonical).toBe(true);
+    expect(s.state.vertexOperators).toEqual(["YC", "YC", "IA"]);
+    expect(s.state.adjacencyList).toEqual([[2], [2], [0, 1]]);
+    expect(canonicalStabilizers(s.state.stabilizers)).toEqual(before);
+    expect(s.log.at(-1)).toBe("CANONICALIZE");
+    s.undo();
+    expect(s.state.isCanonical).toBe(false);
+  });
+
+  it("reduces, and the log replays", () => {
+    const s = ghz();
+    s.apply({ kind: "single", gate: "LCR" }, [1]);
+    s.apply({ kind: "single", gate: "S" }, [2]);
+    expect(s.state.isReduced).toBe(false);
+    s.apply({ kind: "transform", form: "reduced" }, [0]);
+    expect(s.state.isReduced).toBe(true);
+    expect(s.log.at(-1)).toBe("REDUCE");
+    const replay = ClusterState.fromString(s.log.join("\n"));
+    expect(replay.equals(s.state)).toBe(true);
+  });
+
+  it("does nothing, and adds no undo step, when already in that form", () => {
+    const s = ghz();
+    s.apply({ kind: "transform", form: "canonical" }, []);
+    const steps = s.log.length;
+    const r = s.apply({ kind: "transform", form: "canonical" }, []);
+    expect(r).toEqual({ ok: true, message: "Already in canonical form" });
+    expect(s.log.length).toBe(steps);
+  });
+
+  it("states reached by different routes have the same canonical form", () => {
+    const a = ClusterState.fromString("ADD_NODE 0 1 2 3\nCZ 0 1 1 2 2 3\nCANONICALIZE");
+    const b = ClusterState.fromString("ADD_NODE 0 1 2 3\nCZ 0 1 1 2 2 3\nLCR 1 2 1\nCANONICALIZE");
+    expect(a.equals(b)).toBe(true);
+  });
+});
