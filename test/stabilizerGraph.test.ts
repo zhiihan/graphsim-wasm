@@ -3,7 +3,7 @@ import { initGraphSim } from "../src/core/graphsim";
 import { ClusterState } from "../src/core/clusterState";
 import { canonicalStabilizers } from "../src/core/stabilizer";
 import { CLIFFORDS } from "../src/core/clifford";
-import { DECORATIONS, stabilizerGraph, type StabilizerGraph } from "../src/core/stabilizerGraph";
+import { DECORATIONS, LC_RESULT, describeVop, stabilizerGraph, type StabilizerGraph } from "../src/core/stabilizerGraph";
 
 beforeAll(async () => {
   await initGraphSim();
@@ -90,6 +90,14 @@ const G: Record<string, M> = {
   Z: [[1, 0], [0, 0], [0, 0], [-1, 0]],
 };
 const word = (w: string) => [...w].reduce((m, g) => mm(m, G[g]), G.I);
+/** √P = exp(-iπ/4 P) = (I - iP)/√2, and √P† = (I + iP)/√2. */
+const root = (p: string, sign: number): M => G.I.map(([re], i) => [r * re + sign * r * G[p][i][1], -sign * r * G[p][i][0]]) as M;
+for (const p of ["X", "Y", "Z"]) {
+  G[`√${p}`] = root(p, 1);
+  G[`√${p}†`] = root(p, -1);
+}
+/** A space-separated product such as "√Z X", read left to right. */
+const gates = (w: string) => w.split(" ").reduce((m, g) => mm(m, G[g]), G.I);
 /** Equal up to a global phase: |<A, B>| = 2 for unitaries. */
 const samePhase = (a: M, b: M) => {
   let re = 0;
@@ -138,6 +146,21 @@ describe("Clifford table", () => {
     expect(Object.fromEntries(CLIFFORDS.map((c) => [c.name, c.word]))).toEqual(VOP_WORDS);
   });
 
+  it("√X, √Y and √Z are quarter turns, with √Z = S", () => {
+    expect(samePhase(G["√Z"], G.S)).toBe(true);
+    for (const p of ["X", "Y", "Z"]) {
+      expect(samePhase(mm(G[`√${p}`], G[`√${p}`]), G[p])).toBe(true);
+      expect(close(mm(G[`√${p}`], G[`√${p}†`]), G.I)).toBe(true);
+    }
+  });
+
+  it.each(CLIFFORDS.map((c) => [c.name, c] as const))("%s has the same operator in all three columns", (_, c) => {
+    expect(c.sh).toMatch(/^(I|[HS]+)$/);
+    expect(samePhase(word(c.sh), word(c.word)), "sh").toBe(true);
+    expect(c.gates.split(" ").length).toBeLessThanOrEqual(2);
+    expect(samePhase(gates(c.gates), word(c.word)), "gates").toBe(true);
+  });
+
   it.each(CLIFFORDS.map((c) => [c.name, c] as const))("%s conjugates X, Y, Z as listed", (_, c) => {
     const u = word(c.word);
     ["X", "Y", "Z"].forEach((p, i) => {
@@ -149,6 +172,27 @@ describe("Clifford table", () => {
 });
 
 describe("stabilizer graphs", () => {
+  it("LC_RESULT is what local complementation does to each D and F VOP, with S on the neighbours", () => {
+    expect(Object.keys(LC_RESULT).sort()).toEqual(CLIFFORDS.map((c) => c.name).filter((v) => !(v in DECORATIONS)).sort());
+    for (const [vop, after] of Object.entries(LC_RESULT)) {
+      const s = ClusterState.fromGraph(3, [[0, 1], [0, 2]]);
+      s.applyVOP(0, vop);
+      s.localComplementationRewrite(0);
+      expect(s.vertexOperators, vop).toEqual([after, "YB", "YB"]);
+      expect(s.edges(), vop).toEqual([[0, 1], [0, 2], [1, 2]]);
+      expect(DECORATIONS[after], vop).toBeDefined();
+      s.dispose();
+    }
+  });
+
+  it("describes each VOP as a change to the plain graph-state drawing", () => {
+    expect(describeVop("IA")).toBe("none");
+    expect(describeVop("YC")).toBe("colour swap");
+    expect(describeVop("XE")).toBe("colour swap, loop, sign flip, neighbour sign flip");
+    expect(describeVop("ZD")).toBe("local complementation");
+    expect(describeVop("ZF")).toBe("local complementation, colour swap, sign flip, neighbour sign flip");
+  });
+
   it("decorations are H^h S^l Z^z X^x for 16 VOPs, and none exists for the other 8", () => {
     for (const [vop, w] of Object.entries(VOP_WORDS)) {
       const dec = DECORATIONS[vop];
@@ -163,6 +207,23 @@ describe("stabilizer graphs", () => {
       const m = word(`${dec.hollow ? "H" : ""}${dec.loop ? "S" : ""}${dec.z ? "Z" : ""}${dec.x ? "X" : ""}`);
       expect(samePhase(word(w), m), vop).toBe(true);
     }
+  });
+
+  it.each(CLIFFORDS.map((c) => [c.name] as const))("%s on a plain graph state is drawn as its Help-table description says", (vop) => {
+    // Qubit 0 with two plain neighbours, 1 and 2, which are not joined.
+    const s = ClusterState.fromGraph(3, [[0, 1], [0, 2]]);
+    s.applyVOP(0, vop);
+    const g = stabilizerGraph(s);
+    const changes = describeVop(vop).split(", ");
+    const has = (c: string) => changes.includes(c);
+    const lc = has("local complementation");
+    expect(g.edges, "edges").toEqual(lc ? [[0, 1], [0, 2], [1, 2]] : [[0, 1], [0, 2]]);
+    expect(g.nodes[0], "qubit").toEqual({ hollow: has("colour swap"), loop: has("loop"), negative: has("sign flip") });
+    for (const k of [1, 2]) {
+      // After LC each neighbour gets an S, which a plain neighbour shows as a loop.
+      expect(g.nodes[k], `neighbour ${k}`).toEqual({ hollow: false, loop: lc, negative: has("neighbour sign flip") });
+    }
+    s.dispose();
   });
 
   it("every VOP on one qubit and on a line gives the same state", () => {

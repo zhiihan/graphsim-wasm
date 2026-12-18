@@ -37,6 +37,31 @@ export const DECORATIONS: Record<string, Decoration> = {
   IE: d(1, 1, 1, 0), XE: d(1, 1, 1, 1), YE: d(1, 1, 0, 1), ZE: d(1, 1, 0, 0),
 };
 
+/**
+ * What local complementation at a qubit with a D or F VOP turns that VOP
+ * into. The neighbours' VOPs each gain an S, applied first, and the edges
+ * among the neighbours are toggled. Checked in test/stabilizerGraph.test.ts.
+ */
+export const LC_RESULT: Record<string, string> = {
+  ID: "YA", XD: "ZA", YD: "XA", ZD: "IA",
+  IF: "YC", XF: "ZC", YF: "XC", ZF: "IC",
+};
+
+/**
+ * What a VOP changes in the drawing of the plain graph state at its qubit,
+ * for the Help table: H is a colour swap, S a loop, Z a sign flip and X a
+ * neighbour sign flip. D and F VOPs start with a local complementation.
+ */
+export function describeVop(vop: string): string {
+  const dec = DECORATIONS[vop];
+  if (!dec) {
+    const after = describeVop(LC_RESULT[vop]);
+    return after === "none" ? "local complementation" : `local complementation, ${after}`;
+  }
+  const parts = [dec.hollow && "colour swap", dec.loop && "loop", dec.z && "sign flip", dec.x && "neighbour sign flip"];
+  return parts.filter(Boolean).join(", ") || "none";
+}
+
 export interface StabilizerGraphNode {
   hollow: boolean;
   loop: boolean;
