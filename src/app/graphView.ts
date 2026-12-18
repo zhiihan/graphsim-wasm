@@ -381,6 +381,8 @@ export class GraphView {
           color: "data(textColor)",
           width: NODE_SIZE,
           height: NODE_SIZE,
+          // A drag box picks up any node it touches, not only nodes fully inside it.
+          "box-selection": "overlap",
         },
       },
       {
