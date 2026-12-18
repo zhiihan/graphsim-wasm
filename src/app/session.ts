@@ -217,6 +217,16 @@ export class Session {
     }
   }
 
+  /** Load node-link JSON (as written by toJSON) with its extras, and set the move log. */
+  loadJSON(data: object, log: string[] = [], message = "Loaded JSON"): Result {
+    try {
+      const state = ClusterState.fromJSON(data);
+      return this.load(state, extrasFromJSON(data, state.numNodes), log, message);
+    } catch (e) {
+      return { ok: false, message: `Error: ${e instanceof Error ? e.message : String(e)}` };
+    }
+  }
+
   /**
    * Add the graph in a JSON document (as written by toJSON) next to the
    * current one, keeping its positions, styles, labels and groups. If it has
