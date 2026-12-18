@@ -22,7 +22,7 @@ describe("ClusterState", () => {
     expect(s.adjacencyList).toEqual([[1], [0, 2], [1]]);
   });
 
-  it("matches the Python result for a small script", () => {
+  it("gives the known stabilizers and VOPs for a small script", () => {
     const s = ClusterState.fromString("ADD_NODE 0 1 2\nCZ 0 1 1 2\nS 1\nH 2");
     expect(s.stabilizers).toEqual(["+XZI", "+ZYX", "+IZZ"]);
     expect(s.vertexOperators).toEqual(["IA", "YB", "YC"]);

@@ -16,7 +16,7 @@ and Python and will be deprecated.
   (View, Styles and State tabs) that you can resize by dragging its edge, or
   hide with View > Format panel (Ctrl+Shift+P). The move log, script loader
   and help open as dialogs from the menus.
-- **Two ways to draw a state** (View tab):
+- **Two ways to show a state** (View tab, *Show state as*):
   - *Coloured by vertex operator*: each qubit is filled with the colour of its
     vertex operator (VOP). VOP names follow S. Anders, *Classical Simulation of
     Quantum Systems*, PhD thesis, University of Innsbruck (2007), Section 2.2
@@ -39,8 +39,8 @@ and Python and will be deprecated.
   permutation (A–F) its own colour and each sign symbol (I, X, Y, Z) a shade.
   There are also *By sign symbol*, *Classic (Dash app)*, *Colour-blind safe*,
   *Pastel*, *Dark* and *Greyscale (print)*. Every colour can be changed, and a
-  palette can be saved to and loaded from a JSON file. The palette and drawing
-  style are remembered in the browser.
+  palette can be saved to and loaded from a JSON file. The palette and the
+  *Show state as* choice are remembered in the browser.
 - **Vertex operator table** under Help > Vertex operator table: all 24
   VOPs as H/S gate words, how they map X, Y and Z, and how each is drawn in a
   stabilizer graph.
@@ -57,7 +57,7 @@ npm run dev        # http://localhost:5173
 ```
 
 ```bash
-npm test           # unit tests, and parity tests against the Python ClusterState
+npm test           # unit tests
 npm run build      # static site in dist/
 ```
 
@@ -80,7 +80,7 @@ works from a sub-folder. Pushes to `main` deploy it to GitHub Pages.
 | `src/app/graphView.ts` | Cytoscape.js drawing, selection order, SVG/PNG export |
 | `src/app/palette.ts` | Colour presets, palette JSON import/export, text contrast |
 | `src/main.ts`, `index.html`, `src/style.css` | The page |
-| `test/` | Vitest tests: parity with the Python `ClusterState`, the VOP table and stabilizer graphs (checked against 2×2 matrices), palettes, the session |
+| `test/` | Vitest tests: `ClusterState`, the VOP table and stabilizer graphs (checked against 2×2 matrices), palettes, the session |
 
 ## Updating GraphSim
 

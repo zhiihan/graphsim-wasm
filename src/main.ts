@@ -781,7 +781,7 @@ async function main() {
       { kind: "separator" },
       {
         kind: "submenu",
-        label: "Draw nodes as",
+        label: "Show state as",
         items: optionsOf("#node-style", view.nodeStyle, (v) => setControl("#node-style", v)),
       },
       {
