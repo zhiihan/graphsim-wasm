@@ -463,7 +463,8 @@ async function main() {
     // Ignore unreadable storage.
   }
   setNodeStyle(storedStyle === "vop" ? "vop" : "stabilizer");
-  // ZX calculus colours for the stabilizer graph, remembered like the drawing.
+  // ZX calculus colours for the stabilizer graph: on by default, and turning
+  // them off is remembered like the drawing.
   const ZX_KEY = "graphsim-wasm.zxColors";
   const zxBox = $<HTMLInputElement>("#zx-colors");
   const setZxColors = (on: boolean) => {
@@ -472,18 +473,20 @@ async function main() {
     refresh();
     view.setTheme(view.colors);
     try {
-      if (on) localStorage.setItem(ZX_KEY, "1");
-      else localStorage.removeItem(ZX_KEY);
+      if (on) localStorage.removeItem(ZX_KEY);
+      else localStorage.setItem(ZX_KEY, "0");
     } catch {
       // Storage unavailable: the choice lasts for this page only.
     }
   };
   zxBox.addEventListener("change", () => setZxColors(zxBox.checked));
+  let zxStored: string | null = null;
   try {
-    if (localStorage.getItem(ZX_KEY) === "1") setZxColors(true);
+    zxStored = localStorage.getItem(ZX_KEY);
   } catch {
     // Ignore unreadable storage.
   }
+  setZxColors(zxStored !== "0");
 
   // ------------------------------------------------------------ styles and labels
 

@@ -31,7 +31,7 @@ and Python and will be deprecated.
     hollow node is H, a loop is S and a minus sign is Z. VOPs with permutation
     D or F have no such drawing, so the graph is redrawn with local
     complementations (same state, different edges).
-    Tick *ZX calculus colours* to draw it as a ZX diagram: solid nodes are
+    By default it is drawn in *ZX calculus colours*, as a ZX diagram (untick the box in the Notation tab for black and white): solid nodes are
     green Z spiders, hollow nodes red X spiders (the colours suggested at
     [zxcalculus.com](https://zxcalculus.com/accessibility.html)), and edges
     are blue Hadamard edges. A loop (S) is written as the phase π/2 and a
