@@ -107,7 +107,7 @@
             <button role="tab" data-tab="load" aria-selected="true">Load</button>
             <button role="tab" data-tab="log">Move log</button>
             <button role="tab" data-tab="state">State</button>
-            <button role="tab" data-tab="styles" id="styles-tab" hidden>Styles</button>
+            <button role="tab" data-tab="styles" id="styles-tab">Styles</button>
             <button role="tab" data-tab="view">View</button>
             <button role="tab" data-tab="help">Help</button>
           </nav>
@@ -147,7 +147,7 @@
         </section>
 
         <section class="tab" data-tab="styles" hidden>
-          <p class="hint">Give qubits a named style to mark what they are for. Shape, outline and label stay put as you compute. The fill keeps showing the VOP colour unless a style is set to a fixed colour. Hover a node to see its VOP. Right-click a node (long press on touch) to style or label it.</p>
+          <p class="hint">Give qubits a named style to mark what they are for, in either drawing. Shape, outline and label stay put as you compute. The fill keeps showing the state (VOP colour, or hollow and solid in the stabilizer graph) unless a style is set to a fixed colour. Hover a node to see its VOP. Right-click a node (long press on touch) to style or label it.</p>
           <h3>Styles</h3>
           <div id="style-list" class="style-list"></div>
           <div id="style-editor" class="style-editor" hidden>
@@ -182,12 +182,11 @@
             <select id="node-style">
               <option value="vop">Coloured by vertex operator</option>
               <option value="stabilizer">Stabilizer graph (hollow nodes, loops, signs)</option>
-              <option value="custom">Custom (named styles and labels per qubit)</option>
             </select>
           </label>
           <p class="hint" id="vop-style-hint">Vertex operator names follow S. Anders, <i>Classical Simulation of Quantum Systems</i>, PhD thesis, University of Innsbruck (2007), Section 2.2 and Table 2.1: the first letter (I, X, Y, Z) is the sign symbol and the second (A–F) the permutation of X, Y, Z. The default palette gives each permutation its own colour and each sign symbol a shade, I lightest.</p>
           <p class="hint" id="node-style-hint" hidden>As in Elliott, Eastin and Caves, <a href="https://arxiv.org/abs/quant-ph/0703278" target="_blank" rel="noopener">quant-ph/0703278</a>: each qubit starts in |+&gt;, edges are CZ gates, then a minus sign is Z, a loop is S and a hollow node is H, applied in that order. VOPs with permutation D or F have no such drawing, so the graph is redrawn with local complementations (same state, different edges); those edges can't be selected.</p>
-          <p class="hint" id="custom-hint" hidden>Style and label qubits in the Styles tab, or right-click a node (long press on touch).</p>
+          <p class="hint" id="custom-hint">Qubits with a style or label from the Styles tab keep it in either drawing. Right-click a node (long press on touch) to style or label it.</p>
           <label class="field">Node labels
             <select id="label-mode">
               <option value="vop">Vertex operator</option>

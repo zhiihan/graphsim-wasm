@@ -10,10 +10,11 @@ import { cytoscapeShape, expandLabel, outlineWidth, svgOutline, type Outline, ty
 export type LabelMode = "vop" | "index" | "both" | "none";
 /**
  * "vop": coloured nodes with VOP labels. "stabilizer": Elliott–Eastin–Caves
- * stabilizer graph. "custom": the VOP drawing plus each qubit's named style
- * (shape, outline, label, optionally a fixed fill) and own label.
+ * stabilizer graph. Either way, qubits with a named style (or their own label)
+ * get its shape, outline and label on top; the fill stays the drawing's
+ * unless the style sets a fixed colour.
  */
-export type NodeStyle = "vop" | "stabilizer" | "custom";
+export type NodeStyle = "vop" | "stabilizer";
 
 interface NodeData {
   vop: string;
@@ -188,7 +189,7 @@ export class GraphView {
     return { x: r.left + p.x, y: r.top + p.y };
   }
 
-  /** Hovering a node shows its VOP (and style), which a custom drawing can hide. */
+  /** Hovering a node shows its VOP (and style), which a style can hide. */
   private enableTooltips(container: HTMLElement) {
     this.cy.on("mouseover", "node", (e) => {
       const d = e.target.data() as NodeData;
@@ -229,7 +230,7 @@ export class GraphView {
       });
     };
 
-    // Long press on a node in the custom drawing: open the node menu instead.
+    // Long press on a node: open the node menu instead.
     let holdNode: number | null = null;
     let holdClient = { x: 0, y: 0 };
 
@@ -294,8 +295,7 @@ export class GraphView {
         const node = this.qubitAt(e.touches[0].clientX, e.touches[0].clientY);
         holdNode = null;
         if (node !== null) {
-          // Long-press-drag on a node still moves it. Holding still opens its menu (custom drawing only).
-          if (this.nodeStyle !== "custom") return void (start = null);
+          // Long-press-drag on a node still moves it. Holding still opens its menu.
           holdNode = node;
           holdClient = { x: e.touches[0].clientX, y: e.touches[0].clientY };
         }
@@ -447,7 +447,7 @@ export class GraphView {
       }
     }
 
-    if (this.nodeStyle === "custom") nodes = nodes.map((d, i) => this.custom(d, i, s.styleById(s.styleOf[i]), s.labelOf[i]));
+    nodes = nodes.map((d, i) => this.custom(d, i, s.styleById(s.styleOf[i]), s.labelOf[i]));
 
     this.order = [];
     this.cy.batch(() => {
@@ -479,7 +479,7 @@ export class GraphView {
     this.onSelectionChange();
   }
 
-  /** A node's look in the custom drawing: its style, then its own label on top. */
+  /** A node's role channels: its style, then its own label on top. */
   private custom(d: NodeData, i: number, style: QubitStyle | undefined, own: string | null): NodeData {
     const template = own ?? (style?.label || null);
     return {
@@ -493,16 +493,18 @@ export class GraphView {
   }
 
   private label(i: number, d: NodeData): string {
+    if (d.hollow !== undefined) {
+      // Stabilizer graph: the sign is part of the drawing, so it stays whatever
+      // the label mode, under the qubit's label if it has one.
+      const sign = d.negative ? "−" : "";
+      const index = this.labelMode === "index" || this.labelMode === "both" ? String(i) : "";
+      const top = [index, d.text ?? ""].filter(Boolean).join(" ");
+      return [top, sign].filter(Boolean).join("\n");
+    }
     if (d.text !== undefined) {
-      // Custom label: replaces the VOP name; "Both" keeps index and VOP below it.
+      // A qubit's label replaces the VOP name; "Both" keeps index and VOP below it.
       if (this.labelMode === "vop") return d.text;
       if (this.labelMode === "both") return `${d.text}\n${i} ${d.vop}`;
-    }
-    if (d.hollow !== undefined) {
-      // Stabilizer graph: the sign is part of the drawing, so it stays whatever the label mode.
-      const sign = d.negative ? "−" : "";
-      if (this.labelMode === "index" || this.labelMode === "both") return sign ? `${i}\n${sign}` : String(i);
-      return sign;
     }
     switch (this.labelMode) {
       case "vop":
@@ -555,7 +557,7 @@ export class GraphView {
     return this.cy.png({ full: true, scale: 2, bg: this.theme.background });
   }
 
-  /** Standalone SVG of the current drawing, with a legend of the styles used in the custom drawing. */
+  /** Standalone SVG of the current drawing, with a legend of the styles in use. */
   svg(): string {
     const nodes = this.cy.nodes();
     if (nodes.length === 0) return `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>`;
@@ -597,7 +599,7 @@ export class GraphView {
 
     // Legend: one row per style that some qubit has, to the right of the graph.
     const used = new Map<string, QubitStyle>();
-    if (this.nodeStyle === "custom") {
+    {
       const s = this.session();
       for (const st of s.styles) if (s.styleOf.includes(st.id)) used.set(st.id, st);
     }

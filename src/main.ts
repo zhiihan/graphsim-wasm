@@ -75,7 +75,7 @@ async function main() {
   // ------------------------------------------------------------ refresh UI
 
   const menu = new ContextMenu();
-  // Filled in with the Custom drawing controls below.
+  // Filled in with the Styles tab controls below.
   let renderStyles = () => {};
 
   const refresh = (keep: number[] = view.selectedQubits) => {
@@ -262,20 +262,15 @@ async function main() {
     nodeStyle.value = style;
     $("#node-style-hint").hidden = style !== "stabilizer";
     $("#vop-style-hint").hidden = style !== "vop";
-    // The Styles tab only applies to the Custom drawing.
-    const custom = style === "custom";
-    $("#styles-tab").hidden = !custom;
-    $("#custom-hint").hidden = !custom;
-    if (!custom && !$('.tab[data-tab="styles"]').hidden) selectTab("view");
     // The stabilizer graph draws no VOP colours, and its labels are only the
     // signs, with or without the index: hide what it doesn't use.
     const stab = style === "stabilizer";
     $("#vop-colors").hidden = stab;
     const labelSelect = $<HTMLSelectElement>("#label-mode");
     const names: Record<string, Record<NodeStyle, string>> = {
-      vop: { vop: "Vertex operator", custom: "Label, else vertex operator", stabilizer: "Signs only" },
-      index: { vop: "Qubit index", custom: "Qubit index", stabilizer: "Qubit index and sign" },
-      both: { vop: "Index and VOP", custom: "Label, index and VOP", stabilizer: "" },
+      vop: { vop: "Label, else vertex operator", stabilizer: "Label and sign" },
+      index: { vop: "Qubit index", stabilizer: "Index, label and sign" },
+      both: { vop: "Label, index and VOP", stabilizer: "" },
     };
     for (const o of labelSelect.options) {
       const text = names[o.value]?.[style];
@@ -299,7 +294,7 @@ async function main() {
   });
   try {
     const stored = localStorage.getItem(NODE_STYLE_KEY);
-    if (stored === "stabilizer" || stored === "custom") setNodeStyle(stored);
+    if (stored === "stabilizer") setNodeStyle(stored);
   } catch {
     // Ignore unreadable storage.
   }
@@ -307,7 +302,7 @@ async function main() {
   $<HTMLInputElement>("#snap-grid").addEventListener("change", (e) => (view.snapToGrid = (e.target as HTMLInputElement).checked));
   $("#fit-view").addEventListener("click", () => view.fit());
 
-  // ------------------------------------------------------------ custom drawing
+  // ------------------------------------------------------------ styles and labels
 
   /** A small SVG picture of a style, for lists and menus. */
   const styleSwatch = (st: QubitStyle, size = 16) => {
@@ -439,9 +434,8 @@ async function main() {
     run(session.setLabel(view.selectedQubits, null));
   });
 
-  /** Right-click (or long-press) menu for the custom drawing. */
+  /** Right-click (or long-press) menu: styles and labels. */
   const openMenu = (q: number | null, x: number, y: number) => {
-    if (view.nodeStyle !== "custom") return;
     if (q !== null && !view.selectedQubits.includes(q)) {
       view.clearSelection();
       view.cy.getElementById(String(q)).select();
@@ -497,7 +491,7 @@ async function main() {
       );
     } else {
       items.push(
-        { kind: "header", label: "Custom drawing" },
+        { kind: "header", label: "Styles" },
         { label: "New style…", run: () => addStyle() },
         { label: "Edit styles…", run: () => openPanel("styles") },
         { kind: "separator" },
@@ -509,7 +503,7 @@ async function main() {
   view.onContextMenu = openMenu;
   // The ContextMenu key or Shift+F10 opens the menu for the selection.
   document.addEventListener("keydown", (e) => {
-    if (menu.isOpen || view.nodeStyle !== "custom") return;
+    if (menu.isOpen) return;
     if (!(e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey))) return;
     if ((e.target as HTMLElement).closest("input, textarea, select, [contenteditable]")) return;
     e.preventDefault();
