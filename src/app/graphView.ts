@@ -68,6 +68,8 @@ export class GraphView {
   /** Selected qubits in the order they were selected. */
   private order: number[] = [];
   onSelectionChange: () => void = () => {};
+  /** Called after qubits are moved by dragging or a layout. */
+  onPositionsChange: () => void = () => {};
   /**
    * A right click (or a long press on a node, on touch screens) that should
    * open a menu: the qubit under the pointer, or null on the background, and
@@ -131,6 +133,7 @@ export class GraphView {
         });
       }
       kids.forEach((k) => this.session().setPosition(Number(k.id()), k.position()));
+      this.onPositionsChange();
     });
 
     this.cy.on("dragfree", QUBITS, (e) => {
@@ -144,6 +147,7 @@ export class GraphView {
         node.position(pos);
       }
       this.session().setPosition(Number(node.id()), pos);
+      this.onPositionsChange();
     });
   }
 
@@ -645,6 +649,7 @@ export class GraphView {
       this.cy.getElementById(String(i)).position(pos);
     });
     this.fit();
+    this.onPositionsChange();
   }
 
   png(): string {

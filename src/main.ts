@@ -18,6 +18,7 @@ import {
 } from "./app/palette";
 import { OUTLINES, SHAPES, svgOutline, type Outline, type QubitStyle, type Shape } from "./app/qubitStyles";
 import { ContextMenu, type MenuItem } from "./app/contextMenu";
+import { SHARE_KEY, decodeShareData, encodeShareHash } from "./app/shareLink";
 import type { LayoutName } from "./app/layouts";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -84,7 +85,31 @@ async function main() {
     $<HTMLButtonElement>("#redo").disabled = !session.canRedo;
     $<HTMLTextAreaElement>("#log-output").value = session.log.join("\n");
     renderStateTable();
+    scheduleShareLink();
   };
+
+  // Keep the address bar's #graph= link in step with the drawing, so the
+  // page's own URL rebuilds it. Updated shortly after each change; replacing
+  // the hash this way adds no history entry and fires no hashchange.
+  let shareReady = false;
+  let shareTimer: ReturnType<typeof setTimeout> | undefined;
+  let shareSeq = 0;
+  const updateShareLink = async () => {
+    const seq = ++shareSeq;
+    const empty = session.state.numNodes === 0 && session.log.length === 0;
+    const hash = empty ? "" : await encodeShareHash(session);
+    if (seq !== shareSeq) return; // A newer update is on its way.
+    const url = new URL(location.href);
+    url.hash = hash;
+    const next = hash ? url.toString() : url.toString().replace(/#$/, "");
+    if (next !== location.href) history.replaceState(history.state, "", next);
+  };
+  function scheduleShareLink() {
+    if (!shareReady) return;
+    clearTimeout(shareTimer);
+    shareTimer = setTimeout(() => void updateShareLink(), 250);
+  }
+  view.onPositionsChange = scheduleShareLink;
 
   view.onSelectionChange = () => {
     const q = view.selectedQubits;
@@ -347,12 +372,12 @@ async function main() {
     $<HTMLTextAreaElement>("#load-input").value = session.log.join("\n");
     openDialog("load");
   });
-  const copyShareLink = () => {
+  const copyShareLink = async () => {
     const url = new URL(location.href);
-    url.hash = `script=${encodeURIComponent(session.log.join("\n"))}`;
+    url.hash = await encodeShareHash(session);
     void copyText(url.toString(), "a link that rebuilds this graph");
   };
-  $("#copy-link").addEventListener("click", copyShareLink);
+  $("#copy-link").addEventListener("click", () => void copyShareLink());
 
   // View
   $<HTMLSelectElement>("#label-mode").addEventListener("change", (e) => {
@@ -1040,18 +1065,39 @@ async function main() {
 
   // ------------------------------------------------------------ start
 
-  // Share links: #script=<move log>. Also handled when the hash changes on an open page.
-  const sharedScript = () => new URLSearchParams(location.hash.slice(1)).get("script");
-  window.addEventListener("hashchange", () => {
-    const script = sharedScript();
-    if (script) loadText(script);
-  });
-  const shared = sharedScript();
-  if (!(shared && loadText(shared))) {
+  // Share links: #graph=<compressed drawing> (see shareLink.ts), or the older
+  // #script=<move log>. Also handled when the hash changes on an open page.
+  const loadSharedLink = async () => {
+    const params = new URLSearchParams(location.hash.slice(1));
+    const data = params.get(SHARE_KEY);
+    if (data) {
+      let r: Result;
+      try {
+        const { json, log } = await decodeShareData(data);
+        r = session.loadJSON(json, log, "Loaded link");
+      } catch (e) {
+        r = { ok: false, message: `Error: could not read the link (${e instanceof Error ? e.message : String(e)})` };
+      }
+      show(r);
+      if (!r.ok) return false;
+      refresh([]);
+      view.fit();
+      return true;
+    }
+    const script = params.get("script");
+    return !!script && loadText(script);
+  };
+  window.addEventListener("hashchange", () => void loadSharedLink());
+  const loaded = await loadSharedLink();
+  if (!loaded) {
     // Start with an empty graph.
     refresh([]);
     show({ ok: true, message: "Ready. Press N to add a qubit, or load an example." });
   }
+  // From here on the address bar follows the drawing. An unreadable link is
+  // left in place until the first change, so it can still be copied.
+  shareReady = true;
+  if (loaded) scheduleShareLink();
 }
 
 void main();

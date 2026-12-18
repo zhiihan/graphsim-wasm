@@ -33,7 +33,7 @@ and Python and will be deprecated.
   as you compute; the fill and VOP text stay the drawing's (state channels)
   unless a style opts in to a fixed colour. Right-click a node, or long-press
   it on a touch screen, for a menu to style or label it. Styles and labels are
-  saved in the JSON export (not in scripts or share links), and the SVG export
+  saved in the JSON export and share links (not in scripts), and the SVG export
   draws the shapes and a legend.
 - **Groups** (Groups tab): select qubits and press G (or Edit > Group, or
   Group in the right-click menu) to draw a named box around them. Click the
@@ -122,5 +122,9 @@ uses, so a change there should come with a matching change to GraphSim's
 - `MX`/`MY`/`MZ` without `[0]`/`[1]` measure with a random outcome, and
   `FUSION_GATE` with more than two qubits fuses consecutive pairs.
 - Undo history is capped at 100 steps and kept in memory only.
-- Share links: the move log can be put in the URL (`#script=…`).
+- Share links: the address bar always holds a link to the current drawing
+  (`#graph=…`): the state, qubit positions, styles, labels, groups and move
+  log as compact JSON, deflate-compressed and base64url-encoded. It updates
+  after every change. The move log is left out once the link would pass 8000
+  characters. Older `#script=…` links (a plain move log) still load.
 
