@@ -249,3 +249,58 @@ describe("stabilizer graphs", () => {
     t.dispose();
   });
 });
+
+// The drawing rules as seen in ZX colours: a solid node is a green Z spider, a
+// hollow one a red X spider, a loop is phase π/2 and a sign is phase π.
+describe("ZX colour rules for single-qubit gates", () => {
+  type Node = { colour: "green" | "red"; phase: string };
+  const PHASE = ["0", "π/2", "π", "3π/2"];
+  const draw = (script: string) => {
+    const g = stabilizerGraph(ClusterState.fromString(script));
+    const nodes: Node[] = g.nodes.map((n) => ({
+      colour: n.hollow ? "red" : "green",
+      phase: PHASE[(n.negative ? 2 : 0) + (n.loop ? 1 : 0)],
+    }));
+    const edges = g.edges.map(([a, b]) => (a < b ? `${a}-${b}` : `${b}-${a}`)).sort();
+    return { nodes, edges };
+  };
+  // A star: qubit 0 in the middle, neighbours 1, 2, 3.
+  const STAR = "ADD_NODE 0 1 2 3\nCZ 0 1 0 2 0 3";
+  const STAR_EDGES = ["0-1", "0-2", "0-3"];
+  const green = (phase = "0"): Node => ({ colour: "green", phase });
+  const red = (phase = "0"): Node => ({ colour: "red", phase });
+
+  it("on a green node, X puts π on every neighbour", () => {
+    expect(draw(`${STAR}\nX 0`)).toEqual({ nodes: [green(), green("π"), green("π"), green("π")], edges: STAR_EDGES });
+  });
+
+  it("on a green node, Z, S and S† add their phase to the node itself", () => {
+    expect(draw(`${STAR}\nZ 0`).nodes).toEqual([green("π"), green(), green(), green()]);
+    expect(draw(`${STAR}\nS 0`).nodes).toEqual([green("π/2"), green(), green(), green()]);
+    expect(draw(`${STAR}\nS_DAG 0`).nodes).toEqual([green("3π/2"), green(), green(), green()]);
+    for (const g of ["Z", "S", "S_DAG"]) expect(draw(`${STAR}\n${g} 0`).edges).toEqual(STAR_EDGES);
+  });
+
+  it("H turns a green node red, and H again turns it back", () => {
+    expect(draw(`${STAR}\nH 0`)).toEqual({ nodes: [red(), green(), green(), green()], edges: STAR_EDGES });
+    expect(draw(`${STAR}\nH 0\nH 0`)).toEqual({ nodes: [green(), green(), green(), green()], edges: STAR_EDGES });
+  });
+
+  it("on a red node, X puts π on the node itself", () => {
+    expect(draw(`${STAR}\nH 0\nX 0`)).toEqual({ nodes: [red("π"), green(), green(), green()], edges: STAR_EDGES });
+  });
+
+  it("on a red node, Z puts π on every neighbour", () => {
+    expect(draw(`${STAR}\nH 0\nZ 0`)).toEqual({ nodes: [red(), green("π"), green("π"), green("π")], edges: STAR_EDGES });
+  });
+
+  it("on a red node, S and S† put their phase on every neighbour (and toggle the edges among them)", () => {
+    // S after H is a √X-type VOP, drawn with a local complementation at the
+    // node: each neighbour gains the phase, and the neighbours' edges toggle.
+    const complete = ["0-1", "0-2", "0-3", "1-2", "1-3", "2-3"];
+    expect(draw(`${STAR}\nH 0\nS 0`)).toEqual({ nodes: [red(), green("π/2"), green("π/2"), green("π/2")], edges: complete });
+    expect(draw(`${STAR}\nH 0\nS_DAG 0`)).toEqual({ nodes: [red(), green("3π/2"), green("3π/2"), green("3π/2")], edges: complete });
+    // With one neighbour there is nothing to toggle: only the phase moves.
+    expect(draw("ADD_NODE 0 1\nCZ 0 1\nH 0\nS 0")).toEqual({ nodes: [red(), green("π/2")], edges: ["0-1"] });
+  });
+});
