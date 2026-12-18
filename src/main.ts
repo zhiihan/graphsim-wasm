@@ -33,6 +33,15 @@ const EXAMPLES: Record<string, string> = {
   "Square lattice 3×3": "ADD_NODE 0 1 2 3 4 5 6 7 8\nCZ 0 1 1 2 3 4 4 5 6 7 7 8\nCZ 0 3 3 6 1 4 4 7 2 5 5 8",
 };
 
+/** Layouts for View > Layout, in menu order. */
+const LAYOUT_NAMES: [LayoutName, string][] = [
+  ["force", "Force-directed"],
+  ["circle", "Circle"],
+  ["grid", "Grid"],
+  ["tree", "Tree"],
+  ["rings", "Rings by distance from the centre"],
+];
+
 /** Toolbar button → operation. Measurement and fusion settings are read at click time. */
 function operationFor(id: string): Operation | null {
   const force = Number($<HTMLSelectElement>("#measure-force").value) as Force;
@@ -166,6 +175,8 @@ async function main() {
   };
 
   const apply = (op: Operation) => {
+    // In the stabilizer graph, edge tools edit the graph as drawn.
+    if ((op.kind === "edges" || op.kind === "addNode") && view.nodeStyle === "stabilizer") op = { ...op, drawn: true };
     const sel = view.selectedQubits;
     const r = session.apply(op, sel, view.selectedEdges);
     // Keep the selection unless qubits were removed (indices shift).
@@ -312,22 +323,10 @@ async function main() {
     if (session.state.numNodes > 0 && !confirm("Clear the graph? You can undo this.")) return;
     run(session.reset(), []);
   };
-  $("#reset-button").addEventListener("click", resetGraph);
   const loadExample = (script: string) => {
     $<HTMLTextAreaElement>("#load-input").value = script;
     loadText(script);
   };
-
-  const examples = $("#examples");
-  for (const [name, script] of Object.entries(EXAMPLES)) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "btn btn-sm btn-outline-secondary";
-    b.textContent = name;
-    b.title = `Load the ${name} example`;
-    b.addEventListener("click", () => loadExample(script));
-    examples.append(b);
-  }
 
   const readFile = async (file: File) => {
     if (file.size > 20 * 1024 * 1024) return show({ ok: false, message: "Error: file is larger than 20 MB" });
@@ -427,6 +426,7 @@ async function main() {
     // signs, with or without the index: hide what it doesn't use.
     const stab = style === "stabilizer";
     $("#vop-colors").hidden = stab;
+    $("#zx-colors-row").hidden = !stab;
     const labelSelect = $<HTMLSelectElement>("#label-mode");
     const names: Record<string, Record<NodeStyle, string>> = {
       vop: { vop: "Label, else vertex operator", stabilizer: "Label and sign" },
@@ -452,6 +452,8 @@ async function main() {
   nodeStyle.addEventListener("change", () => {
     setNodeStyle(nodeStyle.value as NodeStyle);
     refresh();
+    // The edge colour depends on the drawing when ZX colours are on.
+    if (view.zxColors) view.setTheme(view.colors);
   });
   // The stabilizer graph is the default; a stored choice of VOP colours wins.
   let storedStyle: string | null = null;
@@ -461,8 +463,27 @@ async function main() {
     // Ignore unreadable storage.
   }
   setNodeStyle(storedStyle === "vop" ? "vop" : "stabilizer");
-  $("#run-layout").addEventListener("click", () => view.runLayout($<HTMLSelectElement>("#layout-name").value as LayoutName));
-  $<HTMLInputElement>("#snap-grid").addEventListener("change", (e) => (view.snapToGrid = (e.target as HTMLInputElement).checked));
+  // ZX calculus colours for the stabilizer graph, remembered like the drawing.
+  const ZX_KEY = "graphsim-wasm.zxColors";
+  const zxBox = $<HTMLInputElement>("#zx-colors");
+  const setZxColors = (on: boolean) => {
+    view.zxColors = zxBox.checked = on;
+    // Loops and signs are drawn differently, so redraw, then restyle the edges.
+    refresh();
+    view.setTheme(view.colors);
+    try {
+      if (on) localStorage.setItem(ZX_KEY, "1");
+      else localStorage.removeItem(ZX_KEY);
+    } catch {
+      // Storage unavailable: the choice lasts for this page only.
+    }
+  };
+  zxBox.addEventListener("change", () => setZxColors(zxBox.checked));
+  try {
+    if (localStorage.getItem(ZX_KEY) === "1") setZxColors(true);
+  } catch {
+    // Ignore unreadable storage.
+  }
 
   // ------------------------------------------------------------ styles and labels
 
@@ -937,8 +958,9 @@ async function main() {
 
   // ------------------------------------------------------------ menu bar
 
-  const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
-  /** Set a control in the format panel and let its own handler do the work. */
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+  const mod = mac ? "⌘" : "Ctrl+";
+  /** Set a control in the side panel and let its own handler do the work. */
   const setControl = (sel: string, value: string | boolean) => {
     const el = $<HTMLInputElement | HTMLSelectElement>(sel);
     if (typeof value === "boolean") (el as HTMLInputElement).checked = value;
@@ -980,88 +1002,128 @@ async function main() {
       const sel = view.selectedQubits.length > 0;
       return [
         { label: "Undo", shortcut: `${mod}Z`, disabled: !session.canUndo, run: () => run(session.undo()) },
-        { label: "Redo", shortcut: `${mod}Y`, disabled: !session.canRedo, run: () => run(session.redo()) },
+        { label: "Redo", shortcut: mac ? "⌘⇧Z" : "Ctrl+Y", disabled: !session.canRedo, run: () => run(session.redo()) },
         { kind: "separator" },
         { label: "Copy qubits", shortcut: `${mod}C`, disabled: !sel, run: copyQubits },
         { label: "Paste qubits", shortcut: `${mod}V`, disabled: !clipboard.length, run: pasteQubits },
+        { label: "Duplicate qubits", hint: "Copy and paste the selection in one step", disabled: !sel, run: () => apply({ kind: "duplicate" }) },
         { label: "Delete qubits", shortcut: "Del", disabled: !sel, run: () => apply({ kind: "removeNodes" }) },
         { kind: "separator" },
         ...groupMenu(view.selectedQubits),
         { kind: "separator" },
         { label: "Select all", shortcut: `${mod}A`, run: () => view.selectAll() },
         { label: "Select none", shortcut: "Esc", run: () => view.clearSelection() },
-        { kind: "separator" },
-        { label: "Move log…", run: () => openDialog("log") },
-        { label: "Styles and labels…", run: () => openPanel("styles") },
-        { label: "Groups…", run: () => openPanel("groups") },
       ];
     },
-    view: () => [
-      { label: "Format panel", checked: panelPrefs.open, shortcut: `${mod}⇧P`, run: togglePanel },
-      { label: "State table", run: () => openPanel("state") },
-      { kind: "separator" },
-      {
-        kind: "submenu",
-        label: "Show state as",
-        items: optionsOf("#node-style", view.nodeStyle, (v) => setControl("#node-style", v)),
-      },
-      {
-        kind: "submenu",
-        label: "Node labels",
-        items: optionsOf("#label-mode", $<HTMLSelectElement>("#label-mode").value, (v) => setControl("#label-mode", v)),
-      },
-      {
-        kind: "submenu",
-        label: "Colours",
-        items: [
-          ...optionsOf("#palette-preset", $<HTMLSelectElement>("#palette-preset").value, (v) => setControl("#palette-preset", v)),
-          { kind: "separator" },
-          { label: "Edit colours…", run: () => openPanel("view") },
-        ],
-      },
-      { kind: "separator" },
-      {
-        kind: "submenu",
-        label: "Layout",
-        items: [...$<HTMLSelectElement>("#layout-name").options].map((o) => ({
-          label: o.text,
-          run: () => {
-            $<HTMLSelectElement>("#layout-name").value = o.value;
-            view.runLayout(o.value as LayoutName);
-          },
-        })),
-      },
-      { label: "Snap to grid", checked: view.snapToGrid, run: () => setControl("#snap-grid", !view.snapToGrid) },
-      { label: "Fit to screen", run: () => view.fit() },
-    ],
-    graph: () => {
-      const nq = view.selectedQubits.length;
-      const edgesOk = nq >= 2 || (nq === 0 && view.selectedEdges.length > 0);
-      const empty = session.state.numNodes === 0;
+    view: () => {
+      /** A side-panel tab: ticked while it shows; choosing it again closes the panel. */
+      const tab = (label: string, name: string): MenuItem => {
+        const showing = panelPrefs.open && panelPrefs.tab === name;
+        return { label, checked: showing, run: () => (showing ? closePanel() : openPanel(name)) };
+      };
       return [
+        { label: "Side panel", checked: panelPrefs.open, shortcut: `${mod}⇧P`, run: togglePanel },
+        tab("State table", "state"),
+        tab("Notation", "view"),
+        tab("Styles and labels", "styles"),
+        tab("Groups", "groups"),
+        { label: "Move log…", run: () => openDialog("log") },
+        { kind: "separator" },
         {
           kind: "submenu",
-          label: "Transform",
-          disabled: empty,
-          items: [
-            {
-              label: "Reduced form",
-              hint: "Rewrite the graph so every VOP is IA, ZA, YB, XB, YC or XC and no edge joins two YC/XC qubits. Same state.",
-              run: () => apply({ kind: "transform", form: "reduced" }),
-            },
-            {
-              label: "Canonical form",
-              hint: "Rewrite the graph into the one standard form of its state (Hsieh, Lim and Wang, arXiv:2109.10210). Same state.",
-              run: () => apply({ kind: "transform", form: "canonical" }),
-            },
-          ],
+          label: "Node labels",
+          items: optionsOf("#label-mode", $<HTMLSelectElement>("#label-mode").value, (v) => setControl("#label-mode", v)),
         },
-        { kind: "separator" },
-        { label: "Local complementation", shortcut: "W", disabled: !nq, run: () => apply({ kind: "single", gate: "LC" }) },
+        {
+          kind: "submenu",
+          label: "Layout",
+          items: LAYOUT_NAMES.map(([name, label]) => ({ label, run: () => view.runLayout(name) })),
+        },
+        { label: "Snap to grid", checked: view.snapToGrid, run: () => (view.snapToGrid = !view.snapToGrid) },
+        { label: "Fit to screen", run: () => view.fit() },
+      ];
+    },
+    // Same state, another way of writing or drawing it.
+    represent: () => {
+      const nq = view.selectedQubits.length;
+      const empty = session.state.numNodes === 0;
+      return [
+        { kind: "header", label: "Rewrite the graph" },
+        {
+          label: "Reduced form",
+          disabled: empty,
+          hint: "Rewrite the graph so every VOP is IA, ZA, YB, XB, YC or XC and no edge joins two YC/XC qubits. Same state.",
+          run: () => apply({ kind: "transform", form: "reduced" }),
+        },
+        {
+          label: "Canonical form",
+          disabled: empty,
+          hint: "Rewrite the graph into the one standard form of its state (Hsieh, Lim and Wang, arXiv:2109.10210). Same state.",
+          run: () => apply({ kind: "transform", form: "canonical" }),
+        },
         { label: "LC rewrite", shortcut: "Q", hint: "Local complementation with compensating Cliffords: same state, new graph", disabled: !nq, run: () => apply({ kind: "single", gate: "LCR" }) },
         { kind: "separator" },
-        { label: "Add node", shortcut: "N", run: () => apply({ kind: "addNode" }) },
-        { label: "Delete nodes", shortcut: "Del", disabled: !nq, run: () => apply({ kind: "removeNodes" }) },
+        { kind: "header", label: "Draw the state" },
+        ...optionsOf("#node-style", view.nodeStyle, (v) => setControl("#node-style", v)),
+        {
+          label: "ZX calculus colours",
+          hint: "Stabilizer graph only: green Z spiders, red X spiders, blue edges, phases π/2 and π for loops and signs",
+          checked: view.zxColors,
+          disabled: view.nodeStyle !== "stabilizer",
+          run: () => setControl("#zx-colors", !view.zxColors),
+        },
+      ];
+    },
+    // Changes the state.
+    apply: () => {
+      const nq = view.selectedQubits.length;
+      const edgesOk = nq >= 2 || (nq === 0 && view.selectedEdges.length > 0);
+      /** One toolbar operation, so the Measure and Fusion settings apply here too. */
+      const op = (id: string, label: string, shortcut?: string, hint?: string, minQubits = 1): MenuItem => ({
+        label,
+        shortcut,
+        hint,
+        disabled: nq < minQubits,
+        run: () => {
+          const o = operationFor(id);
+          if (o) apply(o);
+        },
+      });
+      return [
+        { kind: "header", label: "Clifford gates" },
+        op("X", "Pauli X", "X"),
+        op("Y", "Pauli Y", "Y"),
+        op("Z", "Pauli Z", "Z"),
+        op("H", "Hadamard", "H"),
+        op("S", "S", "S"),
+        op("S_DAG", "S†", "A"),
+        {
+          kind: "submenu",
+          label: "Square roots",
+          disabled: !nq,
+          items: [
+            op("SQRT_X", "√X", undefined, "exp(−iπ/4 X) = HSH"),
+            op("SQRT_X_DAG", "√X†", undefined, "exp(+iπ/4 X)"),
+            op("SQRT_Y", "√Y", undefined, "exp(−iπ/4 Y) = HZ"),
+            op("SQRT_Y_DAG", "√Y†", undefined, "exp(+iπ/4 Y)"),
+          ],
+        },
+        op("CX", "CX", "C+X", "On pairs (control, target) in selection order; hold C, press X", 2),
+        op("CZ", "CZ", "C+Z", "On pairs in selection order; hold C, press Z", 2),
+        { kind: "separator" },
+        { kind: "header", label: "Measure (outcome from the toolbar)" },
+        op("MZ", "Measure Z"),
+        op("MY", "Measure Y"),
+        op("MX", "Measure X"),
+        { kind: "separator" },
+        { kind: "header", label: "Fusion (mode from the toolbar)" },
+        op("F-XXZZ", "Fusion XXZZ", undefined, "On pairs, in selection order", 2),
+        op("F-XZZX", "Fusion XZZX", undefined, "On pairs, in selection order", 2),
+        op("F-XYYZ", "Fusion XYYZ", undefined, "On pairs, in selection order", 2),
+        { kind: "separator" },
+        { kind: "header", label: "Graph" },
+        { label: "Local complementation", shortcut: "W", disabled: !nq, run: () => apply({ kind: "single", gate: "LC" }) },
+        { label: "Add qubit", shortcut: "N", hint: "Connected to the selected qubits", run: () => apply({ kind: "addNode" }) },
         { label: "Add edges", disabled: !edgesOk || nq === 0, run: () => apply({ kind: "edges", action: "add" }) },
         { label: "Toggle edges", shortcut: "E", disabled: !edgesOk, run: () => apply({ kind: "edges", action: "toggle" }) },
         { label: "Delete edges", shortcut: "⇧E", disabled: !edgesOk, run: () => apply({ kind: "edges", action: "remove" }) },

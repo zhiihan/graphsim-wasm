@@ -3,6 +3,7 @@ import { graphsim, initGraphSim } from "../src/core/graphsim";
 import { ClusterState } from "../src/core/clusterState";
 import { canonicalStabilizers } from "../src/core/stabilizer";
 import { Session } from "../src/app/session";
+import { stabilizerGraph } from "../src/core/stabilizerGraph";
 
 beforeAll(async () => {
   await initGraphSim();
@@ -391,4 +392,52 @@ it("script names for the forms are case-insensitive", () => {
   expect(a.isCanonical).toBe(true);
   const b = ClusterState.fromString("ADD_NODE 0 1\nCZ 0 1\nH 0 1\nreduced_form");
   expect(b.isReduced).toBe(true);
+});
+
+describe("edges in the drawn stabilizer graph", () => {
+  const key = (es: [number, number][]) => es.map(([a, b]) => (a < b ? `${a}-${b}` : `${b}-${a}`)).sort();
+
+  it("toggles only the drawn edge and keeps every loop, sign and colour", () => {
+    for (let trial = 0; trial < 40; trial++) {
+      const s = new Session();
+      const n = 5;
+      // Random local Cliffords on a random graph, drawn without rewrites or with them.
+      s.loadText(`ADD_NODE ${[...Array(n).keys()].join(" ")}`);
+      for (let i = 0; i < n; i++)
+        for (let j = i + 1; j < n; j++) if (Math.random() < 0.4) s.apply({ kind: "edges", action: "add" }, [i, j]);
+      const gates = ["H", "S", "S_DAG", "X", "Y", "Z", "SQRT_X", "SQRT_Y"] as const;
+      for (let k = 0; k < 8; k++) s.apply({ kind: "single", gate: gates[Math.floor(Math.random() * gates.length)] }, [Math.floor(Math.random() * n)]);
+
+      const before = stabilizerGraph(s.state);
+      const [a, b] = [0, 1 + Math.floor(Math.random() * (n - 1))];
+      expect(s.apply({ kind: "edges", action: "toggle", drawn: true }, [a, b]).ok).toBe(true);
+      const after = stabilizerGraph(s.state);
+
+      // Even when the drawing needed local complementations (D or F VOPs).
+      expect(after.nodes).toEqual(before.nodes);
+      const want = new Set(key(before.edges));
+      const e = a < b ? `${a}-${b}` : `${b}-${a}`;
+      if (want.has(e)) want.delete(e);
+      else want.add(e);
+      expect(key(after.edges)).toEqual([...want].sort());
+      // From then on the stored graph is the drawn one.
+      expect(after.rewrites).toEqual([]);
+      expect(key(s.state.edges())).toEqual(key(after.edges));
+      const replay = ClusterState.fromString(s.log.join("\n"));
+      expect(canonicalStabilizers(replay.stabilizers)).toEqual(canonicalStabilizers(s.state.stabilizers));
+    }
+  });
+
+  it("adding a drawn edge next to a hidden √X leaves the neighbour's phase alone", () => {
+    const s = new Session();
+    s.loadText("ADD_NODE 0 1\nH 0\nS 0\nH 0\nZ 1");
+    expect(stabilizerGraph(s.state).nodes[1]).toEqual({ hollow: false, loop: false, negative: true });
+    s.apply({ kind: "edges", action: "add", drawn: true }, [0, 1]);
+    const g = stabilizerGraph(s.state);
+    expect(g.nodes).toEqual([
+      { hollow: false, loop: false, negative: false },
+      { hollow: false, loop: false, negative: true },
+    ]);
+    expect(key(g.edges)).toEqual(["0-1"]);
+  });
 });

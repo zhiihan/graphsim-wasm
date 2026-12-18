@@ -4,7 +4,7 @@
 import cytoscape, { type Core, type NodeSingular } from "cytoscape";
 import type { Position, Session } from "./session";
 import { layout, type LayoutName } from "./layouts";
-import { cloneTheme, DEFAULT_PRESET, PRESETS, textColorOn, type Theme } from "./palette";
+import { cloneTheme, DEFAULT_PRESET, PRESETS, textColorOn, ZX_COLORS, type Theme } from "./palette";
 import { stabilizerGraph } from "../core/stabilizerGraph";
 import { cytoscapeShape, expandLabel, outlineWidth, svgOutline, type Outline, type QubitStyle, type Shape } from "./qubitStyles";
 
@@ -30,6 +30,15 @@ interface NodeData {
   text?: string;
   /** Custom style: name of the qubit's style, for the tooltip. */
   styleName?: string;
+}
+
+/**
+ * A stabilizer-graph node's Z-spider phase in ZX notation: the sign (Z) is π
+ * and the loop (S) is π/2, so both together are 3π/2.
+ */
+function zxPhase(d: NodeData): string {
+  const quarters = (d.negative ? 2 : 0) + (d.loop ? 1 : 0);
+  return ["", "π/2", "π", "3π/2"][quarters];
 }
 
 /** Pixels a right-button press may move and still count as a click (not a pan). */
@@ -59,6 +68,13 @@ export class GraphView {
   labelMode: LabelMode = "vop";
   snapToGrid = false;
   nodeStyle: NodeStyle = "vop";
+  /**
+   * Stabilizer graph in ZX-calculus colours: a solid node (a qubit in |+>, a Z
+   * spider) is green, a hollow one (H applied, so a basis state, an X spider)
+   * red, and edges (CZ, so Hadamard edges) blue. Loops and signs become the
+   * spider's phase (π/2 and π). The VOP drawing is unchanged.
+   */
+  zxColors = false;
   /**
    * In the stabilizer-graph style: qubits where a local complementation was
    * applied to draw the graph, or null when the drawing failed and fell back
@@ -420,6 +436,11 @@ export class GraphView {
     nodes.select();
   }
 
+  /** Edge colour: the theme's, or blue for ZX colours in the stabilizer graph. */
+  private get edgeColor(): string {
+    return this.zxColors && this.nodeStyle === "stabilizer" ? ZX_COLORS.edge : this.theme.edge;
+  }
+
   private stylesheet(): cytoscape.StylesheetStyle[] {
     const t = this.theme;
     return [
@@ -473,7 +494,7 @@ export class GraphView {
         selector: "edge",
         style: {
           width: 2.5,
-          "line-color": t.edge,
+          "line-color": this.edgeColor,
           "curve-style": "straight",
           // A drag box selects qubits only. Restyling thousands of edges made it
           // slow, and box-selected edges were never used: edge operations act on
@@ -516,7 +537,15 @@ export class GraphView {
   private paint(i: number, d: NodeData) {
     const color =
       d.fixedFill ??
-      (d.hollow === undefined ? (this.theme.vop[d.vop] ?? "#cccccc") : d.hollow ? this.theme.background : this.theme.border);
+      (d.hollow === undefined
+        ? (this.theme.vop[d.vop] ?? "#cccccc")
+        : this.zxColors
+          ? d.hollow
+            ? ZX_COLORS.x
+            : ZX_COLORS.z
+          : d.hollow
+            ? this.theme.background
+            : this.theme.border);
     const outline = d.outline ?? "solid";
     const borderWidth = outlineWidth(outline);
     return {
@@ -615,7 +644,8 @@ export class GraphView {
         const g = stabilizerGraph(s.state);
         nodes = g.nodes.map((n, i) => ({ vop: vops[i], ...n }));
         edges = g.edges;
-        loops = g.nodes.flatMap((n, i) => (n.loop ? [i] : []));
+        // In ZX colours a loop (S) and a sign (Z) are written as the spider's phase instead.
+        loops = this.zxColors ? [] : g.nodes.flatMap((n, i) => (n.loop ? [i] : []));
         this.rewrites = g.rewrites;
         // Edges drawn after a rewrite are not the stored graph's, so editing them would be misleading.
         edgesSelectable = g.rewrites.length === 0;
@@ -625,6 +655,8 @@ export class GraphView {
     }
 
     nodes = nodes.map((d, i) => this.custom(d, i, s.styleById(s.styleOf[i]), s.labelOf[i]));
+
+    // The edge colour depends on the drawing when ZX colours are on.
 
     this.order = [];
     this.selected.clear();
@@ -680,7 +712,7 @@ export class GraphView {
     if (d.hollow !== undefined) {
       // Stabilizer graph: the sign is part of the drawing, so it stays whatever
       // the label mode, under the qubit's label if it has one.
-      const sign = d.negative ? "−" : "";
+      const sign = this.zxColors ? zxPhase(d) : d.negative ? "−" : "";
       const index = this.labelMode === "index" || this.labelMode === "both" ? String(i) : "";
       const top = [index, d.text ?? ""].filter(Boolean).join(" ");
       return [top, sign].filter(Boolean).join("\n");
@@ -823,7 +855,7 @@ export class GraphView {
     const h = Math.max(bb.h, used.size * ROW) + 2 * pad;
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${y0} ${w} ${h}" width="${w}" height="${h}">
   <rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="${this.theme.background}"/>${groupsSvg ? `\n  <g>\n    ${groupsSvg}\n  </g>` : ""}
-  <g stroke="${this.theme.edge}" stroke-width="2.5">
+  <g stroke="${this.edgeColor}" stroke-width="2.5">
     ${lines}
     ${loops}
   </g>

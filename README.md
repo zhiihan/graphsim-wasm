@@ -11,12 +11,17 @@ and Python and will be deprecated.
 
 ## Features
 
-- **Desktop-style layout**: File, Edit, View, Graph and Help menus at the top left,
-  the operations toolbar below them, and a docked format panel on the right
-  (State, View, Styles and Groups tabs) that you can resize by dragging its edge, or
-  hide with View > Format panel (Ctrl+Shift+P). The move log, script loader
+- **Desktop-style layout**: File, Edit, View, Apply, Represent and Help menus at
+  the top left, the operations toolbar below them, and a docked side panel on the
+  right (State, Notation, Styles and Groups tabs) that you can resize by dragging its
+  edge, or hide with View > Side panel (Ctrl+Shift+P). The menus are split by
+  what you want to do: *Apply* changes the state (every gate, measurement and
+  fusion with its shortcut, local complementation, qubits and edges),
+  *Represent* keeps the state and shows it another way (reduced and canonical
+  forms, LC rewrite, stabilizer graph or VOP colours, ZX colours), and *View*
+  is the interface (panels, labels, layout, zoom). The move log, script loader
   and help open as dialogs from the menus.
-- **Two ways to show a state** (View tab, *Show state as*):
+- **Two ways to show a state** (Notation tab or the Represent menu):
   - *Coloured by vertex operator*: each qubit is filled with the colour of its
     vertex operator (VOP). VOP names follow S. Anders, *Classical Simulation of
     Quantum Systems*, PhD thesis, University of Innsbruck (2007), Section 2.2
@@ -26,7 +31,17 @@ and Python and will be deprecated.
     hollow node is H, a loop is S and a minus sign is Z. VOPs with permutation
     D or F have no such drawing, so the graph is redrawn with local
     complementations (same state, different edges).
-- **Reduced and canonical forms** (Graph > Transform): rewrite the graph and
+    Tick *ZX calculus colours* to draw it as a ZX diagram: solid nodes are
+    green Z spiders, hollow nodes red X spiders (the colours suggested at
+    [zxcalculus.com](https://zxcalculus.com/accessibility.html)), and edges
+    are blue Hadamard edges. A loop (S) is written as the phase π/2 and a
+    minus sign (Z) as π, so a node with both shows 3π/2.
+    While the stabilizer graph is shown, Add qubit and the edge tools edit
+    the graph as drawn: every node keeps its loop, sign and colour (the edge
+    is a CZ conjugated by the two nodes' decorations, which is what goes in
+    the move log), and afterwards GraphSim stores that drawn graph, so the
+    two agree. In the VOP drawing they edit GraphSim's stored graph.
+- **Reduced and canonical forms** (Represent > Reduced form, Represent > Canonical form): rewrite the graph and
   VOPs into the reduced or canonical form of Hsieh, Lim and Wang
   ([arXiv:2109.10210](https://arxiv.org/abs/2109.10210), Section III) without
   changing the state. The canonical form is unique, so two states are equal
@@ -53,8 +68,7 @@ and Python and will be deprecated.
   state.
 - **Colour palettes**: the default, *By Clifford structure*, gives each
   permutation (A–F) its own colour and each sign symbol (I, X, Y, Z) a shade.
-  There are also *By sign symbol*, *Classic (Dash app)*, *Colour-blind safe*,
-  *Pastel*, *Dark* and *Greyscale (print)*. Every colour can be changed, and a
+  There are also *Dark* and *Greyscale (print)*. Every colour can be changed, and a
   palette can be saved to and loaded from a JSON file. The palette and the
   *Show state as* choice are remembered in the browser.
 - **Vertex operator table** under Help > Vertex operator table: all 24

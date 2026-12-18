@@ -134,18 +134,18 @@ function byPermutation(hues: [number, number][], light = 0.92, dark = 0.5): Reco
 
 // ------------------------------------------------------------ presets
 
+/**
+ * ZX-calculus colours for the stabilizer graph. The spider colours are the
+ * ones zxcalculus.com suggests for papers (https://zxcalculus.com/accessibility.html):
+ * Z spiders green RGB(216, 248, 216), X spiders red RGB(232, 165, 165).
+ * Edges are blue, as Hadamard edges are drawn in ZX tools.
+ */
+export const ZX_COLORS = { z: "#d8f8d8", x: "#e8a5a5", edge: "#0088ff" } as const;
+
 export interface Preset {
   name: string;
   theme: Theme;
 }
-
-/** The Dash app's palette (figure_2d.py). */
-const CLASSIC_VOP: Record<string, string> = {
-  IA: "#93C5FD", IB: "#60A5FA", IC: "#3B82F6", ID: "#2563EB", IE: "#1D4ED8", IF: "#1F3A8A",
-  XA: "#6EE7B7", XB: "#34D399", XC: "#10B981", XD: "#059669", XE: "#166534", XF: "#14532D",
-  YA: "#FCD34D", YB: "#FBBF24", YC: "#F59E0B", YD: "#EA580C", YE: "#C2410C", YF: "#9A3412",
-  ZA: "#DDD6FE", ZB: "#C084FC", ZC: "#A855F7", ZD: "#9333EA", ZE: "#7E22CE", ZF: "#581C87",
-};
 
 export const PRESETS: Record<string, Preset> = {
   structure: {
@@ -165,48 +165,6 @@ export const PRESETS: Record<string, Preset> = {
       edge: "#94a3b8",
       border: "#334155",
       selection: "#f43f5e",
-      background: "#ffffff",
-    },
-  },
-  families: {
-    name: "By sign symbol",
-    // Blue, teal, amber and violet, each an even OKLCH ramp, so every family
-    // has the same lightness steps and no shade jumps out.
-    theme: {
-      vop: fromRamps({ I: ramp(250, 0.13), X: ramp(175, 0.11), Y: ramp(85, 0.16, 0.9, 0.4, -45), Z: ramp(305, 0.15) }),
-      edge: "#94a3b8",
-      border: "#334155",
-      selection: "#f43f5e",
-      background: "#ffffff",
-    },
-  },
-  classic: {
-    name: "Classic (Dash app)",
-    theme: { vop: CLASSIC_VOP, edge: "#6b7280", border: "#000000", selection: "#dc3545", background: "#ffffff" },
-  },
-  colorblind: {
-    name: "Colour-blind safe",
-    // Okabe–Ito hues: blue, bluish green, orange, reddish purple.
-    theme: {
-      vop: fromRamps({ I: ramp(245, 0.12), X: ramp(165, 0.1), Y: ramp(75, 0.15, 0.9, 0.4, -30), Z: ramp(345, 0.13) }),
-      edge: "#7a7a7a",
-      border: "#000000",
-      selection: "#e69f00",
-      background: "#ffffff",
-    },
-  },
-  pastel: {
-    name: "Pastel",
-    theme: {
-      vop: fromRamps({
-        I: ramp(240, 0.08, 0.95, 0.6),
-        X: ramp(160, 0.08, 0.95, 0.6),
-        Y: ramp(85, 0.1, 0.95, 0.62),
-        Z: ramp(330, 0.08, 0.95, 0.6),
-      }),
-      edge: "#b8b8c8",
-      border: "#6b6b80",
-      selection: "#ff6b81",
       background: "#ffffff",
     },
   },

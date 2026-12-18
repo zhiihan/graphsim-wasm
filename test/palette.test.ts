@@ -22,7 +22,7 @@ describe("palette", () => {
   });
 
   it("shades in each family get darker from A to F", () => {
-    for (const key of ["families", "colorblind", "pastel", "dark", "mono"]) {
+    for (const key of ["dark", "mono"]) {
       const { vop } = PRESETS[key].theme;
       for (const f of ["I", "X", "Y", "Z"]) {
         const l = "ABCDEF".split("").map((s) => luminance(vop[f + s]));
@@ -58,7 +58,7 @@ describe("palette", () => {
   });
 
   it("recognises presets and custom themes", () => {
-    expect(matchPreset(PRESETS.classic.theme)).toBe("classic");
+    expect(matchPreset(PRESETS.dark.theme)).toBe("dark");
     const t = cloneTheme(PRESETS[DEFAULT_PRESET].theme);
     expect(matchPreset(t)).toBe(DEFAULT_PRESET);
     t.vop.IA = "#123456";
