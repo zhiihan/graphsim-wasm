@@ -353,7 +353,7 @@ describe("Reduced and canonical forms", () => {
     expect(s.state.vertexOperators).toEqual(["YC", "YC", "IA"]);
     expect(s.state.adjacencyList).toEqual([[2], [2], [0, 1]]);
     expect(canonicalStabilizers(s.state.stabilizers)).toEqual(before);
-    expect(s.log.at(-1)).toBe("CANONICALIZE");
+    expect(s.log.at(-1)).toBe("CANONICAL_FORM");
     s.undo();
     expect(s.state.isCanonical).toBe(false);
   });
@@ -365,7 +365,7 @@ describe("Reduced and canonical forms", () => {
     expect(s.state.isReduced).toBe(false);
     s.apply({ kind: "transform", form: "reduced" }, [0]);
     expect(s.state.isReduced).toBe(true);
-    expect(s.log.at(-1)).toBe("REDUCE");
+    expect(s.log.at(-1)).toBe("REDUCED_FORM");
     const replay = ClusterState.fromString(s.log.join("\n"));
     expect(replay.equals(s.state)).toBe(true);
   });
@@ -380,8 +380,15 @@ describe("Reduced and canonical forms", () => {
   });
 
   it("states reached by different routes have the same canonical form", () => {
-    const a = ClusterState.fromString("ADD_NODE 0 1 2 3\nCZ 0 1 1 2 2 3\nCANONICALIZE");
-    const b = ClusterState.fromString("ADD_NODE 0 1 2 3\nCZ 0 1 1 2 2 3\nLCR 1 2 1\nCANONICALIZE");
+    const a = ClusterState.fromString("ADD_NODE 0 1 2 3\nCZ 0 1 1 2 2 3\nCANONICAL_FORM");
+    const b = ClusterState.fromString("ADD_NODE 0 1 2 3\nCZ 0 1 1 2 2 3\nLCR 1 2 1\nCANONICAL_FORM");
     expect(a.equals(b)).toBe(true);
   });
+});
+
+it("script names for the forms are case-insensitive", () => {
+  const a = ClusterState.fromString("ADD_NODE[YC] 0 1 2\nH 0\nCX 0 1 0 2\ncanonical_form");
+  expect(a.isCanonical).toBe(true);
+  const b = ClusterState.fromString("ADD_NODE 0 1\nCZ 0 1\nH 0 1\nreduced_form");
+  expect(b.isReduced).toBe(true);
 });

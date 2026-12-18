@@ -573,7 +573,7 @@ export class Session {
     return this.transaction(() => {
       if (form === "reduced") s.reduce();
       else s.canonicalize();
-      this.log.push(form === "reduced" ? "REDUCE" : "CANONICALIZE");
+      this.log.push(form === "reduced" ? "REDUCED_FORM" : "CANONICAL_FORM");
       return `Rewrote the graph in ${form} form (same state)`;
     });
   }

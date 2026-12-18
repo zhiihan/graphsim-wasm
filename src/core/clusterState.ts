@@ -368,10 +368,10 @@ export class ClusterState {
         case "LCR":
           for (const q of qubits) s.localComplementationRewrite(q);
           break;
-        case "REDUCE":
+        case "REDUCED_FORM":
           s.reduce();
           break;
-        case "CANONICALIZE":
+        case "CANONICAL_FORM":
           s.canonicalize();
           break;
         case "CZ":

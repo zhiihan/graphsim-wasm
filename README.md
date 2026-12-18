@@ -31,7 +31,7 @@ and Python and will be deprecated.
   ([arXiv:2109.10210](https://arxiv.org/abs/2109.10210), Section III) without
   changing the state. The canonical form is unique, so two states are equal
   exactly when their canonical forms are. A ✓ marks a form the graph is already
-  in. In scripts: `REDUCE` and `CANONICALIZE`.
+  in. In scripts: `REDUCED_FORM` and `CANONICAL_FORM`.
 - **Qubit styles and labels** (Styles tab), on top of either drawing: named
   styles (Input, Output, Ancilla to start with, or your own) set a shape,
   outline and label that mark what a qubit is for, and each qubit can have
