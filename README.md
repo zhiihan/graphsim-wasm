@@ -11,7 +11,7 @@ and Python and will be deprecated.
 
 ## Features
 
-- **Two ways to draw a state** (View tab):
+- **Two ways to show a state** (View tab, *Show state as*):
   - *Coloured by vertex operator*: each qubit is filled with the colour of its
     vertex operator (VOP). VOP names follow S. Anders, *Classical Simulation of
     Quantum Systems*, PhD thesis, University of Innsbruck (2007), Section 2.2
@@ -34,8 +34,8 @@ and Python and will be deprecated.
   permutation (A–F) its own colour and each sign symbol (I, X, Y, Z) a shade.
   There are also *By sign symbol*, *Classic (Dash app)*, *Colour-blind safe*,
   *Pastel*, *Dark* and *Greyscale (print)*. Every colour can be changed, and a
-  palette can be saved to and loaded from a JSON file. The palette and drawing
-  style are remembered in the browser.
+  palette can be saved to and loaded from a JSON file. The palette and the
+  *Show state as* choice are remembered in the browser.
 - **Vertex operator table** in the Help tab (collapsed by default): all 24
   VOPs as H/S gate words, how they map X, Y and Z, and how each is drawn in a
   stabilizer graph.
