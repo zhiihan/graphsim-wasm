@@ -1130,9 +1130,9 @@ async function main() {
           label: "Square roots",
           disabled: !nq,
           items: [
-            op("SQRT_X", "√X", undefined, "exp(−iπ/4 X) = HSH"),
-            op("SQRT_X_DAG", "√X†", undefined, "exp(+iπ/4 X)"),
-            op("SQRT_Y", "√Y", undefined, "exp(−iπ/4 Y) = HZ"),
+            op("SQRT_X", "√X", "D", "exp(−iπ/4 X) = HSH"),
+            op("SQRT_X_DAG", "√X†", "F", "exp(+iπ/4 X)"),
+            op("SQRT_Y", "√Y", "U", "exp(−iπ/4 Y) = HZ"),
             op("SQRT_Y_DAG", "√Y†", undefined, "exp(+iπ/4 Y)"),
           ],
         },
@@ -1251,6 +1251,9 @@ async function main() {
     if (key === "y") return handled(), apply({ kind: "single", gate: "Y" });
     if (key === "s") return handled(), apply({ kind: "single", gate: "S" });
     if (key === "a") return handled(), apply({ kind: "single", gate: "S_DAG" });
+    if (key === "d") return handled(), apply({ kind: "single", gate: "SQRT_X" });
+    if (key === "f") return handled(), apply({ kind: "single", gate: "SQRT_X_DAG" });
+    if (key === "u") return handled(), apply({ kind: "single", gate: "SQRT_Y" });
   });
 
   // ------------------------------------------------------------ start
