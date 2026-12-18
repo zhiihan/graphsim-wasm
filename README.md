@@ -11,17 +11,17 @@ and Python and will be deprecated.
 
 ## Features
 
-- **Desktop-style layout**: File, Edit, View, Apply, Represent and Help menus at
+- **Desktop-style layout**: File, Edit, View, Apply, Rewrite and Help menus at
   the top left, the operations toolbar below them, and a docked side panel on the
   right (State, Notation, Styles and Groups tabs) that you can resize by dragging its
   edge, or hide with View > Side panel (Ctrl+Shift+P). The menus are split by
   what you want to do: *Apply* changes the state (every gate, measurement and
   fusion with its shortcut, local complementation, qubits and edges),
-  *Represent* keeps the state and shows it another way (reduced and canonical
-  forms, LC rewrite, stabilizer graph or VOP colours, ZX colours), and *View*
+  *Rewrite* keeps the state and shows it another way (reduced and canonical
+  forms, LC and pivot rewrites, stabilizer graph or VOP colours, ZX colours), and *View*
   is the interface (panels, labels, layout, zoom). The move log, script loader
   and help open as dialogs from the menus.
-- **Two ways to show a state** (Notation tab or the Represent menu):
+- **Two ways to show a state** (Notation tab or the Rewrite menu):
   - *Coloured by vertex operator*: each qubit is filled with the colour of its
     vertex operator (VOP). VOP names follow S. Anders, *Classical Simulation of
     Quantum Systems*, PhD thesis, University of Innsbruck (2007), Section 2.2
@@ -41,7 +41,7 @@ and Python and will be deprecated.
     is a CZ conjugated by the two nodes' decorations, which is what goes in
     the move log), and afterwards GraphSim stores that drawn graph, so the
     two agree. In the VOP drawing they edit GraphSim's stored graph.
-- **Reduced and canonical forms** (Represent > Reduced form, Represent > Canonical form): rewrite the graph and
+- **Reduced and canonical forms** (Rewrite > Reduced form, Rewrite > Canonical form): rewrite the graph and
   VOPs into the reduced or canonical form of Hsieh, Lim and Wang
   ([arXiv:2109.10210](https://arxiv.org/abs/2109.10210), Section III) without
   changing the state. The canonical form is unique, so two states are equal

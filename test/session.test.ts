@@ -441,3 +441,77 @@ describe("edges in the drawn stabilizer graph", () => {
     expect(key(g.edges)).toEqual(["0-1"]);
   });
 });
+
+describe("LC and pivot rewrites", () => {
+  const key = (es: [number, number][]) => es.map(([a, b]) => (a < b ? `${a}-${b}` : `${b}-${a}`)).sort();
+  const same = (s: Session, stabs: string[]) => expect(canonicalStabilizers(s.state.stabilizers)).toEqual(canonicalStabilizers(stabs));
+
+  it("in the stabilizer graph, LC rewrite at a ±π/2 node redraws it and keeps the state", () => {
+    const s = new Session();
+    s.loadText("ADD_NODE 0 1 2\nCZ 0 1 0 2\nS 0");
+    const before = s.state.stabilizers;
+    expect(s.apply({ kind: "single", gate: "LCR", drawn: true }, [0]).ok).toBe(true);
+    same(s, before);
+    const g = stabilizerGraph(s.state);
+    // Red with −π/2, neighbours −π/2, and the edge between the neighbours appears.
+    expect(g.nodes).toEqual([
+      { hollow: true, loop: true, negative: true },
+      { hollow: false, loop: true, negative: true },
+      { hollow: false, loop: true, negative: true },
+    ]);
+    expect(key(g.edges)).toEqual(["0-1", "0-2", "1-2"]);
+    expect(g.rewrites).toEqual([]);
+  });
+
+  it("in the stabilizer graph, LC rewrite at a node without ±π/2 is refused", () => {
+    const s = new Session();
+    s.loadText("ADD_NODE 0 1 2\nCZ 0 1 1 2 0 2");
+    const r = s.apply({ kind: "single", gate: "LCR", drawn: true }, [0]);
+    expect(r.ok).toBe(false);
+    expect(key(s.state.edges())).toEqual(["0-1", "0-2", "1-2"]);
+  });
+
+  it("pivot rewrite on a plain triangle edge turns both ends red and puts π on the third node", () => {
+    const s = new Session();
+    s.loadText("ADD_NODE 0 1 2\nCZ 0 1 1 2 0 2");
+    const before = s.state.stabilizers;
+    expect(s.apply({ kind: "pivot", drawn: true }, [0, 1]).ok).toBe(true);
+    same(s, before);
+    const g = stabilizerGraph(s.state);
+    expect(g.nodes).toEqual([
+      { hollow: true, loop: false, negative: false },
+      { hollow: true, loop: false, negative: false },
+      { hollow: false, loop: false, negative: true },
+    ]);
+    expect(key(g.edges)).toEqual(["0-1", "0-2", "1-2"]);
+  });
+
+  it("pivot rewrite needs an edge", () => {
+    const s = lineSession(3);
+    expect(s.apply({ kind: "pivot" }, [0, 2]).ok).toBe(false);
+    expect(s.apply({ kind: "pivot" }, [0]).ok).toBe(false);
+    expect(s.apply({ kind: "pivot" }, [], [[0, 1]]).ok).toBe(true);
+  });
+
+  it("pivot rewrites keep the state, store the drawing and replay from the log", () => {
+    for (let trial = 0; trial < 60; trial++) {
+      const s = new Session();
+      const n = 6;
+      s.loadText(`ADD_NODE ${[...Array(n).keys()].join(" ")}`);
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (Math.random() < 0.5) s.apply({ kind: "edges", action: "add" }, [i, j]);
+      const gates = ["H", "S", "S_DAG", "X", "Z", "SQRT_X", "SQRT_Y"] as const;
+      for (let k = 0; k < 8; k++) s.apply({ kind: "single", gate: gates[Math.floor(Math.random() * gates.length)] }, [Math.floor(Math.random() * n)]);
+      for (const drawn of [true, false]) {
+        const edges = drawn ? stabilizerGraph(s.state).edges : s.state.edges();
+        if (!edges.length) continue;
+        const [a, b] = edges[Math.floor(Math.random() * edges.length)];
+        const before = s.state.stabilizers;
+        expect(s.apply({ kind: "pivot", drawn }, [a, b]).ok).toBe(true);
+        same(s, before);
+        if (drawn) expect(key(s.state.edges())).toEqual(key(stabilizerGraph(s.state).edges));
+      }
+      const replay = ClusterState.fromString(s.log.join("\n"));
+      expect(canonicalStabilizers(replay.stabilizers)).toEqual(canonicalStabilizers(s.state.stabilizers));
+    }
+  });
+});

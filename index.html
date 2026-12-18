@@ -14,7 +14,7 @@
           <button type="button" class="btn btn-sm menubar-btn" role="menuitem" data-menu="edit" title="Undo, copy, paste and select qubits" aria-haspopup="menu" aria-expanded="false">Edit</button>
           <button type="button" class="btn btn-sm menubar-btn" role="menuitem" data-menu="view" title="Panels, labels, layout and zoom" aria-haspopup="menu" aria-expanded="false">View</button>
           <button type="button" class="btn btn-sm menubar-btn" role="menuitem" data-menu="apply" title="Change the state: gates, measurements, fusions, local complementation, qubits and edges" aria-haspopup="menu" aria-expanded="false">Apply</button>
-          <button type="button" class="btn btn-sm menubar-btn" role="menuitem" data-menu="represent" title="Same state, written or drawn another way: reduced and canonical forms, LC rewrite, stabilizer graph or VOPs, ZX colours" aria-haspopup="menu" aria-expanded="false">Represent</button>
+          <button type="button" class="btn btn-sm menubar-btn" role="menuitem" data-menu="rewrite" title="Same state, written or drawn another way: reduced and canonical forms, LC and pivot rewrites, stabilizer graph or VOPs, ZX colours" aria-haspopup="menu" aria-expanded="false">Rewrite</button>
           <button type="button" class="btn btn-sm menubar-btn" role="menuitem" data-menu="help" title="Help, shortcuts, documentation and version" aria-haspopup="menu" aria-expanded="false">Help</button>
         </nav>
         <button id="toggle-panel" type="button" class="btn btn-sm btn-icon panel-toggle" title="Side panel (Ctrl+Shift+P)" aria-label="Side panel" aria-controls="panel" aria-pressed="true">
@@ -102,6 +102,7 @@
             <button type="button" class="btn btn-sm btn-outline-primary" data-op="duplicate" title="Duplicate the selected qubits in one step (same as Ctrl+C then Ctrl+V)">Duplicate</button>
             <button type="button" class="btn btn-sm btn-outline-primary" data-op="LC" title="Local complementation (W)">LC</button>
             <button type="button" class="btn btn-sm btn-outline-primary" data-op="LCR" title="Local complementation with compensating Cliffords: same state, new graph (Q)">LC rewrite</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-op="pivot" title="Pivot on an edge (select it, or the two qubits at its ends): same state, new graph (P)">Pivot rewrite</button>
           </div>
         </section>
       </div>
@@ -266,6 +267,7 @@
             <tr><td><kbd>C</kbd>+<kbd>Z</kbd></td><td>CZ on pairs (hold C, press Z)</td></tr>
             <tr><td><kbd>W</kbd></td><td>Local complementation</td></tr>
             <tr><td><kbd>Q</kbd></td><td>LC rewrite</td></tr>
+            <tr><td><kbd>T</kbd></td><td>Pivot rewrite on the selected edge</td></tr>
             <tr><td><kbd>Backspace</kbd>/<kbd>Delete</kbd></td><td>Delete selected qubits</td></tr>
             <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>V</kbd></td><td>Copy / paste qubits</td></tr>
             <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></td><td>Undo / redo</td></tr>

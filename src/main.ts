@@ -54,6 +54,7 @@ function operationFor(id: string): Operation | null {
   if (id === "add-node") return { kind: "addNode" };
   if (id === "remove-node") return { kind: "removeNodes" };
   if (id === "duplicate") return { kind: "duplicate" };
+  if (id === "pivot") return { kind: "pivot" };
   if (id === "add-edge") return { kind: "edges", action: "add" };
   if (id === "remove-edge") return { kind: "edges", action: "remove" };
   if (id === "toggle-edge") return { kind: "edges", action: "toggle" };
@@ -176,7 +177,9 @@ async function main() {
 
   const apply = (op: Operation) => {
     // In the stabilizer graph, edge tools edit the graph as drawn.
-    if ((op.kind === "edges" || op.kind === "addNode") && view.nodeStyle === "stabilizer") op = { ...op, drawn: true };
+    // In the stabilizer graph, edge tools and rewrites act on the graph as drawn.
+    if (view.nodeStyle === "stabilizer" && (op.kind === "edges" || op.kind === "addNode" || op.kind === "pivot" || (op.kind === "single" && op.gate === "LCR")))
+      op = { ...op, drawn: true };
     const sel = view.selectedQubits;
     const r = session.apply(op, sel, view.selectedEdges);
     // Keep the selection unless qubits were removed (indices shift).
@@ -1047,9 +1050,16 @@ async function main() {
       ];
     },
     // Same state, another way of writing or drawing it.
-    represent: () => {
-      const nq = view.selectedQubits.length;
+    rewrite: () => {
+      const qs = view.selectedQubits;
+      const nq = qs.length;
       const empty = session.state.numNodes === 0;
+      const stab = view.nodeStyle === "stabilizer";
+      // In the stabilizer graph an LC rewrite only shows on a node with phase ±π/2.
+      const lcrOk = nq > 0 && (!stab || qs.every((q) => session.drawnPhaseQuarter(q)));
+      const edgeEnds: [number, number] | null =
+        nq === 2 ? [qs[0], qs[1]] : nq === 0 && view.selectedEdges.length === 1 ? view.selectedEdges[0] : null;
+      const pivotOk = !!edgeEnds && session.adjacent(edgeEnds[0], edgeEnds[1], stab);
       return [
         { kind: "header", label: "Rewrite the graph" },
         {
@@ -1064,7 +1074,22 @@ async function main() {
           hint: "Rewrite the graph into the one standard form of its state (Hsieh, Lim and Wang, arXiv:2109.10210). Same state.",
           run: () => apply({ kind: "transform", form: "canonical" }),
         },
-        { label: "LC rewrite", shortcut: "Q", hint: "Local complementation with compensating Cliffords: same state, new graph", disabled: !nq, run: () => apply({ kind: "single", gate: "LCR" }) },
+        {
+          label: "LC rewrite",
+          shortcut: "Q",
+          hint: stab
+            ? "Local complementation at a node with phase ±π/2: it turns red with the opposite phase, its neighbours gain −π/2 and the edges among them toggle. Same state."
+            : "Local complementation with compensating Cliffords: same state, new graph",
+          disabled: !lcrOk,
+          run: () => apply({ kind: "single", gate: "LCR" }),
+        },
+        {
+          label: "Pivot rewrite",
+          shortcut: "T",
+          hint: "Pivot on an edge (select it, or the two qubits at its ends): LC rewrites at its ends a, b, a. Same state, new graph.",
+          disabled: !pivotOk,
+          run: () => apply({ kind: "pivot" }),
+        },
         { kind: "separator" },
         { kind: "header", label: "Draw the state" },
         ...optionsOf("#node-style", view.nodeStyle, (v) => setControl("#node-style", v)),
@@ -1216,6 +1241,7 @@ async function main() {
     if (key === "g") return handled(), e.shiftKey ? ungroupSelection() : groupSelection();
     if (key === "w" && !e.shiftKey) return handled(), apply({ kind: "single", gate: "LC" });
     if (key === "q" && !e.shiftKey) return handled(), apply({ kind: "single", gate: "LCR" });
+    if (key === "t" && !e.shiftKey) return handled(), apply({ kind: "pivot" });
     if (key === "c") return handled(), (cHeld = true);
     if (e.shiftKey || e.repeat) return;
     if (key === "x" || key === "z") {
