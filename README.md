@@ -11,10 +11,11 @@ and Python and will be deprecated.
 
 ## Features
 
-- **Desktop-style layout**: File, Edit, View, Graph and Help menus at the top left,
-  the operations toolbar below them, and a docked format panel on the right
-  (State, View, Styles and Groups tabs) that you can resize by dragging its edge, or
-  hide with View > Format panel (Ctrl+Shift+P). The move log, script loader
+- **Desktop-style layout**: File, Edit, View, Graph, Operations and Help menus at
+  the top left, the operations toolbar below them, and a docked side panel on the
+  right (State, View, Styles and Groups tabs) that you can resize by dragging its
+  edge, or hide with View > Side panel (Ctrl+Shift+P). The Operations menu lists
+  every gate, measurement and fusion with its shortcut. The move log, script loader
   and help open as dialogs from the menus.
 - **Two ways to show a state** (View tab, *Show state as*):
   - *Coloured by vertex operator*: each qubit is filled with the colour of its
@@ -26,7 +27,7 @@ and Python and will be deprecated.
     hollow node is H, a loop is S and a minus sign is Z. VOPs with permutation
     D or F have no such drawing, so the graph is redrawn with local
     complementations (same state, different edges).
-- **Reduced and canonical forms** (Graph > Transform): rewrite the graph and
+- **Reduced and canonical forms** (Graph > Reduced form, Graph > Canonical form): rewrite the graph and
   VOPs into the reduced or canonical form of Hsieh, Lim and Wang
   ([arXiv:2109.10210](https://arxiv.org/abs/2109.10210), Section III) without
   changing the state. The canonical form is unique, so two states are equal

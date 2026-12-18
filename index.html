@@ -13,10 +13,11 @@
           <button type="button" class="btn btn-sm menubar-btn" role="menuitem" data-menu="file" title="Open, import, export and share" aria-haspopup="menu" aria-expanded="false">File</button>
           <button type="button" class="btn btn-sm menubar-btn" role="menuitem" data-menu="edit" title="Undo, copy, paste and select qubits" aria-haspopup="menu" aria-expanded="false">Edit</button>
           <button type="button" class="btn btn-sm menubar-btn" role="menuitem" data-menu="view" title="Drawing, colours and layout" aria-haspopup="menu" aria-expanded="false">View</button>
-          <button type="button" class="btn btn-sm menubar-btn" role="menuitem" data-menu="graph" title="Transforms, local complementation, nodes and edges" aria-haspopup="menu" aria-expanded="false">Graph</button>
+          <button type="button" class="btn btn-sm menubar-btn" role="menuitem" data-menu="graph" title="Transforms, local complementation, qubits and edges" aria-haspopup="menu" aria-expanded="false">Graph</button>
+          <button type="button" class="btn btn-sm menubar-btn" role="menuitem" data-menu="operations" title="Gates, measurements and fusions" aria-haspopup="menu" aria-expanded="false">Operations</button>
           <button type="button" class="btn btn-sm menubar-btn" role="menuitem" data-menu="help" title="Help, shortcuts, documentation and version" aria-haspopup="menu" aria-expanded="false">Help</button>
         </nav>
-        <button id="toggle-panel" type="button" class="btn btn-sm btn-icon panel-toggle" title="Format panel (Ctrl+Shift+P)" aria-label="Format panel" aria-controls="panel" aria-pressed="true">
+        <button id="toggle-panel" type="button" class="btn btn-sm btn-icon panel-toggle" title="Side panel (Ctrl+Shift+P)" aria-label="Side panel" aria-controls="panel" aria-pressed="true">
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" /><rect x="9.5" y="3" width="4.5" height="10" fill="currentColor" /></svg>
         </button>
       </header>
@@ -93,12 +94,12 @@
         <section class="group">
           <h2 class="section-title">Graph</h2>
           <div class="buttons grid4">
-            <button type="button" class="btn btn-sm btn-outline-primary" data-op="add-node" title="Add a node, connected to the selection (N)">Add node</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-op="add-node" title="Add a qubit, connected to the selection (N)">Add qubit</button>
             <button type="button" class="btn btn-sm btn-outline-primary" data-op="toggle-edge" title="Toggle edges between selected qubits, or the selected edges (E)">Toggle edge</button>
             <button type="button" class="btn btn-sm btn-outline-primary" data-op="add-edge" title="Add edges between selected qubits">Add edge</button>
             <button type="button" class="btn btn-sm btn-outline-primary" data-op="remove-edge" title="Delete edges between selected qubits, or the selected edges (Shift+E)">Delete edge</button>
-            <button type="button" class="btn btn-sm btn-outline-primary" data-op="remove-node" title="Delete selected qubits (Backspace)">Delete node</button>
-            <button type="button" class="btn btn-sm btn-outline-primary" data-op="duplicate" title="Copy the selection (Ctrl+C, Ctrl+V)">Copy</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-op="remove-node" title="Delete selected qubits (Delete or Backspace)">Delete qubit</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-op="duplicate" title="Duplicate the selected qubits in one step (same as Ctrl+C then Ctrl+V)">Duplicate</button>
             <button type="button" class="btn btn-sm btn-outline-primary" data-op="LC" title="Local complementation (W)">LC</button>
             <button type="button" class="btn btn-sm btn-outline-primary" data-op="LCR" title="Local complementation with compensating Cliffords: same state, new graph (Q)">LC rewrite</button>
           </div>
@@ -108,8 +109,8 @@
       <div class="workspace">
         <main id="canvas" class="canvas" aria-label="Graph state"></main>
         <div id="drop-hint" class="drop-hint" hidden>Drop a JSON or text file to load it</div>
-        <div id="panel-resizer" class="resizer" role="separator" aria-orientation="vertical" aria-controls="panel" aria-label="Resize the format panel" tabindex="0" title="Drag to resize, double-click to reset"></div>
-        <aside id="panel" class="panel bg-body" aria-label="Format panel">
+        <div id="panel-resizer" class="resizer" role="separator" aria-orientation="vertical" aria-controls="panel" aria-label="Resize the side panel" tabindex="0" title="Drag to resize, double-click to reset"></div>
+        <aside id="panel" class="panel bg-body" aria-label="Side panel">
           <div class="panel-head border-bottom">
             <nav class="nav nav-underline tabs" role="tablist">
               <button type="button" class="nav-link active" role="tab" data-tab="state" title="Each qubit's VOP and stabilizer" aria-selected="true">State</button>
@@ -117,7 +118,7 @@
               <button type="button" class="nav-link" role="tab" data-tab="styles" id="styles-tab" title="Named node styles and labels" aria-selected="false">Styles</button>
               <button type="button" class="nav-link" role="tab" data-tab="groups" title="Groups of qubits that move together" aria-selected="false">Groups</button>
             </nav>
-            <button type="button" id="close-panel" class="btn-close" aria-label="Close the format panel" title="Close (Ctrl+Shift+P)"></button>
+            <button type="button" id="close-panel" class="btn-close" aria-label="Close the side panel" title="Close (Ctrl+Shift+P)"></button>
           </div>
 
           <section class="tab" data-tab="view" hidden>
@@ -238,18 +239,15 @@
     <dialog id="dialog-load" class="dialog modal-content shadow" aria-labelledby="dialog-load-title">
       <div class="modal-header"><h2 class="modal-title" id="dialog-load-title">Load script</h2><button type="button" class="btn-close" data-close aria-label="Close" title="Close (Esc)"></button></div>
       <div class="modal-body">
-        <p class="hint form-text">A script in the text format (one operation per line) or a JSON file exported from this app or the Python app.</p>
+        <p class="hint form-text">A script in the text format (one operation per line) or JSON exported from this app or the Python app. To open a file or an example, use the File menu.</p>
         <textarea class="form-control font-monospace" id="load-input" rows="9" spellcheck="false" placeholder="ADD_NODE 0 1 2 3&#10;CZ 0 1 1 2 2 3&#10;MX[0] 1"></textarea>
         <div class="buttons">
           <button type="button" id="load-button" class="btn btn-sm btn-primary" title="Replace the graph with this script">Load</button>
-          <label class="btn btn-sm btn-outline-primary" title="Load a script or JSON file, replacing the graph">Open file…<input id="file-input" type="file" accept=".json,.txt,text/plain,application/json" hidden /></label>
-          <label class="btn btn-sm btn-outline-primary" title="Add the graph in a JSON file to this one, as a group">Import JSON…<input id="import-input" type="file" accept=".json,application/json" hidden /></label>
-          <button type="button" id="reset-button" class="btn btn-sm btn-outline-danger" title="Clear the graph (you can undo this)">Reset</button>
         </div>
-        <h3 class="section-title">Examples</h3>
-        <div class="buttons" id="examples"></div>
       </div>
     </dialog>
+    <input id="file-input" type="file" accept=".json,.txt,text/plain,application/json" hidden />
+    <input id="import-input" type="file" accept=".json,application/json" hidden />
 
     <dialog id="dialog-log" class="dialog modal-content shadow" aria-labelledby="dialog-log-title">
       <div class="modal-header"><h2 class="modal-title" id="dialog-log-title">Move log</h2><button type="button" class="btn-close" data-close aria-label="Close" title="Close (Esc)"></button></div>
@@ -270,7 +268,7 @@
         <p>Click a qubit to select it; drag on the background to box-select (Shift-drag adds; on touch screens, long-press then drag). Ctrl/⌘-click adds one qubit. Right- or middle-drag pans the view. Two-qubit gates and fusions use pairs in the order you selected them. Press <kbd>G</kbd> to group the selection: click a group's box to select its qubits, or drag it to move them together.</p>
         <table class="keys table table-sm table-borderless">
           <tbody>
-            <tr><td><kbd>N</kbd></td><td>Add node (connected to the selection)</td></tr>
+            <tr><td><kbd>N</kbd></td><td>Add qubit (connected to the selection)</td></tr>
             <tr><td><kbd>E</kbd></td><td>Toggle edges</td></tr>
             <tr><td><kbd>Shift</kbd>+<kbd>E</kbd></td><td>Delete edges</td></tr>
             <tr><td><kbd>H</kbd></td><td>Hadamard</td></tr>

@@ -312,22 +312,10 @@ async function main() {
     if (session.state.numNodes > 0 && !confirm("Clear the graph? You can undo this.")) return;
     run(session.reset(), []);
   };
-  $("#reset-button").addEventListener("click", resetGraph);
   const loadExample = (script: string) => {
     $<HTMLTextAreaElement>("#load-input").value = script;
     loadText(script);
   };
-
-  const examples = $("#examples");
-  for (const [name, script] of Object.entries(EXAMPLES)) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "btn btn-sm btn-outline-secondary";
-    b.textContent = name;
-    b.title = `Load the ${name} example`;
-    b.addEventListener("click", () => loadExample(script));
-    examples.append(b);
-  }
 
   const readFile = async (file: File) => {
     if (file.size > 20 * 1024 * 1024) return show({ ok: false, message: "Error: file is larger than 20 MB" });
@@ -937,8 +925,9 @@ async function main() {
 
   // ------------------------------------------------------------ menu bar
 
-  const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
-  /** Set a control in the format panel and let its own handler do the work. */
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+  const mod = mac ? "⌘" : "Ctrl+";
+  /** Set a control in the side panel and let its own handler do the work. */
   const setControl = (sel: string, value: string | boolean) => {
     const el = $<HTMLInputElement | HTMLSelectElement>(sel);
     if (typeof value === "boolean") (el as HTMLInputElement).checked = value;
@@ -980,25 +969,25 @@ async function main() {
       const sel = view.selectedQubits.length > 0;
       return [
         { label: "Undo", shortcut: `${mod}Z`, disabled: !session.canUndo, run: () => run(session.undo()) },
-        { label: "Redo", shortcut: `${mod}Y`, disabled: !session.canRedo, run: () => run(session.redo()) },
+        { label: "Redo", shortcut: mac ? "⌘⇧Z" : "Ctrl+Y", disabled: !session.canRedo, run: () => run(session.redo()) },
         { kind: "separator" },
         { label: "Copy qubits", shortcut: `${mod}C`, disabled: !sel, run: copyQubits },
         { label: "Paste qubits", shortcut: `${mod}V`, disabled: !clipboard.length, run: pasteQubits },
+        { label: "Duplicate qubits", hint: "Copy and paste the selection in one step", disabled: !sel, run: () => apply({ kind: "duplicate" }) },
         { label: "Delete qubits", shortcut: "Del", disabled: !sel, run: () => apply({ kind: "removeNodes" }) },
         { kind: "separator" },
         ...groupMenu(view.selectedQubits),
         { kind: "separator" },
         { label: "Select all", shortcut: `${mod}A`, run: () => view.selectAll() },
         { label: "Select none", shortcut: "Esc", run: () => view.clearSelection() },
-        { kind: "separator" },
-        { label: "Move log…", run: () => openDialog("log") },
-        { label: "Styles and labels…", run: () => openPanel("styles") },
-        { label: "Groups…", run: () => openPanel("groups") },
       ];
     },
     view: () => [
-      { label: "Format panel", checked: panelPrefs.open, shortcut: `${mod}⇧P`, run: togglePanel },
+      { label: "Side panel", checked: panelPrefs.open, shortcut: `${mod}⇧P`, run: togglePanel },
       { label: "State table", run: () => openPanel("state") },
+      { label: "Styles and labels", run: () => openPanel("styles") },
+      { label: "Groups", run: () => openPanel("groups") },
+      { label: "Move log…", run: () => openDialog("log") },
       { kind: "separator" },
       {
         kind: "submenu",
@@ -1040,31 +1029,72 @@ async function main() {
       const empty = session.state.numNodes === 0;
       return [
         {
-          kind: "submenu",
-          label: "Transform",
+          label: "Reduced form",
           disabled: empty,
-          items: [
-            {
-              label: "Reduced form",
-              hint: "Rewrite the graph so every VOP is IA, ZA, YB, XB, YC or XC and no edge joins two YC/XC qubits. Same state.",
-              run: () => apply({ kind: "transform", form: "reduced" }),
-            },
-            {
-              label: "Canonical form",
-              hint: "Rewrite the graph into the one standard form of its state (Hsieh, Lim and Wang, arXiv:2109.10210). Same state.",
-              run: () => apply({ kind: "transform", form: "canonical" }),
-            },
-          ],
+          hint: "Rewrite the graph so every VOP is IA, ZA, YB, XB, YC or XC and no edge joins two YC/XC qubits. Same state.",
+          run: () => apply({ kind: "transform", form: "reduced" }),
+        },
+        {
+          label: "Canonical form",
+          disabled: empty,
+          hint: "Rewrite the graph into the one standard form of its state (Hsieh, Lim and Wang, arXiv:2109.10210). Same state.",
+          run: () => apply({ kind: "transform", form: "canonical" }),
         },
         { kind: "separator" },
         { label: "Local complementation", shortcut: "W", disabled: !nq, run: () => apply({ kind: "single", gate: "LC" }) },
         { label: "LC rewrite", shortcut: "Q", hint: "Local complementation with compensating Cliffords: same state, new graph", disabled: !nq, run: () => apply({ kind: "single", gate: "LCR" }) },
         { kind: "separator" },
-        { label: "Add node", shortcut: "N", run: () => apply({ kind: "addNode" }) },
-        { label: "Delete nodes", shortcut: "Del", disabled: !nq, run: () => apply({ kind: "removeNodes" }) },
+        { label: "Add qubit", shortcut: "N", hint: "Connected to the selected qubits", run: () => apply({ kind: "addNode" }) },
+        { kind: "separator" },
         { label: "Add edges", disabled: !edgesOk || nq === 0, run: () => apply({ kind: "edges", action: "add" }) },
         { label: "Toggle edges", shortcut: "E", disabled: !edgesOk, run: () => apply({ kind: "edges", action: "toggle" }) },
         { label: "Delete edges", shortcut: "⇧E", disabled: !edgesOk, run: () => apply({ kind: "edges", action: "remove" }) },
+      ];
+    },
+    operations: () => {
+      const nq = view.selectedQubits.length;
+      /** One toolbar operation, so the Measure and Fusion settings apply here too. */
+      const op = (id: string, label: string, shortcut?: string, hint?: string, minQubits = 1): MenuItem => ({
+        label,
+        shortcut,
+        hint,
+        disabled: nq < minQubits,
+        run: () => {
+          const o = operationFor(id);
+          if (o) apply(o);
+        },
+      });
+      return [
+        { kind: "header", label: "Clifford gates" },
+        op("X", "Pauli X", "X"),
+        op("Y", "Pauli Y", "Y"),
+        op("Z", "Pauli Z", "Z"),
+        op("H", "Hadamard", "H"),
+        op("S", "S", "S"),
+        op("S_DAG", "S†", "A"),
+        {
+          kind: "submenu",
+          label: "Square roots",
+          disabled: !nq,
+          items: [
+            op("SQRT_X", "√X", undefined, "exp(−iπ/4 X) = HSH"),
+            op("SQRT_X_DAG", "√X†", undefined, "exp(+iπ/4 X)"),
+            op("SQRT_Y", "√Y", undefined, "exp(−iπ/4 Y) = HZ"),
+            op("SQRT_Y_DAG", "√Y†", undefined, "exp(+iπ/4 Y)"),
+          ],
+        },
+        op("CX", "CX", "C+X", "On pairs (control, target) in selection order; hold C, press X", 2),
+        op("CZ", "CZ", "C+Z", "On pairs in selection order; hold C, press Z", 2),
+        { kind: "separator" },
+        { kind: "header", label: "Measure (outcome from the toolbar)" },
+        op("MZ", "Measure Z"),
+        op("MY", "Measure Y"),
+        op("MX", "Measure X"),
+        { kind: "separator" },
+        { kind: "header", label: "Fusion (mode from the toolbar)" },
+        op("F-XXZZ", "Fusion XXZZ", undefined, "On pairs, in selection order", 2),
+        op("F-XZZX", "Fusion XZZX", undefined, "On pairs, in selection order", 2),
+        op("F-XYYZ", "Fusion XYYZ", undefined, "On pairs, in selection order", 2),
       ];
     },
     help: () => [
