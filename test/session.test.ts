@@ -88,3 +88,99 @@ describe("Session", () => {
     expect(s.state.numNodes).toBe(2);
   });
 });
+
+describe("Session styles and labels", () => {
+  it("starts with the starter styles and no styled qubits", () => {
+    const s = lineSession(3);
+    expect(s.styles.map((x) => x.id)).toEqual(["input", "output", "ancilla"]);
+    expect(s.styleOf).toEqual([null, null, null]);
+    expect(s.labelOf).toEqual([null, null, null]);
+  });
+
+  it("assigns styles and labels without touching the move log", () => {
+    const s = lineSession(3);
+    const log = [...s.log];
+    expect(s.assignStyle([0, 2], "input").ok).toBe(true);
+    expect(s.setLabel([1], " q{i} ").ok).toBe(true);
+    expect(s.styleOf).toEqual(["input", null, "input"]);
+    expect(s.labelOf).toEqual([null, "q{i}", null]);
+    expect(s.log).toEqual(log);
+    expect(s.assignStyle([0], "nope").ok).toBe(false);
+    expect(s.assignStyle([], "input").ok).toBe(false);
+    expect(s.setLabel([1], "   ").ok).toBe(true);
+    expect(s.labelOf[1]).toBeNull();
+  });
+
+  it("follows qubits through add, remove and duplicate", () => {
+    const s = lineSession(4);
+    s.assignStyle([1], "output");
+    s.setLabel([3], "out");
+    s.apply({ kind: "removeNodes" }, [0]);
+    expect(s.styleOf).toEqual(["output", null, null]);
+    expect(s.labelOf).toEqual([null, null, "out"]);
+    s.apply({ kind: "duplicate" }, [0, 2]);
+    expect(s.styleOf).toEqual(["output", null, null, "output", null]);
+    expect(s.labelOf).toEqual([null, null, "out", null, "out"]);
+    s.apply({ kind: "addNode" }, []);
+    expect(s.styleOf.length).toBe(s.state.numNodes);
+    expect(s.labelOf.at(-1)).toBeNull();
+  });
+
+  it("undoes and redoes style changes", () => {
+    const s = lineSession(2);
+    s.assignStyle([0], "ancilla");
+    s.updateStyle("ancilla", { name: "Helper", fill: "#FF0000" });
+    expect(s.styleById("ancilla")).toMatchObject({ name: "Helper", fill: "#ff0000" });
+    s.undo();
+    expect(s.styleById("ancilla")).toMatchObject({ name: "Ancilla", fill: null });
+    s.undo();
+    expect(s.styleOf[0]).toBeNull();
+    s.redo();
+    expect(s.styleOf[0]).toBe("ancilla");
+  });
+
+  it("adds and deletes styles; deleting unassigns its qubits", () => {
+    const s = lineSession(3);
+    const r = s.addStyle({ name: "Input", shape: "star" });
+    expect(r.ok && r.id).toBeTruthy();
+    expect(s.styleById(r.id)).toMatchObject({ name: "Input 2", shape: "star", fill: null });
+    s.assignStyle([0, 1], r.id!);
+    expect(s.qubitsWithStyle(r.id!)).toEqual([0, 1]);
+    s.deleteStyle(r.id!);
+    expect(s.styleOf).toEqual([null, null, null]);
+    expect(s.updateStyle("input", { shape: "blob" as never }).ok).toBe(false);
+  });
+
+  it("round-trips styles and labels through JSON", () => {
+    const s = lineSession(3);
+    expect(s.toJSON().attrs).toBeNull(); // nothing used: same JSON as before
+    s.updateStyle("output", { label: "out", outline: "dotted" });
+    s.assignStyle([2], "output");
+    s.setLabel([0], "a₁");
+    const json = s.toJSON();
+    expect(json.nodes[2].data).toMatchObject({ style: "output" });
+    expect(json.nodes[0].data).toMatchObject({ label: "a₁" });
+    const t = new Session();
+    expect(t.loadText(JSON.stringify(json)).ok).toBe(true);
+    expect(t.styleOf).toEqual([null, null, "output"]);
+    expect(t.labelOf).toEqual(["a₁", null, null]);
+    expect(t.styleById("output")).toMatchObject({ label: "out", outline: "dotted" });
+  });
+
+  it("drops unknown style ids when loading", () => {
+    const s = lineSession(2);
+    const json = s.toJSON() as any;
+    json.nodes[0].data.style = "ghost";
+    json.nodes[1].data.style = "input";
+    const t = new Session();
+    t.loadText(JSON.stringify(json));
+    expect(t.styleOf).toEqual([null, "input"]);
+  });
+
+  it("scripts and reset start with the starter styles", () => {
+    const s = lineSession(2);
+    s.deleteStyle("input");
+    s.reset();
+    expect(s.styles.map((x) => x.id)).toEqual(["input", "output", "ancilla"]);
+  });
+});

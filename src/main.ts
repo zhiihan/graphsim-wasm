@@ -16,6 +16,8 @@ import {
   parseTheme,
   type Theme,
 } from "./app/palette";
+import { OUTLINES, SHAPES, svgOutline, type Outline, type QubitStyle, type Shape } from "./app/qubitStyles";
+import { ContextMenu, type MenuItem } from "./app/contextMenu";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -72,8 +74,14 @@ async function main() {
 
   // ------------------------------------------------------------ refresh UI
 
+  const menu = new ContextMenu();
+  // Filled in with the Styles tab controls below.
+  let renderStyles = () => {};
+
   const refresh = (keep: number[] = view.selectedQubits) => {
+    menu.close();
     view.render(keep);
+    renderStyles();
     $<HTMLButtonElement>("#undo").disabled = !session.canUndo;
     $<HTMLButtonElement>("#redo").disabled = !session.canRedo;
     $<HTMLTextAreaElement>("#log-output").value = session.log.join("\n");
@@ -91,7 +99,9 @@ async function main() {
     else if (view.rewrites.length)
       parts.push(`drawn after ${view.rewrites.length} local complementation${view.rewrites.length > 1 ? "s" : ""}`);
     $("#selection").textContent = parts.join(" · ");
+    updateQubitControls();
   };
+  let updateQubitControls = () => {};
 
   const renderStateTable = () => {
     const panelOpen = !$("#panel").hidden && !$('.tab[data-tab="state"]').hidden;
@@ -252,6 +262,26 @@ async function main() {
     nodeStyle.value = style;
     $("#node-style-hint").hidden = style !== "stabilizer";
     $("#vop-style-hint").hidden = style !== "vop";
+    // The stabilizer graph draws no VOP colours, and its labels are only the
+    // signs, with or without the index: hide what it doesn't use.
+    const stab = style === "stabilizer";
+    $("#vop-colors").hidden = stab;
+    const labelSelect = $<HTMLSelectElement>("#label-mode");
+    const names: Record<string, Record<NodeStyle, string>> = {
+      vop: { vop: "Label, else vertex operator", stabilizer: "Label and sign" },
+      index: { vop: "Qubit index", stabilizer: "Index, label and sign" },
+      both: { vop: "Label, index and VOP", stabilizer: "" },
+    };
+    for (const o of labelSelect.options) {
+      const text = names[o.value]?.[style];
+      if (text) o.text = text;
+      o.hidden = o.disabled = stab && !text;
+    }
+    const fallback: Record<string, LabelMode> = { both: "index", none: "vop" };
+    if (stab && fallback[labelSelect.value]) {
+      labelSelect.value = fallback[labelSelect.value];
+      view.labelMode = labelSelect.value as LabelMode;
+    }
     try {
       localStorage.setItem(NODE_STYLE_KEY, style);
     } catch {
@@ -263,13 +293,228 @@ async function main() {
     refresh();
   });
   try {
-    if (localStorage.getItem(NODE_STYLE_KEY) === "stabilizer") setNodeStyle("stabilizer");
+    const stored = localStorage.getItem(NODE_STYLE_KEY);
+    if (stored === "stabilizer") setNodeStyle(stored);
   } catch {
     // Ignore unreadable storage.
   }
   $("#run-layout").addEventListener("click", () => void view.runLayout($<HTMLSelectElement>("#layout-name").value));
   $<HTMLInputElement>("#snap-grid").addEventListener("change", (e) => (view.snapToGrid = (e.target as HTMLInputElement).checked));
   $("#fit-view").addEventListener("click", () => view.fit());
+
+  // ------------------------------------------------------------ styles and labels
+
+  /** A small SVG picture of a style, for lists and menus. */
+  const styleSwatch = (st: QubitStyle, size = 16) => {
+    const t = view.colors;
+    const r = size / 2 - 2;
+    const body = svgOutline(st.shape, st.outline, size / 2, size / 2, r, t.border, st.fill ?? "#ffffff").replace(
+      /stroke-width="([\d.]+)"/g,
+      (_, w) => `stroke-width="${Math.min(1.5, Number(w))}"`,
+    );
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">${body}</svg>`;
+  };
+
+  let editing: string | null = null;
+  const shapeSelect = $<HTMLSelectElement>("#style-shape");
+  const outlineSelect = $<HTMLSelectElement>("#style-outline");
+  for (const [k, label] of Object.entries(SHAPES)) shapeSelect.add(new Option(label, k));
+  for (const [k, label] of Object.entries(OUTLINES)) outlineSelect.add(new Option(label, k));
+
+  const editStyle = (id: string | null) => {
+    editing = id;
+    renderStyles();
+    if (id) {
+      openPanel("styles");
+      $<HTMLInputElement>("#style-name").focus();
+    }
+  };
+  const updateEditing = (fields: Partial<Omit<QubitStyle, "id">>) => {
+    if (editing) run(session.updateStyle(editing, fields));
+  };
+  $<HTMLInputElement>("#style-name").addEventListener("change", (e) => updateEditing({ name: (e.target as HTMLInputElement).value }));
+  shapeSelect.addEventListener("change", () => updateEditing({ shape: shapeSelect.value as Shape }));
+  outlineSelect.addEventListener("change", () => updateEditing({ outline: outlineSelect.value as Outline }));
+  $<HTMLInputElement>("#style-fixed").addEventListener("change", (e) =>
+    updateEditing({ fill: (e.target as HTMLInputElement).checked ? $<HTMLInputElement>("#style-fill").value : null }),
+  );
+  $<HTMLInputElement>("#style-fill").addEventListener("change", (e) => updateEditing({ fill: (e.target as HTMLInputElement).value }));
+  $<HTMLInputElement>("#style-label").addEventListener("change", (e) => updateEditing({ label: (e.target as HTMLInputElement).value }));
+  $("#style-done").addEventListener("click", () => editStyle(null));
+  $("#style-delete").addEventListener("click", () => {
+    if (!editing) return;
+    const id = editing;
+    editing = null;
+    run(session.deleteStyle(id));
+  });
+  $("#style-select-qubits").addEventListener("click", () => editing && selectStyle(editing));
+  $("#style-add").addEventListener("click", () => addStyle());
+
+  const addStyle = (qubits: number[] = []) => {
+    const r = session.addStyle();
+    run(r);
+    if (!r.ok || !r.id) return;
+    if (qubits.length) run(session.assignStyle(qubits, r.id), qubits);
+    editStyle(r.id);
+  };
+  const selectStyle = (id: string) => {
+    const qs = session.qubitsWithStyle(id);
+    view.clearSelection();
+    for (const q of qs) view.cy.getElementById(String(q)).select();
+    show({ ok: true, message: qs.length ? `Selected ${qs.length} qubit(s) with style ${session.styleById(id)?.name}` : "No qubit has this style" });
+  };
+
+  renderStyles = () => {
+    if (editing && !session.styleById(editing)) editing = null;
+    $("#style-list").replaceChildren(
+      ...session.styles.map((st) => {
+        const row = document.createElement("div");
+        row.className = "style-row";
+        const pic = document.createElement("span");
+        pic.innerHTML = styleSwatch(st, 20);
+        const name = document.createElement("span");
+        name.className = "style-name";
+        const count = session.qubitsWithStyle(st.id).length;
+        name.innerHTML = "";
+        name.append(st.name, " ");
+        const small = document.createElement("span");
+        small.className = "style-count";
+        small.textContent = `${count} qubit${count === 1 ? "" : "s"}${st.fill ? " · fixed colour" : ""}`;
+        name.append(small);
+        const edit = document.createElement("button");
+        edit.textContent = editing === st.id ? "Editing" : "Edit";
+        edit.disabled = editing === st.id;
+        edit.addEventListener("click", () => editStyle(st.id));
+        row.append(pic, name, edit);
+        return row;
+      }),
+    );
+    const st = session.styleById(editing);
+    $("#style-editor").hidden = !st;
+    if (st) {
+      $<HTMLInputElement>("#style-name").value = st.name;
+      shapeSelect.value = st.shape;
+      outlineSelect.value = st.outline;
+      $<HTMLInputElement>("#style-fixed").checked = st.fill !== null;
+      $<HTMLInputElement>("#style-fill").value = st.fill ?? "#cbd5e1";
+      $<HTMLInputElement>("#style-label").value = st.label;
+    }
+    updateQubitControls();
+  };
+
+  /** The value all of `qs` share, or undefined if they differ. */
+  const common = <T,>(qs: number[], f: (q: number) => T): T | undefined => {
+    const vals = new Set(qs.map(f));
+    return vals.size === 1 ? [...vals][0] : undefined;
+  };
+
+  const qubitStyle = $<HTMLSelectElement>("#qubit-style");
+  const qubitLabel = $<HTMLInputElement>("#qubit-label");
+  updateQubitControls = () => {
+    const qs = view.selectedQubits;
+    const none = qs.length === 0;
+    qubitStyle.replaceChildren(new Option(none ? "Select qubits first" : "None", ""), ...session.styles.map((st) => new Option(st.name, st.id)));
+    const shared = common(qs, (q) => session.styleOf[q] ?? null);
+    if (!none && shared === undefined) qubitStyle.add(new Option("(mixed)", "mixed"), 0);
+    qubitStyle.value = none ? "" : shared === undefined ? "mixed" : (shared ?? "");
+    const label = common(qs, (q) => session.labelOf[q] ?? null);
+    if (document.activeElement !== qubitLabel) qubitLabel.value = label ?? "";
+    for (const el of [qubitStyle, qubitLabel, $<HTMLButtonElement>("#qubit-label-apply"), $<HTMLButtonElement>("#qubit-label-clear")])
+      (el as HTMLInputElement).disabled = none;
+  };
+  qubitStyle.addEventListener("change", () => {
+    if (qubitStyle.value === "mixed") return;
+    run(session.assignStyle(view.selectedQubits, qubitStyle.value || null));
+  });
+  const applyLabel = () => run(session.setLabel(view.selectedQubits, qubitLabel.value));
+  $("#qubit-label-apply").addEventListener("click", applyLabel);
+  qubitLabel.addEventListener("keydown", (e) => e.key === "Enter" && applyLabel());
+  $("#qubit-label-clear").addEventListener("click", () => {
+    qubitLabel.value = "";
+    run(session.setLabel(view.selectedQubits, null));
+  });
+
+  /** Right-click (or long-press) menu: styles and labels. */
+  const openMenu = (q: number | null, x: number, y: number) => {
+    if (q !== null && !view.selectedQubits.includes(q)) {
+      view.clearSelection();
+      view.cy.getElementById(String(q)).select();
+    }
+    const qs = q === null ? [] : view.selectedQubits;
+    const items: MenuItem[] = [];
+    if (qs.length) {
+      const style = common(qs, (i) => session.styleOf[i] ?? null);
+      const own = common(qs, (i) => session.labelOf[i] ?? null);
+      items.push(
+        { kind: "header", label: qs.length === 1 ? `Qubit ${qs[0]} · VOP ${session.state.vertexOperators[qs[0]]}` : `${qs.length} qubits` },
+        {
+          kind: "submenu",
+          label: "Style",
+          items: [
+            { label: "None", checked: style === null, run: () => run(session.assignStyle(qs, null)) },
+            ...session.styles.map(
+              (st): MenuItem => ({
+                label: st.name,
+                swatch: styleSwatch(st),
+                checked: style === st.id,
+                hint: st.fill ? "Fixed colour, ignores the VOP" : undefined,
+                run: () => run(session.assignStyle(qs, st.id)),
+              }),
+            ),
+            { kind: "separator" },
+            { label: "New style from these qubits…", run: () => addStyle(qs) },
+            {
+              label: "Edit styles…",
+              run: () => {
+                openPanel("styles");
+                editStyle(style ?? null);
+              },
+            },
+          ],
+        },
+        {
+          kind: "input",
+          label: "Label",
+          value: own ?? "",
+          placeholder: qs.length > 1 ? "e.g. q{i}" : "your own text",
+          hint: "Enter to apply · {i} is the qubit index",
+          submit: (text) => run(session.setLabel(qs, text)),
+        },
+        { label: "Clear label", disabled: qs.every((i) => session.labelOf[i] == null), run: () => run(session.setLabel(qs, null)) },
+        { label: "Clear style", disabled: qs.every((i) => session.styleOf[i] == null), run: () => run(session.assignStyle(qs, null)) },
+        { kind: "separator" },
+        {
+          label: "Select qubits with this style",
+          disabled: !style,
+          run: () => style && selectStyle(style),
+        },
+      );
+    } else {
+      items.push(
+        { kind: "header", label: "Styles" },
+        { label: "New style…", run: () => addStyle() },
+        { label: "Edit styles…", run: () => openPanel("styles") },
+        { kind: "separator" },
+        { label: "Select all", run: () => view.selectAll() },
+      );
+    }
+    menu.open(items, x, y);
+  };
+  view.onContextMenu = openMenu;
+  // The ContextMenu key or Shift+F10 opens the menu for the selection.
+  document.addEventListener("keydown", (e) => {
+    if (menu.isOpen) return;
+    if (!(e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey))) return;
+    if ((e.target as HTMLElement).closest("input, textarea, select, [contenteditable]")) return;
+    e.preventDefault();
+    const q = view.selectedQubits[0];
+    const p = q === undefined ? null : view.clientPosition(q);
+    if (p) openMenu(q, p.x, p.y);
+    else {
+      const r = $("#canvas").getBoundingClientRect();
+      openMenu(null, r.left + r.width / 2, r.top + r.height / 2);
+    }
+  });
 
   // Colours: a preset, or any colour changed by hand. Kept in local storage.
   const THEME_KEY = "graphsim-wasm.theme";

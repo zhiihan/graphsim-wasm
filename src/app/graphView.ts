@@ -5,9 +5,15 @@ import cytoscape, { type Core, type NodeSingular } from "cytoscape";
 import type { Position, Session } from "./session";
 import { cloneTheme, DEFAULT_PRESET, PRESETS, textColorOn, type Theme } from "./palette";
 import { stabilizerGraph } from "../core/stabilizerGraph";
+import { cytoscapeShape, expandLabel, outlineWidth, svgOutline, type Outline, type QubitStyle, type Shape } from "./qubitStyles";
 
 export type LabelMode = "vop" | "index" | "both" | "none";
-/** "vop": coloured nodes with VOP labels. "stabilizer": Elliott–Eastin–Caves stabilizer graph. */
+/**
+ * "vop": coloured nodes with VOP labels. "stabilizer": Elliott–Eastin–Caves
+ * stabilizer graph. Either way, qubits with a named style (or their own label)
+ * get its shape, outline and label on top; the fill stays the drawing's
+ * unless the style sets a fixed colour.
+ */
 export type NodeStyle = "vop" | "stabilizer";
 
 interface NodeData {
@@ -15,7 +21,19 @@ interface NodeData {
   hollow?: boolean;
   loop?: boolean;
   negative?: boolean;
+  shape?: Shape;
+  outline?: Outline;
+  /** Custom style: fixed fill colour that replaces the VOP colour. */
+  fixedFill?: string;
+  /** Custom style: label text (already expanded) that replaces the VOP name. */
+  text?: string;
+  /** Custom style: name of the qubit's style, for the tooltip. */
+  styleName?: string;
 }
+
+/** Pixels a right-button press may move and still count as a click (not a pan). */
+const CLICK_SLOP = 4;
+const NODE_SIZE = 34;
 
 const GRID = 25;
 
@@ -33,6 +51,12 @@ export class GraphView {
   /** Selected qubits in the order they were selected. */
   private order: number[] = [];
   onSelectionChange: () => void = () => {};
+  /**
+   * A right click (or a long press on a node, on touch screens) that should
+   * open a menu: the qubit under the pointer, or null on the background, and
+   * the pointer position in client coordinates.
+   */
+  onContextMenu: (qubit: number | null, x: number, y: number) => void = () => {};
   private theme: Theme = cloneTheme(PRESETS[DEFAULT_PRESET].theme);
 
   constructor(
@@ -52,6 +76,7 @@ export class GraphView {
     });
     this.enableMouseDragModes(container);
     this.enableLongPressBoxSelect(container);
+    this.enableTooltips(container);
 
     this.cy.on("select", "node", (e) => {
       const q = Number(e.target.id());
@@ -101,14 +126,21 @@ export class GraphView {
 
     let panButton: number | null = null;
     let last = { x: 0, y: 0 };
+    let down = { x: 0, y: 0 };
+    // Becomes false once the pointer leaves the click slop: then it is a pan.
+    let click = false;
     const move = (e: MouseEvent) => {
       e.stopPropagation();
+      if (click && Math.hypot(e.clientX - down.x, e.clientY - down.y) <= CLICK_SLOP) return;
+      if (click) last = { ...down };
+      click = false;
       this.cy.panBy({ x: e.clientX - last.x, y: e.clientY - last.y });
       last = { x: e.clientX, y: e.clientY };
     };
     const stop = (e: MouseEvent) => {
       if (e.button !== panButton) return;
       e.stopPropagation();
+      if (click && panButton === 2) this.onContextMenu(this.qubitAt(e.clientX, e.clientY), e.clientX, e.clientY);
       panButton = null;
       container.style.cursor = "";
       window.removeEventListener("mousemove", move, true);
@@ -124,6 +156,8 @@ export class GraphView {
         e.stopPropagation();
         panButton = e.button;
         last = { x: e.clientX, y: e.clientY };
+        down = { ...last };
+        click = true;
         container.style.cursor = "grabbing";
         window.addEventListener("mousemove", move, true);
         window.addEventListener("mouseup", stop, true);
@@ -132,6 +166,38 @@ export class GraphView {
     );
     container.addEventListener("auxclick", (e) => e.preventDefault());
     container.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
+
+  /** The topmost qubit drawn under a point in client coordinates, or null. */
+  qubitAt(clientX: number, clientY: number): number | null {
+    const r = this.cy.container()!.getBoundingClientRect();
+    const x = clientX - r.left;
+    const y = clientY - r.top;
+    const hits = this.cy.nodes().filter((n) => {
+      const b = n.renderedBoundingBox({ includeLabels: false, includeOverlays: false });
+      return x >= b.x1 && x <= b.x2 && y >= b.y1 && y <= b.y2;
+    });
+    return hits.length ? Number(hits[hits.length - 1].id()) : null;
+  }
+
+  /** Client coordinates of a qubit's centre (to open a menu from the keyboard). */
+  clientPosition(qubit: number): { x: number; y: number } | null {
+    const n = this.cy.getElementById(String(qubit));
+    if (n.empty()) return null;
+    const r = this.cy.container()!.getBoundingClientRect();
+    const p = n.renderedPosition();
+    return { x: r.left + p.x, y: r.top + p.y };
+  }
+
+  /** Hovering a node shows its VOP (and style), which a style can hide. */
+  private enableTooltips(container: HTMLElement) {
+    this.cy.on("mouseover", "node", (e) => {
+      const d = e.target.data() as NodeData;
+      const parts = [`Qubit ${e.target.id()}`, `VOP ${d.vop}`];
+      if (d.styleName) parts.push(`style ${d.styleName}${d.fixedFill ? " (fixed colour, ignores VOP)" : ""}`);
+      container.title = parts.join(" · ");
+    });
+    this.cy.on("mouseout", "node", () => (container.title = ""));
   }
 
   /**
@@ -164,9 +230,22 @@ export class GraphView {
       });
     };
 
+    // Long press on a node: open the node menu instead.
+    let holdNode: number | null = null;
+    let holdClient = { x: 0, y: 0 };
+
     const begin = () => {
       timer = undefined;
       if (!start) return;
+      if (holdNode !== null) {
+        window.dispatchEvent(new Event("touchcancel"));
+        navigator.vibrate?.(20);
+        const q = holdNode;
+        holdNode = null;
+        start = null;
+        this.onContextMenu(q, holdClient.x, holdClient.y);
+        return;
+      }
       // Tell Cytoscape the touch is over, so it neither pans nor taps.
       window.dispatchEvent(new Event("touchcancel"));
       box = document.createElement("div");
@@ -213,11 +292,13 @@ export class GraphView {
         cancelHold();
         if (box || e.touches.length !== 1) return void (start = null);
         const p = rel(e.touches[0]);
-        const onNode = this.cy.nodes().some((n) => {
-          const b = n.renderedBoundingBox();
-          return p.x >= b.x1 && p.x <= b.x2 && p.y >= b.y1 && p.y <= b.y2;
-        });
-        if (onNode) return void (start = null); // long-press-drag on a node still moves it
+        const node = this.qubitAt(e.touches[0].clientX, e.touches[0].clientY);
+        holdNode = null;
+        if (node !== null) {
+          // Long-press-drag on a node still moves it. Holding still opens its menu.
+          holdNode = node;
+          holdClient = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        }
         start = p;
         timer = window.setTimeout(begin, HOLD_MS);
       },
@@ -257,7 +338,10 @@ export class GraphView {
         selector: "node",
         style: {
           "background-color": "data(color)",
-          "border-width": 2,
+          shape: "data(cyShape)" as unknown as cytoscape.Css.NodeShape,
+          "shape-polygon-points": "data(cyPoints)",
+          "border-width": "data(borderWidth)" as unknown as number,
+          "border-style": "data(borderStyle)" as unknown as cytoscape.Css.LineStyle,
           "border-color": t.border,
           label: "data(label)",
           "text-wrap": "wrap",
@@ -266,13 +350,13 @@ export class GraphView {
           "font-size": 11,
           "font-family": "SFMono-Regular, Menlo, Consolas, monospace",
           color: "data(textColor)",
-          width: 34,
-          height: 34,
+          width: NODE_SIZE,
+          height: NODE_SIZE,
         },
       },
       {
         selector: "node:selected",
-        style: { "border-width": 4, "border-color": t.selection, "overlay-opacity": 0 },
+        style: { "border-width": "data(selectedWidth)" as unknown as number, "border-color": t.selection, "overlay-opacity": 0 },
       },
       {
         selector: "edge",
@@ -312,8 +396,20 @@ export class GraphView {
   /** Fill, label colour and label of a node. */
   private paint(i: number, d: NodeData) {
     const color =
-      d.hollow === undefined ? (this.theme.vop[d.vop] ?? "#cccccc") : d.hollow ? this.theme.background : this.theme.border;
-    return { color, textColor: textColorOn(color), label: this.label(i, d) };
+      d.fixedFill ??
+      (d.hollow === undefined ? (this.theme.vop[d.vop] ?? "#cccccc") : d.hollow ? this.theme.background : this.theme.border);
+    const outline = d.outline ?? "solid";
+    const borderWidth = outlineWidth(outline);
+    return {
+      color,
+      textColor: textColorOn(color),
+      label: this.label(i, d),
+      cyShape: cytoscapeShape(d.shape ?? "ellipse").shape,
+      cyPoints: cytoscapeShape(d.shape ?? "ellipse").points,
+      borderStyle: outline === "none" ? "solid" : outline,
+      borderWidth,
+      selectedWidth: Math.max(4, borderWidth),
+    };
   }
 
   get selectedQubits(): number[] {
@@ -351,6 +447,8 @@ export class GraphView {
       }
     }
 
+    nodes = nodes.map((d, i) => this.custom(d, i, s.styleById(s.styleOf[i]), s.labelOf[i]));
+
     this.order = [];
     this.cy.batch(() => {
       this.cy.elements().remove();
@@ -381,12 +479,32 @@ export class GraphView {
     this.onSelectionChange();
   }
 
+  /** A node's role channels: its style, then its own label on top. */
+  private custom(d: NodeData, i: number, style: QubitStyle | undefined, own: string | null): NodeData {
+    const template = own ?? (style?.label || null);
+    return {
+      ...d,
+      shape: style?.shape,
+      outline: style?.outline,
+      fixedFill: style?.fill ?? undefined,
+      styleName: style?.name,
+      text: template === null ? undefined : expandLabel(template, i),
+    };
+  }
+
   private label(i: number, d: NodeData): string {
     if (d.hollow !== undefined) {
-      // Stabilizer graph: the sign is part of the drawing, so it stays whatever the label mode.
+      // Stabilizer graph: the sign is part of the drawing, so it stays whatever
+      // the label mode, under the qubit's label if it has one.
       const sign = d.negative ? "−" : "";
-      if (this.labelMode === "index" || this.labelMode === "both") return sign ? `${i}\n${sign}` : String(i);
-      return sign;
+      const index = this.labelMode === "index" || this.labelMode === "both" ? String(i) : "";
+      const top = [index, d.text ?? ""].filter(Boolean).join(" ");
+      return [top, sign].filter(Boolean).join("\n");
+    }
+    if (d.text !== undefined) {
+      // A qubit's label replaces the VOP name; "Both" keeps index and VOP below it.
+      if (this.labelMode === "vop") return d.text;
+      if (this.labelMode === "both") return `${d.text}\n${i} ${d.vop}`;
     }
     switch (this.labelMode) {
       case "vop":
@@ -439,18 +557,14 @@ export class GraphView {
     return this.cy.png({ full: true, scale: 2, bg: this.theme.background });
   }
 
-  /** Standalone SVG of the current drawing. */
+  /** Standalone SVG of the current drawing, with a legend of the styles in use. */
   svg(): string {
     const nodes = this.cy.nodes();
     if (nodes.length === 0) return `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>`;
-    const r = 17;
+    const r = NODE_SIZE / 2;
     const bb = nodes.boundingBox({ includeLabels: false });
     const pad = 20;
-    const x0 = bb.x1 - pad;
-    const y0 = bb.y1 - pad;
-    const w = bb.w + 2 * pad;
-    const h = bb.h + 2 * pad;
-    const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
     const pos = (id: string): Position => this.cy.getElementById(id).position();
     const lines = this.cy
       .edges(":simple")
@@ -467,27 +581,55 @@ export class GraphView {
         return `<circle cx="${p.x}" cy="${p.y - r - 7}" r="11" fill="none"/>`;
       })
       .join("\n    ");
-    const circles = nodes
+    const text = (x: number, y: number, label: string, fill: string) => {
+      const spans = label
+        .split("\n")
+        .map((t, i, all) => `<tspan x="${x}" dy="${i === 0 ? (1 - all.length) * 0.6 + 0.35 : 1.2}em">${esc(t)}</tspan>`)
+        .join("");
+      return `<text x="${x}" y="${y}" fill="${fill}">${spans}</text>`;
+    };
+    const shapes = nodes
       .map((n) => {
         const p = n.position();
-        const label = String(n.data("label") ?? "")
-          .split("\n")
-          .map((t, i, all) => `<tspan x="${p.x}" dy="${i === 0 ? (1 - all.length) * 0.6 + 0.35 : 1.2}em">${esc(t)}</tspan>`)
-          .join("");
-        return `<circle cx="${p.x}" cy="${p.y}" r="${r}" fill="${n.data("color")}"/><text x="${p.x}" y="${p.y}" fill="${n.data("textColor")}">${label}</text>`;
+        const d = n.data();
+        const body = svgOutline(d.shape ?? "ellipse", d.outline ?? "solid", p.x, p.y, r, this.theme.border, d.color);
+        return body + text(p.x, p.y, String(d.label ?? ""), d.textColor);
       })
       .join("\n    ");
+
+    // Legend: one row per style that some qubit has, to the right of the graph.
+    const used = new Map<string, QubitStyle>();
+    {
+      const s = this.session();
+      for (const st of s.styles) if (s.styleOf.includes(st.id)) used.set(st.id, st);
+    }
+    const ROW = 30;
+    const lx = bb.x2 + pad + 10;
+    const legendW = used.size ? 40 + 8 * Math.max(...[...used.values()].map((st) => st.name.length)) : 0;
+    const legend = [...used.values()]
+      .map((st, k) => {
+        const y = bb.y1 + k * ROW + 10;
+        const fill = st.fill ?? this.theme.background;
+        const sw = svgOutline(st.shape, st.outline, lx + 10, y, 10, this.theme.border, fill);
+        const note = st.fill ? "" : ` <tspan fill-opacity="0.6">(VOP colour)</tspan>`;
+        return `${sw}<text x="${lx + 28}" y="${y}" dy="0.35em" text-anchor="start" stroke="none" fill="${textColorOn(this.theme.background)}">${esc(st.name)}${note}</text>`;
+      })
+      .join("\n    ");
+
+    const x0 = bb.x1 - pad;
+    const y0 = bb.y1 - pad;
+    const w = bb.w + 2 * pad + (used.size ? legendW + 90 : 0);
+    const h = Math.max(bb.h, used.size * ROW) + 2 * pad;
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${y0} ${w} ${h}" width="${w}" height="${h}">
   <rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="${this.theme.background}"/>
   <g stroke="${this.theme.edge}" stroke-width="2.5">
     ${lines}
     ${loops}
   </g>
-  <g stroke="${this.theme.border}" stroke-width="2" font-family="Menlo, Consolas, monospace" font-size="11" text-anchor="middle">
-    ${circles.replace(/<text /g, '<text stroke="none" ')}
-  </g>
+  <g font-family="Menlo, Consolas, monospace" font-size="11" text-anchor="middle">
+    ${shapes}
+  </g>${legend ? `\n  <g font-family="Menlo, Consolas, monospace" font-size="12">\n    ${legend}\n  </g>` : ""}
 </svg>
 `;
   }
 }
-

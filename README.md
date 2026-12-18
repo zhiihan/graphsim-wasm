@@ -21,6 +21,15 @@ and Python and will be deprecated.
     hollow node is H, a loop is S and a minus sign is Z. VOPs with permutation
     D or F have no such drawing, so the graph is redrawn with local
     complementations (same state, different edges).
+- **Qubit styles and labels** (Styles tab), on top of either drawing: named
+  styles (Input, Output, Ancilla to start with, or your own) set a shape,
+  outline and label that mark what a qubit is for, and each qubit can have
+  its own label (`{i}` is its index). These are role channels and don't change
+  as you compute; the fill and VOP text stay the drawing's (state channels)
+  unless a style opts in to a fixed colour. Right-click a node, or long-press
+  it on a touch screen, for a menu to style or label it. Styles and labels are
+  saved in the JSON export (not in scripts or share links), and the SVG export
+  draws the shapes and a legend.
 - **Colour palettes**: the default, *By Clifford structure*, gives each
   permutation (A–F) its own colour and each sign symbol (I, X, Y, Z) a shade.
   There are also *By sign symbol*, *Classic (Dash app)*, *Colour-blind safe*,
@@ -60,7 +69,9 @@ works from a sub-folder. Pushes to `main` deploy it to GitHub Pages.
 | `src/core/` | `ClusterState` (port of ClusterSim's Python `ClusterState`), the script parser, stabilizer canonical form |
 | `src/core/clifford.ts` | The 24 VOPs in Anders' notation: gate words and Pauli conjugations |
 | `src/core/stabilizerGraph.ts` | Turns a state into an Elliott–Eastin–Caves stabilizer graph |
-| `src/app/session.ts` | Editing session: state, positions, move log, undo/redo (no DOM) |
+| `src/app/session.ts` | Editing session: state, positions, qubit styles and labels, move log, undo/redo (no DOM) |
+| `src/app/qubitStyles.ts` | Named qubit styles for the Custom drawing: parsing, shapes as SVG |
+| `src/app/contextMenu.ts` | The right-click / long-press menu |
 | `src/app/graphView.ts` | Cytoscape.js drawing, selection order, SVG/PNG export |
 | `src/app/palette.ts` | Colour presets, palette JSON import/export, text contrast |
 | `src/main.ts`, `index.html`, `src/style.css` | The page |
