@@ -280,8 +280,8 @@ select {
   background-color: var(--graph-bg, #ffffff);
   /* draw.io-style grid: faint minor lines with a stronger line every 4th.
      GraphView sets the step and offset from the camera's zoom and pan. */
-  --grid-minor: 10px;
-  --grid-major: 40px;
+  --grid-minor: 20px;
+  --grid-major: 80px;
   --grid-x: 0px;
   --grid-y: 0px;
   background-image:
