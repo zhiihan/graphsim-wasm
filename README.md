@@ -125,6 +125,5 @@ uses, so a change there should come with a matching change to GraphSim's
 - Share links: the address bar always holds a link to the current drawing
   (`#graph=…`): the state, qubit positions, styles, labels and groups (not
   the move log) in a small binary format (see `src/app/shareLink.ts`),
-  deflate-compressed and base64url-encoded. It updates after every change. Older `#script=…` links (a plain move log)
-  still load.
+  deflate-compressed and base64url-encoded. It updates after every change.
 
