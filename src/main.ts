@@ -457,6 +457,8 @@ async function main() {
   const zxBox = $<HTMLInputElement>("#zx-colors");
   const setZxColors = (on: boolean) => {
     view.zxColors = zxBox.checked = on;
+    // Loops and signs are drawn differently, so redraw, then restyle the edges.
+    refresh();
     view.setTheme(view.colors);
     try {
       if (on) localStorage.setItem(ZX_KEY, "1");
@@ -1018,7 +1020,7 @@ async function main() {
       },
       {
         label: "ZX calculus colours",
-        hint: "Stabilizer graph only: green Z spiders, red X spiders, blue edges",
+        hint: "Stabilizer graph only: green Z spiders, red X spiders, blue edges, phases π/2 and π for loops and signs",
         checked: view.zxColors,
         disabled: view.nodeStyle !== "stabilizer",
         run: () => setControl("#zx-colors", !view.zxColors),

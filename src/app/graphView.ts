@@ -32,6 +32,15 @@ interface NodeData {
   styleName?: string;
 }
 
+/**
+ * A stabilizer-graph node's Z-spider phase in ZX notation: the sign (Z) is π
+ * and the loop (S) is π/2, so both together are 3π/2.
+ */
+function zxPhase(d: NodeData): string {
+  const quarters = (d.negative ? 2 : 0) + (d.loop ? 1 : 0);
+  return ["", "π/2", "π", "3π/2"][quarters];
+}
+
 /** Pixels a right-button press may move and still count as a click (not a pan). */
 const CLICK_SLOP = 4;
 const NODE_SIZE = 34;
@@ -62,7 +71,8 @@ export class GraphView {
   /**
    * Stabilizer graph in ZX-calculus colours: a solid node (a qubit in |+>, a Z
    * spider) is green, a hollow one (H applied, so a basis state, an X spider)
-   * red, and edges (CZ, so Hadamard edges) blue. The VOP drawing is unchanged.
+   * red, and edges (CZ, so Hadamard edges) blue. Loops and signs become the
+   * spider's phase (π/2 and π). The VOP drawing is unchanged.
    */
   zxColors = false;
   /**
@@ -634,7 +644,8 @@ export class GraphView {
         const g = stabilizerGraph(s.state);
         nodes = g.nodes.map((n, i) => ({ vop: vops[i], ...n }));
         edges = g.edges;
-        loops = g.nodes.flatMap((n, i) => (n.loop ? [i] : []));
+        // In ZX colours a loop (S) and a sign (Z) are written as the spider's phase instead.
+        loops = this.zxColors ? [] : g.nodes.flatMap((n, i) => (n.loop ? [i] : []));
         this.rewrites = g.rewrites;
         // Edges drawn after a rewrite are not the stored graph's, so editing them would be misleading.
         edgesSelectable = g.rewrites.length === 0;
@@ -701,7 +712,7 @@ export class GraphView {
     if (d.hollow !== undefined) {
       // Stabilizer graph: the sign is part of the drawing, so it stays whatever
       // the label mode, under the qubit's label if it has one.
-      const sign = d.negative ? "−" : "";
+      const sign = this.zxColors ? zxPhase(d) : d.negative ? "−" : "";
       const index = this.labelMode === "index" || this.labelMode === "both" ? String(i) : "";
       const top = [index, d.text ?? ""].filter(Boolean).join(" ");
       return [top, sign].filter(Boolean).join("\n");

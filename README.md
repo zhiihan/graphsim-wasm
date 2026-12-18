@@ -30,7 +30,8 @@ and Python and will be deprecated.
     Tick *ZX calculus colours* to draw it as a ZX diagram: solid nodes are
     green Z spiders, hollow nodes red X spiders (the colours suggested at
     [zxcalculus.com](https://zxcalculus.com/accessibility.html)), and edges
-    are blue Hadamard edges.
+    are blue Hadamard edges. A loop (S) is written as the phase π/2 and a
+    minus sign (Z) as π, so a node with both shows 3π/2.
 - **Reduced and canonical forms** (Graph > Reduced form, Graph > Canonical form): rewrite the graph and
   VOPs into the reduced or canonical form of Hsieh, Lim and Wang
   ([arXiv:2109.10210](https://arxiv.org/abs/2109.10210), Section III) without
