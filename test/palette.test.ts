@@ -22,7 +22,7 @@ describe("palette", () => {
   });
 
   it("shades in each family get darker from A to F", () => {
-    for (const key of ["colorblind", "dark", "mono"]) {
+    for (const key of ["dark", "mono"]) {
       const { vop } = PRESETS[key].theme;
       for (const f of ["I", "X", "Y", "Z"]) {
         const l = "ABCDEF".split("").map((s) => luminance(vop[f + s]));

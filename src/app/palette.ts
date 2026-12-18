@@ -160,17 +160,6 @@ export const PRESETS: Record<string, Preset> = {
       background: "#ffffff",
     },
   },
-  colorblind: {
-    name: "Colour-blind safe",
-    // Okabe–Ito hues: blue, bluish green, orange, reddish purple.
-    theme: {
-      vop: fromRamps({ I: ramp(245, 0.12), X: ramp(165, 0.1), Y: ramp(75, 0.15, 0.9, 0.4, -30), Z: ramp(345, 0.13) }),
-      edge: "#7a7a7a",
-      border: "#000000",
-      selection: "#e69f00",
-      background: "#ffffff",
-    },
-  },
   dark: {
     name: "Dark",
     theme: {
