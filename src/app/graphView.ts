@@ -41,7 +41,8 @@ export class GraphView {
   ) {
     this.cy = cytoscape({
       container,
-      wheelSensitivity: 0.3,
+      // 10x the original 0.3 step, so each wheel tick zooms well past Cytoscape's default.
+      wheelSensitivity: 3,
       minZoom: 0.1,
       maxZoom: 10,
       boxSelectionEnabled: true,
@@ -49,6 +50,9 @@ export class GraphView {
       selectionType: "single",
       style: this.stylesheet(),
     });
+    this.enableMiddleMousePan(container);
+    this.enableRightButtonAsShiftLeft(container);
+    this.enableLongPressBoxSelect(container);
 
     this.cy.on("select", "node", (e) => {
       const q = Number(e.target.id());
@@ -70,6 +74,215 @@ export class GraphView {
         node.position(pos);
       }
       this.session().setPosition(Number(node.id()), pos);
+    });
+  }
+
+  /** Holding the middle mouse button and dragging pans the camera, over nodes too. */
+  private enableMiddleMousePan(container: HTMLElement) {
+    let last: { x: number; y: number } | null = null;
+
+    const move = (e: MouseEvent) => {
+      if (!last) return;
+      this.cy.panBy({ x: e.clientX - last.x, y: e.clientY - last.y });
+      last = { x: e.clientX, y: e.clientY };
+    };
+    const stop = (e: MouseEvent) => {
+      if (e.button !== 1 || !last) return;
+      last = null;
+      container.style.cursor = "";
+      window.removeEventListener("mousemove", move, true);
+      window.removeEventListener("mouseup", stop, true);
+    };
+
+    // Capture phase, so Cytoscape never sees the middle-button gesture, and
+    // preventDefault stops the browser's middle-click autoscroll.
+    container.addEventListener(
+      "mousedown",
+      (e) => {
+        if (e.button !== 1) return;
+        e.preventDefault();
+        e.stopPropagation();
+        last = { x: e.clientX, y: e.clientY };
+        container.style.cursor = "grabbing";
+        window.addEventListener("mousemove", move, true);
+        window.addEventListener("mouseup", stop, true);
+      },
+      true,
+    );
+    // Some browsers open links or paste on middle click; nothing here should.
+    container.addEventListener("auxclick", (e) => {
+      if (e.button === 1) e.preventDefault();
+    });
+  }
+
+  /**
+   * Right-button click and drag behave exactly like Shift+left: a click adds to
+   * the selection and a drag on the background box-selects. The real right-button
+   * events are swallowed and replayed to Cytoscape as Shift+left-button events.
+   */
+  private enableRightButtonAsShiftLeft(container: HTMLElement) {
+    let active = false;
+
+    const replay = (e: MouseEvent, type: string, buttons: number) => {
+      e.preventDefault();
+      e.stopPropagation();
+      e.target?.dispatchEvent(
+        new MouseEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          view: window,
+          clientX: e.clientX,
+          clientY: e.clientY,
+          screenX: e.screenX,
+          screenY: e.screenY,
+          ctrlKey: e.ctrlKey,
+          metaKey: e.metaKey,
+          altKey: e.altKey,
+          shiftKey: true,
+          button: 0,
+          buttons,
+        }),
+      );
+    };
+    const move = (e: MouseEvent) => {
+      if (e.isTrusted) replay(e, "mousemove", 1);
+    };
+    const up = (e: MouseEvent) => {
+      if (!e.isTrusted || e.button !== 2) return;
+      active = false;
+      window.removeEventListener("mousemove", move, true);
+      window.removeEventListener("mouseup", up, true);
+      replay(e, "mouseup", 0);
+    };
+
+    container.addEventListener(
+      "mousedown",
+      (e) => {
+        if (!e.isTrusted || e.button !== 2 || active) return;
+        active = true;
+        window.addEventListener("mousemove", move, true);
+        window.addEventListener("mouseup", up, true);
+        replay(e, "mousedown", 1);
+      },
+      true,
+    );
+    // No browser context menu on the graph, including when a drag ends there.
+    container.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
+
+  /**
+   * Touch screens have no Shift key, so a long press on the background followed
+   * by a drag draws a selection box. Like Shift-drag, it adds to the selection.
+   * A quick drag still pans and two fingers still pinch-zoom.
+   */
+  private enableLongPressBoxSelect(container: HTMLElement) {
+    const HOLD_MS = 400;
+    const SLOP_PX = 10;
+    let timer: number | undefined;
+    let start: { x: number; y: number } | null = null;
+    let box: HTMLDivElement | null = null;
+
+    const rel = (t: Touch) => {
+      const r = container.getBoundingClientRect();
+      return { x: t.clientX - r.left, y: t.clientY - r.top };
+    };
+    const cancelHold = () => {
+      clearTimeout(timer);
+      timer = undefined;
+    };
+    const drawBox = (p: { x: number; y: number }) => {
+      if (!box || !start) return;
+      Object.assign(box.style, {
+        left: `${Math.min(start.x, p.x)}px`,
+        top: `${Math.min(start.y, p.y)}px`,
+        width: `${Math.abs(p.x - start.x)}px`,
+        height: `${Math.abs(p.y - start.y)}px`,
+      });
+    };
+
+    const begin = () => {
+      timer = undefined;
+      if (!start) return;
+      // Tell Cytoscape the touch is over, so it neither pans nor taps.
+      window.dispatchEvent(new Event("touchcancel"));
+      box = document.createElement("div");
+      // Same look as Cytoscape's own Shift-drag selection box.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const core = (name: string) => (this.cy.style() as any).core(name).value;
+      const rgba = (c: number[]) => `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${core("selection-box-opacity")})`;
+      Object.assign(box.style, {
+        position: "absolute",
+        zIndex: "2",
+        pointerEvents: "none",
+        boxSizing: "border-box",
+        background: rgba(core("selection-box-color")),
+        border: `${core("selection-box-border-width")}px solid ${rgba(core("selection-box-border-color"))}`,
+      });
+      container.appendChild(box);
+      drawBox(start);
+      navigator.vibrate?.(20);
+      window.addEventListener("touchmove", move, { capture: true, passive: false });
+      window.addEventListener("touchend", end, true);
+      window.addEventListener("touchcancel", end, true);
+    };
+    const move = (e: TouchEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.touches[0]) drawBox(rel(e.touches[0]));
+    };
+    const end = (e: TouchEvent) => {
+      if (!e.isTrusted) return; // our own touchcancel for Cytoscape
+      e.stopPropagation();
+      window.removeEventListener("touchmove", move, true);
+      window.removeEventListener("touchend", end, true);
+      window.removeEventListener("touchcancel", end, true);
+      const t = e.changedTouches[0];
+      if (box && start && t && e.type === "touchend") this.selectInBox(start, rel(t));
+      box?.remove();
+      box = null;
+      start = null;
+    };
+
+    container.addEventListener(
+      "touchstart",
+      (e) => {
+        cancelHold();
+        if (box || e.touches.length !== 1) return void (start = null);
+        const p = rel(e.touches[0]);
+        const onNode = this.cy.nodes().some((n) => {
+          const b = n.renderedBoundingBox();
+          return p.x >= b.x1 && p.x <= b.x2 && p.y >= b.y1 && p.y <= b.y2;
+        });
+        if (onNode) return void (start = null); // long-press-drag on a node still moves it
+        start = p;
+        timer = window.setTimeout(begin, HOLD_MS);
+      },
+      true,
+    );
+    container.addEventListener(
+      "touchmove",
+      (e) => {
+        if (timer === undefined || !start || !e.touches[0]) return;
+        const p = rel(e.touches[0]);
+        if (Math.hypot(p.x - start.x, p.y - start.y) > SLOP_PX || e.touches.length > 1) cancelHold();
+      },
+      true,
+    );
+    container.addEventListener("touchend", cancelHold, true);
+    container.addEventListener("touchcancel", (e) => e.isTrusted && cancelHold(), true);
+  }
+
+  /** Add the nodes inside a rendered-coordinate box, and edges between them, to the selection. */
+  private selectInBox(a: { x: number; y: number }, b: { x: number; y: number }) {
+    const x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x);
+    const y1 = Math.min(a.y, b.y), y2 = Math.max(a.y, b.y);
+    const nodes = this.cy.nodes().filter((n) => {
+      const bb = n.renderedBoundingBox();
+      return bb.x1 <= x2 && bb.x2 >= x1 && bb.y1 <= y2 && bb.y2 >= y1;
+    });
+    this.cy.batch(() => {
+      nodes.select();
+      nodes.edgesWith(nodes).select();
     });
   }
 
