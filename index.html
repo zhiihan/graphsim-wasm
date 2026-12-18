@@ -8,271 +8,279 @@
   </head>
   <body>
     <div class="app">
-      <header class="toolbar" aria-label="Operations">
-        <div class="toolbar-inner">
-          <div class="ops">
-          <section class="group">
-            <h2>Measure</h2>
-            <label class="inline">Outcome
-              <select id="measure-force" title="Outcome to force when it is random">
-                <option value="0">Force 0</option>
-                <option value="1">Force 1</option>
+      <header class="menubar">
+        <nav class="menus" role="menubar" aria-label="Main menu">
+          <button role="menuitem" data-menu="file" aria-haspopup="menu" aria-expanded="false">File</button>
+          <button role="menuitem" data-menu="edit" aria-haspopup="menu" aria-expanded="false">Edit</button>
+          <button role="menuitem" data-menu="view" aria-haspopup="menu" aria-expanded="false">View</button>
+          <button role="menuitem" data-menu="help" aria-haspopup="menu" aria-expanded="false">Help</button>
+        </nav>
+        <button id="toggle-panel" class="icon panel-toggle" title="Format panel (Ctrl+Shift+P)" aria-label="Format panel" aria-controls="panel" aria-pressed="true">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" /><rect x="9.5" y="3" width="4.5" height="10" fill="currentColor" /></svg>
+        </button>
+      </header>
+
+      <div class="toolbar" role="toolbar" aria-label="Operations">
+        <section class="group">
+          <h2>History</h2>
+          <div class="buttons">
+            <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo">↶ Undo</button>
+            <button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo">↷ Redo</button>
+          </div>
+        </section>
+        <section class="group">
+          <h2>Measure</h2>
+          <label class="inline">Outcome
+            <select id="measure-force" title="Outcome to force when it is random">
+              <option value="0">Force 0</option>
+              <option value="1">Force 1</option>
+              <option value="-1">Random</option>
+            </select>
+          </label>
+          <div class="buttons">
+            <button data-op="MZ" title="Measure Z">MZ</button>
+            <button data-op="MY" title="Measure Y">MY</button>
+            <button data-op="MX" title="Measure X">MX</button>
+          </div>
+        </section>
+
+        <section class="group">
+          <h2>Fusion</h2>
+          <div class="inline-row">
+            <label class="inline">Mode
+              <select id="fusion-mode">
+                <option value="success">Success</option>
+                <option value="failure">Failure</option>
+                <option value="random">Random</option>
+              </select>
+            </label>
+            <label class="inline">Force
+              <select id="fusion-force" title="Outcomes for the two qubits">
+                <option value="0">00</option>
+                <option value="1">01</option>
+                <option value="2">10</option>
+                <option value="3">11</option>
                 <option value="-1">Random</option>
               </select>
             </label>
-            <div class="buttons">
-              <button data-op="MZ" title="Measure Z">MZ</button>
-              <button data-op="MY" title="Measure Y">MY</button>
-              <button data-op="MX" title="Measure X">MX</button>
-            </div>
-          </section>
+          </div>
+          <div class="buttons">
+            <button data-op="F-XXZZ" title="Fusion gate XXZZ on pairs, in selection order">XXZZ</button>
+            <button data-op="F-XZZX" title="Fusion gate XZZX on pairs, in selection order">XZZX</button>
+            <button data-op="F-XYYZ" title="Fusion gate XYYZ on pairs, in selection order">XYYZ</button>
+          </div>
+        </section>
 
-          <section class="group">
-            <h2>Fusion</h2>
-            <div class="inline-row">
-              <label class="inline">Mode
-                <select id="fusion-mode">
-                  <option value="success">Success</option>
-                  <option value="failure">Failure</option>
-                  <option value="random">Random</option>
-                </select>
-              </label>
-              <label class="inline">Force
-                <select id="fusion-force" title="Outcomes for the two qubits">
-                  <option value="0">00</option>
-                  <option value="1">01</option>
-                  <option value="2">10</option>
-                  <option value="3">11</option>
-                  <option value="-1">Random</option>
-                </select>
-              </label>
-            </div>
-            <div class="buttons">
-              <button data-op="F-XXZZ" title="Fusion gate XXZZ on pairs, in selection order">XXZZ</button>
-              <button data-op="F-XZZX" title="Fusion gate XZZX on pairs, in selection order">XZZX</button>
-              <button data-op="F-XYYZ" title="Fusion gate XYYZ on pairs, in selection order">XYYZ</button>
-            </div>
-          </section>
+        <section class="group">
+          <h2>Clifford gates</h2>
+          <div class="buttons grid4">
+            <button data-op="X" title="Pauli X">X</button>
+            <button data-op="Y" title="Pauli Y">Y</button>
+            <button data-op="Z" title="Pauli Z">Z</button>
+            <button data-op="H" title="Hadamard (H)">H</button>
+            <button data-op="S" title="Phase gate S">S</button>
+            <button data-op="S_DAG" title="S dagger">S†</button>
+            <button data-op="CX" title="Controlled X on pairs (control, target) in selection order">CX</button>
+            <button data-op="CZ" title="Controlled Z on pairs in selection order">CZ</button>
+          </div>
+        </section>
 
-          <section class="group">
-            <h2>Clifford gates</h2>
-            <div class="buttons grid4">
-              <button data-op="X" title="Pauli X">X</button>
-              <button data-op="Y" title="Pauli Y">Y</button>
-              <button data-op="Z" title="Pauli Z">Z</button>
-              <button data-op="H" title="Hadamard (H)">H</button>
-              <button data-op="S" title="Phase gate S">S</button>
-              <button data-op="S_DAG" title="S dagger">S†</button>
-              <button data-op="CX" title="Controlled X on pairs (control, target) in selection order">CX</button>
-              <button data-op="CZ" title="Controlled Z on pairs in selection order">CZ</button>
-            </div>
-          </section>
+        <section class="group">
+          <h2>Graph</h2>
+          <div class="buttons grid4">
+            <button data-op="add-node" title="Add a node, connected to the selection (N)">Add node</button>
+            <button data-op="toggle-edge" title="Toggle edges between selected qubits, or the selected edges (E)">Toggle edge</button>
+            <button data-op="add-edge" title="Add edges between selected qubits">Add edge</button>
+            <button data-op="remove-edge" title="Delete edges between selected qubits, or the selected edges (Shift+E)">Delete edge</button>
+            <button data-op="remove-node" title="Delete selected qubits (Backspace)">Delete node</button>
+            <button data-op="duplicate" title="Copy the selection (Ctrl+C, Ctrl+V)">Copy</button>
+            <button data-op="LC" title="Local complementation (W)">LC</button>
+            <button data-op="LCR" title="Local complementation with compensating Cliffords: same state, new graph">LC rewrite</button>
+          </div>
+        </section>
+      </div>
 
-          <section class="group">
-            <h2>Graph</h2>
-            <div class="buttons grid4">
-              <button data-op="add-node" title="Add a node, connected to the selection (N)">Add node</button>
-              <button data-op="toggle-edge" title="Toggle edges between selected qubits, or the selected edges (E)">Toggle edge</button>
-              <button data-op="add-edge" title="Add edges between selected qubits">Add edge</button>
-              <button data-op="remove-edge" title="Delete edges between selected qubits, or the selected edges (Shift+E)">Delete edge</button>
-              <button data-op="remove-node" title="Delete selected qubits (Backspace)">Delete node</button>
-              <button data-op="duplicate" title="Copy the selection (Ctrl+C, Ctrl+V)">Copy</button>
-              <button data-op="LC" title="Local complementation (W)">LC</button>
-              <button data-op="LCR" title="Local complementation with compensating Cliffords: same state, new graph">LC rewrite</button>
-            </div>
-          </section>
+      <div class="workspace">
+        <main id="canvas" class="canvas" aria-label="Graph state"></main>
+        <div id="drop-hint" class="drop-hint" hidden>Drop a JSON or text file to load it</div>
+        <div id="panel-resizer" class="resizer" role="separator" aria-orientation="vertical" aria-controls="panel" aria-label="Resize the format panel" tabindex="0" title="Drag to resize, double-click to reset"></div>
+        <aside id="panel" class="panel" aria-label="Format panel">
+          <div class="panel-head">
+            <nav class="tabs" role="tablist">
+              <button role="tab" data-tab="view" aria-selected="true">View</button>
+              <button role="tab" data-tab="styles" id="styles-tab" aria-selected="false" hidden>Styles</button>
+              <button role="tab" data-tab="state" aria-selected="false">State</button>
+            </nav>
+            <button id="close-panel" class="icon" aria-label="Close the format panel" title="Close (Ctrl+Shift+P)">✕</button>
           </div>
 
-          <section class="group status-group">
-            <div class="title-row">
-              <h1>Cluster Sim</h1>
+          <section class="tab" data-tab="view">
+            <label class="field">Draw nodes as
+              <select id="node-style">
+                <option value="vop">Coloured by vertex operator</option>
+                <option value="stabilizer">Stabilizer graph (hollow nodes, loops, signs)</option>
+                <option value="custom">Custom (named styles and labels per qubit)</option>
+              </select>
+            </label>
+            <p class="hint" id="vop-style-hint">Vertex operator names follow S. Anders, <i>Classical Simulation of Quantum Systems</i>, PhD thesis, University of Innsbruck (2007), Section 2.2 and Table 2.1: the first letter (I, X, Y, Z) is the sign symbol and the second (A–F) the permutation of X, Y, Z. The default palette gives each permutation its own colour and each sign symbol a shade, I lightest.</p>
+            <p class="hint" id="custom-hint" hidden>Style and label qubits in the Styles tab, or right-click a node (long press on touch).</p>
+            <p class="hint" id="node-style-hint" hidden>As in Elliott, Eastin and Caves, <a href="https://arxiv.org/abs/quant-ph/0703278" target="_blank" rel="noopener">quant-ph/0703278</a>: each qubit starts in |+&gt;, edges are CZ gates, then a minus sign is Z, a loop is S and a hollow node is H, applied in that order. VOPs with permutation D or F have no such drawing, so the graph is redrawn with local complementations (same state, different edges); those edges can't be selected.</p>
+            <label class="field">Node labels
+              <select id="label-mode">
+                <option value="vop">Vertex operator</option>
+                <option value="index">Qubit index</option>
+                <option value="both">Index and VOP</option>
+                <option value="none">None</option>
+              </select>
+            </label>
+            <label class="field">Layout
+              <span class="inline-row">
+                <select id="layout-name">
+                  <option value="cose">Force-directed</option>
+                  <option value="circle">Circle</option>
+                  <option value="grid">Grid</option>
+                  <option value="breadthfirst">Tree</option>
+                  <option value="concentric">Concentric</option>
+                </select>
+                <button id="run-layout">Apply</button>
+              </span>
+            </label>
+            <label class="check"><input type="checkbox" id="snap-grid" /> Snap nodes to grid when dragging</label>
+            <h3>Colours</h3>
+            <label class="field">Palette
+              <select id="palette-preset"></select>
+            </label>
+            <div id="ui-colors" class="swatches"></div>
+            <div id="vop-colors">
+              <p class="hint">Vertex operators: click a colour to change it.</p>
+              <div id="legend" class="legend swatches"></div>
+            </div>
+            <div class="buttons">
+              <button id="palette-reset" title="Go back to the default palette">Reset colours</button>
+              <button id="palette-save" title="Download these colours as a JSON file">Save palette</button>
+              <label class="button" title="Load colours from a palette JSON file">Load palette…<input id="palette-file" type="file" accept=".json,application/json" hidden /></label>
+            </div>
+          </section>
+
+          <section class="tab" data-tab="styles" hidden>
+            <p class="hint">Give qubits a named style to mark what they are for. Shape, outline and label stay put as you compute. The fill keeps showing the VOP colour unless a style is set to a fixed colour. Hover a node to see its VOP. Right-click a node (long press on touch) to style or label it.</p>
+            <h3>Styles</h3>
+            <div id="style-list" class="style-list"></div>
+            <div id="style-editor" class="style-editor" hidden>
+              <label class="field">Name <input type="text" id="style-name" maxlength="24" spellcheck="false" /></label>
+              <label class="field">Shape <select id="style-shape"></select></label>
+              <label class="field">Outline <select id="style-outline"></select></label>
+              <label class="check"><input type="checkbox" id="style-fixed" /> Fixed colour (ignores the VOP) <input type="color" id="style-fill" /></label>
+              <label class="field">Label <input type="text" id="style-label" maxlength="12" spellcheck="false" placeholder="keep the normal label" /></label>
+              <p class="hint">In a label, <code>{i}</code> is the qubit index.</p>
               <div class="buttons">
-                <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo">↶ Undo</button>
-                <button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo">↷ Redo</button>
-                <button id="open-panel" class="secondary" title="Load, export, state and view options" aria-expanded="false" aria-controls="panel">☰ Menu</button>
+                <button id="style-select-qubits">Select its qubits</button>
+                <button id="style-delete" class="danger">Delete style</button>
+                <button id="style-done" class="primary">Done</button>
               </div>
             </div>
-            <output id="status" class="status" role="status" aria-live="polite">Loading simulator…</output>
-            <div id="selection" class="selection"></div>
+            <div class="buttons"><button id="style-add">+ New style</button></div>
+            <h3>Selected qubits</h3>
+            <label class="field">Style
+              <select id="qubit-style" disabled></select>
+            </label>
+            <label class="field">Own label
+              <span class="inline-row">
+                <input type="text" id="qubit-label" maxlength="12" spellcheck="false" placeholder="e.g. q{i}" disabled />
+                <button id="qubit-label-apply" disabled>Apply</button>
+                <button id="qubit-label-clear" disabled>Clear</button>
+              </span>
+            </label>
           </section>
-        </div>
-      </header>
 
-      <main id="canvas" class="canvas" aria-label="Graph state"></main>
-      <div id="drop-hint" class="drop-hint" hidden>Drop a JSON or text file to load it</div>
-
-      <aside id="panel" class="panel" hidden aria-label="Options">
-        <div class="panel-head">
-          <nav class="tabs" role="tablist">
-            <button role="tab" data-tab="load" aria-selected="true">Load</button>
-            <button role="tab" data-tab="log">Move log</button>
-            <button role="tab" data-tab="state">State</button>
-            <button role="tab" data-tab="styles" id="styles-tab" hidden>Styles</button>
-            <button role="tab" data-tab="view">View</button>
-            <button role="tab" data-tab="help">Help</button>
-          </nav>
-          <button id="close-panel" class="icon" aria-label="Close">✕</button>
-        </div>
-
-        <section class="tab" data-tab="load">
-          <p class="hint">A script in the text format (one operation per line) or a JSON file exported from this app or the Python app.</p>
-          <textarea id="load-input" rows="9" spellcheck="false" placeholder="ADD_NODE 0 1 2 3&#10;CZ 0 1 1 2 2 3&#10;MX[0] 1"></textarea>
-          <div class="buttons">
-            <button id="load-button" class="primary">Load</button>
-            <label class="button">Open file…<input id="file-input" type="file" accept=".json,.txt,text/plain,application/json" hidden /></label>
-            <button id="reset-button" class="danger">Reset</button>
-          </div>
-          <h3>Examples</h3>
-          <div class="buttons" id="examples"></div>
-        </section>
-
-        <section class="tab" data-tab="log" hidden>
-          <p class="hint">Every operation in the text format. Load it again to reproduce the state.</p>
-          <textarea id="log-output" rows="16" readonly spellcheck="false"></textarea>
-          <div class="buttons">
-            <button id="copy-log">Copy</button>
-            <button id="log-to-input">Edit in Load</button>
-            <button id="copy-link">Copy share link</button>
-          </div>
-        </section>
-
-        <section class="tab" data-tab="state" hidden>
-          <p class="hint" id="state-summary"></p>
-          <div class="table-wrap">
-            <table id="state-table">
-              <thead><tr><th>Qubit</th><th>VOP</th><th>Neighbors</th><th>Stabilizer</th></tr></thead>
-              <tbody></tbody>
-            </table>
-          </div>
-        </section>
-
-        <section class="tab" data-tab="styles" hidden>
-          <p class="hint">Give qubits a named style to mark what they are for. Shape, outline and label stay put as you compute. The fill keeps showing the VOP colour unless a style is set to a fixed colour. Hover a node to see its VOP. Right-click a node (long press on touch) to style or label it.</p>
-          <h3>Styles</h3>
-          <div id="style-list" class="style-list"></div>
-          <div id="style-editor" class="style-editor" hidden>
-            <label class="field">Name <input type="text" id="style-name" maxlength="24" spellcheck="false" /></label>
-            <label class="field">Shape <select id="style-shape"></select></label>
-            <label class="field">Outline <select id="style-outline"></select></label>
-            <label class="check"><input type="checkbox" id="style-fixed" /> Fixed colour (ignores the VOP) <input type="color" id="style-fill" /></label>
-            <label class="field">Label <input type="text" id="style-label" maxlength="12" spellcheck="false" placeholder="keep the normal label" /></label>
-            <p class="hint">In a label, <code>{i}</code> is the qubit index.</p>
-            <div class="buttons">
-              <button id="style-select-qubits">Select its qubits</button>
-              <button id="style-delete" class="danger">Delete style</button>
-              <button id="style-done" class="primary">Done</button>
-            </div>
-          </div>
-          <div class="buttons"><button id="style-add">+ New style</button></div>
-          <h3>Selected qubits</h3>
-          <label class="field">Style
-            <select id="qubit-style" disabled></select>
-          </label>
-          <label class="field">Own label
-            <span class="inline-row">
-              <input type="text" id="qubit-label" maxlength="12" spellcheck="false" placeholder="e.g. q{i}" disabled />
-              <button id="qubit-label-apply" disabled>Apply</button>
-              <button id="qubit-label-clear" disabled>Clear</button>
-            </span>
-          </label>
-        </section>
-
-        <section class="tab" data-tab="view" hidden>
-          <label class="field">Draw nodes as
-            <select id="node-style">
-              <option value="vop">Coloured by vertex operator</option>
-              <option value="stabilizer">Stabilizer graph (hollow nodes, loops, signs)</option>
-              <option value="custom">Custom (named styles and labels per qubit)</option>
-            </select>
-          </label>
-          <p class="hint" id="vop-style-hint">Vertex operator names follow S. Anders, <i>Classical Simulation of Quantum Systems</i>, PhD thesis, University of Innsbruck (2007), Section 2.2 and Table 2.1: the first letter (I, X, Y, Z) is the sign symbol and the second (A–F) the permutation of X, Y, Z. The default palette gives each permutation its own colour and each sign symbol a shade, I lightest.</p>
-          <p class="hint" id="node-style-hint" hidden>As in Elliott, Eastin and Caves, <a href="https://arxiv.org/abs/quant-ph/0703278" target="_blank" rel="noopener">quant-ph/0703278</a>: each qubit starts in |+&gt;, edges are CZ gates, then a minus sign is Z, a loop is S and a hollow node is H, applied in that order. VOPs with permutation D or F have no such drawing, so the graph is redrawn with local complementations (same state, different edges); those edges can't be selected.</p>
-          <p class="hint" id="custom-hint" hidden>Style and label qubits in the Styles tab, or right-click a node (long press on touch).</p>
-          <label class="field">Node labels
-            <select id="label-mode">
-              <option value="vop">Vertex operator</option>
-              <option value="index">Qubit index</option>
-              <option value="both">Index and VOP</option>
-              <option value="none">None</option>
-            </select>
-          </label>
-          <label class="field">Layout
-            <span class="inline-row">
-              <select id="layout-name">
-                <option value="cose">Force-directed</option>
-                <option value="circle">Circle</option>
-                <option value="grid">Grid</option>
-                <option value="breadthfirst">Tree</option>
-                <option value="concentric">Concentric</option>
-              </select>
-              <button id="run-layout">Apply</button>
-            </span>
-          </label>
-          <label class="check"><input type="checkbox" id="snap-grid" /> Snap nodes to grid when dragging</label>
-          <div class="buttons"><button id="fit-view">Fit to screen</button></div>
-          <h3>Export</h3>
-          <div class="buttons">
-            <button id="export-json">JSON</button>
-            <button id="export-txt">Script (.txt)</button>
-            <button id="export-svg">SVG</button>
-            <button id="export-png">PNG</button>
-          </div>
-          <h3>Colours</h3>
-          <label class="field">Palette
-            <select id="palette-preset"></select>
-          </label>
-          <div id="ui-colors" class="swatches"></div>
-          <div id="vop-colors">
-            <p class="hint">Vertex operators: click a colour to change it.</p>
-            <div id="legend" class="legend swatches"></div>
-          </div>
-          <div class="buttons">
-            <button id="palette-reset" title="Go back to the default palette">Reset colours</button>
-            <button id="palette-save" title="Download these colours as a JSON file">Save palette</button>
-            <label class="button" title="Load colours from a palette JSON file">Load palette…<input id="palette-file" type="file" accept=".json,application/json" hidden /></label>
-          </div>
-        </section>
-
-        <section class="tab" data-tab="help" hidden>
-          <p>Click a qubit to select it; drag on the background to box-select (Shift-drag adds; on touch screens, long-press then drag). Ctrl/⌘-click adds one qubit. Right- or middle-drag pans the view. Two-qubit gates and fusions use pairs in the order you selected them.</p>
-          <table class="keys">
-            <tbody>
-              <tr><td><kbd>N</kbd></td><td>Add node (connected to the selection)</td></tr>
-              <tr><td><kbd>E</kbd></td><td>Toggle edges</td></tr>
-              <tr><td><kbd>Shift</kbd>+<kbd>E</kbd></td><td>Delete edges</td></tr>
-              <tr><td><kbd>H</kbd></td><td>Hadamard</td></tr>
-              <tr><td><kbd>W</kbd></td><td>Local complementation</td></tr>
-              <tr><td><kbd>Backspace</kbd>/<kbd>Delete</kbd></td><td>Delete selected qubits</td></tr>
-              <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>V</kbd></td><td>Copy / paste qubits</td></tr>
-              <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></td><td>Undo / redo</td></tr>
-              <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>Select all</td></tr>
-              <tr><td><kbd>Esc</kbd></td><td>Clear selection</td></tr>
-            </tbody>
-          </table>
-          <details class="clifford">
-            <summary>Vertex operator table (IA to ZF)</summary>
-            <p class="hint">Names as in S. Anders' thesis (Section 2.2, Table 2.1). <b>Gates</b> is a product of matrices read left to right, so HS applies S first, up to a global phase, with S = diag(1, i). <b>X, Y, Z →</b> is U&thinsp;P&thinsp;U†. <b>Stabilizer graph</b> is how the qubit is drawn in that view (a minus sign on the neighbours comes from an X); D and F need a local complementation first.</p>
+          <section class="tab" data-tab="state" hidden>
+            <p class="hint" id="state-summary"></p>
             <div class="table-wrap">
-              <table id="clifford-table">
-                <thead><tr><th>VOP</th><th>Gates</th><th>X →</th><th>Y →</th><th>Z →</th><th>Stabilizer graph</th></tr></thead>
+              <table id="state-table">
+                <thead><tr><th>Qubit</th><th>VOP</th><th>Neighbors</th><th>Stabilizer</th></tr></thead>
                 <tbody></tbody>
               </table>
             </div>
-          </details>
-          <h3>Script format</h3>
-          <pre>ADD_NODE[IA] 0 1 2   # new qubits in |+&gt; ([YC] for |0&gt;)
-CZ 0 1 1 2           # pairs
-H 0  S 1  S_DAG 2  X 0  Y 1  Z 2
-MX[0] 1              # measure, forcing outcome 0
-MZ 2                 # measure, random outcome
-LC 0  LCR 1          # local complementation (rewrite)
-ADD_EDGE 0 2  REMOVE_EDGE 0 2  TOGGLE_EDGE 0 2
-FUSION_GATE[XXZZ] 0 1
-DUPLICATE 0 1  REMOVE_NODE 2</pre>
-          <p class="hint">Simulation runs entirely in your browser using <a href="https://github.com/zhiihan/GraphSim" target="_blank" rel="noopener">GraphSim</a> (S. Anders and H. J. Briegel, <a href="https://arxiv.org/abs/quant-ph/0504117" target="_blank" rel="noopener">quant-ph/0504117</a>), compiled to WebAssembly and licensed under the GPL. <a href="https://github.com/zhiihan/graphsim-wasm" target="_blank" rel="noopener">Source code</a>.</p>
-        </section>
-      </aside>
+          </section>
+        </aside>
+      </div>
+
+      <footer class="statusbar">
+        <output id="status" class="status" role="status" aria-live="polite">Loading simulator…</output>
+        <div id="selection" class="selection"></div>
+      </footer>
     </div>
+
+    <dialog id="dialog-load" class="dialog" aria-labelledby="dialog-load-title">
+      <div class="dialog-head"><h2 id="dialog-load-title">Load script</h2><button class="icon" data-close aria-label="Close">✕</button></div>
+      <div class="dialog-body">
+        <p class="hint">A script in the text format (one operation per line) or a JSON file exported from this app or the Python app.</p>
+        <textarea id="load-input" rows="9" spellcheck="false" placeholder="ADD_NODE 0 1 2 3&#10;CZ 0 1 1 2 2 3&#10;MX[0] 1"></textarea>
+        <div class="buttons">
+          <button id="load-button" class="primary">Load</button>
+          <label class="button">Open file…<input id="file-input" type="file" accept=".json,.txt,text/plain,application/json" hidden /></label>
+          <button id="reset-button" class="danger">Reset</button>
+        </div>
+        <h3>Examples</h3>
+        <div class="buttons" id="examples"></div>
+      </div>
+    </dialog>
+
+    <dialog id="dialog-log" class="dialog" aria-labelledby="dialog-log-title">
+      <div class="dialog-head"><h2 id="dialog-log-title">Move log</h2><button class="icon" data-close aria-label="Close">✕</button></div>
+      <div class="dialog-body">
+        <p class="hint">Every operation in the text format. Load it again to reproduce the state.</p>
+        <textarea id="log-output" rows="16" readonly spellcheck="false"></textarea>
+        <div class="buttons">
+          <button id="copy-log">Copy</button>
+          <button id="log-to-input">Edit as script</button>
+          <button id="copy-link">Copy share link</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="dialog-help" class="dialog wide" aria-labelledby="dialog-help-title">
+      <div class="dialog-head"><h2 id="dialog-help-title">Help</h2><button class="icon" data-close aria-label="Close">✕</button></div>
+      <div class="dialog-body">
+        <p>Click a qubit to select it; drag on the background to box-select (Shift-drag adds; on touch screens, long-press then drag). Ctrl/⌘-click adds one qubit. Right- or middle-drag pans the view. Two-qubit gates and fusions use pairs in the order you selected them.</p>
+        <table class="keys">
+          <tbody>
+            <tr><td><kbd>N</kbd></td><td>Add node (connected to the selection)</td></tr>
+            <tr><td><kbd>E</kbd></td><td>Toggle edges</td></tr>
+            <tr><td><kbd>Shift</kbd>+<kbd>E</kbd></td><td>Delete edges</td></tr>
+            <tr><td><kbd>H</kbd></td><td>Hadamard</td></tr>
+            <tr><td><kbd>W</kbd></td><td>Local complementation</td></tr>
+            <tr><td><kbd>Backspace</kbd>/<kbd>Delete</kbd></td><td>Delete selected qubits</td></tr>
+            <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>V</kbd></td><td>Copy / paste qubits</td></tr>
+            <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></td><td>Undo / redo</td></tr>
+            <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>Select all</td></tr>
+            <tr><td><kbd>Esc</kbd></td><td>Clear selection</td></tr>
+          </tbody>
+        </table>
+        <details class="clifford">
+          <summary>Vertex operator table (IA to ZF)</summary>
+          <p class="hint">Names as in S. Anders' thesis (Section 2.2, Table 2.1). <b>Gates</b> is a product of matrices read left to right, so HS applies S first, up to a global phase, with S = diag(1, i). <b>X, Y, Z →</b> is U&thinsp;P&thinsp;U†. <b>Stabilizer graph</b> is how the qubit is drawn in that view (a minus sign on the neighbours comes from an X); D and F need a local complementation first.</p>
+          <div class="table-wrap">
+            <table id="clifford-table">
+              <thead><tr><th>VOP</th><th>Gates</th><th>X →</th><th>Y →</th><th>Z →</th><th>Stabilizer graph</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </details>
+        <h3>Script format</h3>
+        <pre>ADD_NODE[IA] 0 1 2   # new qubits in |+&gt; ([YC] for |0&gt;)
+  CZ 0 1 1 2           # pairs
+  H 0  S 1  S_DAG 2  X 0  Y 1  Z 2
+  MX[0] 1              # measure, forcing outcome 0
+  MZ 2                 # measure, random outcome
+  LC 0  LCR 1          # local complementation (rewrite)
+  ADD_EDGE 0 2  REMOVE_EDGE 0 2  TOGGLE_EDGE 0 2
+  FUSION_GATE[XXZZ] 0 1
+  DUPLICATE 0 1  REMOVE_NODE 2</pre>
+        <p class="hint">Simulation runs entirely in your browser using <a href="https://github.com/zhiihan/GraphSim" target="_blank" rel="noopener">GraphSim</a> (S. Anders and H. J. Briegel, <a href="https://arxiv.org/abs/quant-ph/0504117" target="_blank" rel="noopener">quant-ph/0504117</a>), compiled to WebAssembly and licensed under the GPL. <a href="https://github.com/zhiihan/graphsim-wasm" target="_blank" rel="noopener">Source code</a>.</p>
+      </div>
+    </dialog>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
