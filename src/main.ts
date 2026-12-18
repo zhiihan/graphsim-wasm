@@ -993,6 +993,39 @@ async function main() {
       { label: "Snap to grid", checked: view.snapToGrid, run: () => setControl("#snap-grid", !view.snapToGrid) },
       { label: "Fit to screen", run: () => view.fit() },
     ],
+    graph: () => {
+      const nq = view.selectedQubits.length;
+      const edgesOk = nq >= 2 || (nq === 0 && view.selectedEdges.length > 0);
+      const empty = session.state.numNodes === 0;
+      return [
+        {
+          kind: "submenu",
+          label: "Transform",
+          disabled: empty,
+          items: [
+            {
+              label: "Reduced form",
+              hint: "Rewrite the graph so every VOP is IA, ZA, YB, XB, YC or XC and no edge joins two YC/XC qubits. Same state.",
+              run: () => apply({ kind: "transform", form: "reduced" }),
+            },
+            {
+              label: "Canonical form",
+              hint: "Rewrite the graph into the one standard form of its state (Hsieh, Lim and Wang, arXiv:2109.10210). Same state.",
+              run: () => apply({ kind: "transform", form: "canonical" }),
+            },
+          ],
+        },
+        { kind: "separator" },
+        { label: "Local complementation", shortcut: "W", disabled: !nq, run: () => apply({ kind: "single", gate: "LC" }) },
+        { label: "LC rewrite", hint: "Local complementation with compensating Cliffords: same state, new graph", disabled: !nq, run: () => apply({ kind: "single", gate: "LCR" }) },
+        { kind: "separator" },
+        { label: "Add node", shortcut: "N", run: () => apply({ kind: "addNode" }) },
+        { label: "Delete nodes", shortcut: "Del", disabled: !nq, run: () => apply({ kind: "removeNodes" }) },
+        { label: "Add edges", disabled: !edgesOk || nq === 0, run: () => apply({ kind: "edges", action: "add" }) },
+        { label: "Toggle edges", shortcut: "E", disabled: !edgesOk, run: () => apply({ kind: "edges", action: "toggle" }) },
+        { label: "Delete edges", shortcut: "⇧E", disabled: !edgesOk, run: () => apply({ kind: "edges", action: "remove" }) },
+      ];
+    },
     help: () => [
       { label: "Help and shortcuts", run: () => openDialog("help") },
       {

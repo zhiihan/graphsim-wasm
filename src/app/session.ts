@@ -34,7 +34,9 @@ export type Operation =
   | { kind: "edges"; action: "add" | "remove" | "toggle" }
   | { kind: "addNode" }
   | { kind: "removeNodes" }
-  | { kind: "duplicate" };
+  | { kind: "duplicate" }
+  /** Rewrite the whole graph into reduced or canonical form; the state is unchanged. */
+  | { kind: "transform"; form: "reduced" | "canonical" };
 
 export interface Result {
   ok: boolean;
@@ -562,11 +564,26 @@ export class Session {
     return [...new Set(qubits)].filter((q) => Number.isInteger(q) && q >= 0 && q < n);
   }
 
+  /** Rewrite the graph and VOPs into reduced or canonical form, keeping the state. */
+  private transform(form: "reduced" | "canonical"): Result {
+    const s = this.state;
+    if (s.numNodes === 0) return { ok: false, message: "The graph is empty" };
+    const already = form === "reduced" ? s.isReduced : s.isCanonical;
+    if (already) return { ok: true, message: `Already in ${form} form` };
+    return this.transaction(() => {
+      if (form === "reduced") s.reduce();
+      else s.canonicalize();
+      this.log.push(form === "reduced" ? "REDUCED_FORM" : "CANONICAL_FORM");
+      return `Rewrote the graph in ${form} form (same state)`;
+    });
+  }
+
   /**
    * Apply an operation to the selected qubits, in selection order. With no
    * qubits selected, edge operations use `selectedEdges` instead.
    */
   apply(op: Operation, selected: number[], selectedEdges: [number, number][] = []): Result {
+    if (op.kind === "transform") return this.transform(op.form);
     const sel = [...new Set(selected)];
     const n = this.state.numNodes;
     if (sel.some((q) => q < 0 || q >= n)) return { ok: false, message: "Error: selection is out of date" };
