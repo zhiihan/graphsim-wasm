@@ -1065,26 +1065,22 @@ async function main() {
 
   // ------------------------------------------------------------ start
 
-  // Share links: #graph=<compressed drawing> (see shareLink.ts), or the older
-  // #script=<move log>. Also handled when the hash changes on an open page.
+  // Share links: #graph=<compressed drawing> (see shareLink.ts). Also handled
+  // when the hash changes on an open page.
   const loadSharedLink = async () => {
-    const params = new URLSearchParams(location.hash.slice(1));
-    const data = params.get(SHARE_KEY);
-    if (data) {
-      let r: Result;
-      try {
-        r = session.loadJSON(await decodeShareData(data), [], "Loaded link");
-      } catch (e) {
-        r = { ok: false, message: `Error: could not read the link (${e instanceof Error ? e.message : String(e)})` };
-      }
-      show(r);
-      if (!r.ok) return false;
-      refresh([]);
-      view.fit();
-      return true;
+    const data = new URLSearchParams(location.hash.slice(1)).get(SHARE_KEY);
+    if (!data) return false;
+    let r: Result;
+    try {
+      r = session.loadJSON(await decodeShareData(data), [], "Loaded link");
+    } catch (e) {
+      r = { ok: false, message: `Error: could not read the link (${e instanceof Error ? e.message : String(e)})` };
     }
-    const script = params.get("script");
-    return !!script && loadText(script);
+    show(r);
+    if (!r.ok) return false;
+    refresh([]);
+    view.fit();
+    return true;
   };
   window.addEventListener("hashchange", () => void loadSharedLink());
   const loaded = await loadSharedLink();
