@@ -1,5 +1,5 @@
-// Editing session for the 2D app: the quantum state, node positions, the move
-// log, and undo/redo. No DOM code here, so it can be unit tested.
+// Editing session for the 2D app: the quantum state, node positions, named
+// qubit styles and labels, the move log, and undo/redo. No DOM code here, so it can be unit tested.
 
 import {
   ClusterState,
@@ -9,6 +9,16 @@ import {
   type FusionMode,
   type FusionType,
 } from "../core/clusterState";
+import {
+  cleanLabel,
+  cleanStylePatch,
+  cloneStyles,
+  newStyleId,
+  parseStyles,
+  sameStyles,
+  starterStyles,
+  type QubitStyle,
+} from "./qubitStyles";
 
 export interface Position {
   x: number;
@@ -33,7 +43,18 @@ export interface Result {
 interface Snapshot {
   state: ClusterState;
   positions: Position[];
+  styles: QubitStyle[];
+  styleOf: (string | null)[];
+  labelOf: (string | null)[];
   log: string[];
+}
+
+/** What can be read back from a JSON export besides the state. */
+interface Extras {
+  positions?: Position[];
+  styles?: QubitStyle[];
+  styleOf?: (string | null)[];
+  labelOf?: (string | null)[];
 }
 
 const MAX_HISTORY = 100;
@@ -45,6 +66,12 @@ export class Session {
   state: ClusterState;
   /** positions[i] is where qubit i is drawn. */
   positions: Position[];
+  /** Named styles for the "Custom" drawing, in legend order. */
+  styles: QubitStyle[] = starterStyles();
+  /** styleOf[i] is the id of qubit i's style, or null. */
+  styleOf: (string | null)[];
+  /** labelOf[i] is qubit i's own label, or null. It wins over its style's label. */
+  labelOf: (string | null)[];
   log: string[];
   private undoStack: Snapshot[] = [];
   private redoStack: Snapshot[] = [];
@@ -52,6 +79,8 @@ export class Session {
   constructor(state = new ClusterState(), positions?: Position[], log: string[] = []) {
     this.state = state;
     this.positions = positions ?? defaultPositions(state.numNodes);
+    this.styleOf = Array(state.numNodes).fill(null);
+    this.labelOf = Array(state.numNodes).fill(null);
     this.log = log;
   }
 
@@ -63,13 +92,23 @@ export class Session {
   }
 
   private snapshot(): Snapshot {
-    return { state: this.state.copy(), positions: this.positions.map((p) => ({ ...p })), log: [...this.log] };
+    return {
+      state: this.state.copy(),
+      positions: this.positions.map((p) => ({ ...p })),
+      styles: cloneStyles(this.styles),
+      styleOf: [...this.styleOf],
+      labelOf: [...this.labelOf],
+      log: [...this.log],
+    };
   }
 
   private restore(s: Snapshot) {
     this.state.dispose();
     this.state = s.state;
     this.positions = s.positions;
+    this.styles = s.styles;
+    this.styleOf = s.styleOf;
+    this.labelOf = s.labelOf;
     this.log = s.log;
   }
 
@@ -83,6 +122,7 @@ export class Session {
     const before = this.snapshot();
     try {
       const message = change();
+      this.syncQubitArrays();
       this.undoStack.push(before);
       if (this.undoStack.length > MAX_HISTORY) this.undoStack.shift()!.state.dispose();
       Session.drop(this.redoStack);
@@ -109,17 +149,29 @@ export class Session {
     return { ok: true, message: "Redone" };
   }
 
+  /** Keep styleOf and labelOf one entry per qubit, whatever an operation did. */
+  private syncQubitArrays() {
+    const n = this.state.numNodes;
+    const fit = (a: (string | null)[]) => (a.length > n ? a.slice(0, n) : [...a, ...Array<null>(n - a.length).fill(null)]);
+    const ids = new Set(this.styles.map((s) => s.id));
+    this.styleOf = fit(this.styleOf).map((id) => (id !== null && ids.has(id) ? id : null));
+    this.labelOf = fit(this.labelOf);
+  }
+
   /** Moving nodes is not an undo step (matches dragging in the Python app). */
   setPosition(qubit: number, pos: Position) {
     if (qubit >= 0 && qubit < this.positions.length) this.positions[qubit] = { x: pos.x, y: pos.y };
   }
 
   /** Replace everything with a new state (undoable). */
-  load(state: ClusterState, positions?: Position[], log?: string[], message = "Loaded graph"): Result {
+  load(state: ClusterState, extras: Extras = {}, log?: string[], message = "Loaded graph"): Result {
     return this.transaction(() => {
       this.state.dispose();
       this.state = state;
-      this.positions = positions ?? defaultPositions(state.numNodes);
+      this.positions = extras.positions ?? defaultPositions(state.numNodes);
+      this.styles = extras.styles ? cloneStyles(extras.styles) : starterStyles();
+      this.styleOf = extras.styleOf ? [...extras.styleOf] : [];
+      this.labelOf = extras.labelOf ? [...extras.labelOf] : [];
       this.log = log ?? [];
       return `${message} (${state.numNodes} qubits)`;
     });
@@ -133,26 +185,115 @@ export class Session {
       if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
         const data = JSON.parse(trimmed);
         const state = ClusterState.fromJSON(data);
-        return this.load(state, positionsFromJSON(data, state.numNodes), [], "Loaded JSON");
+        return this.load(state, { positions: positionsFromJSON(data, state.numNodes), ...stylesFromJSON(data, state.numNodes) }, [], "Loaded JSON");
       }
       const { state, log } = ClusterState.fromStringWithLog(trimmed);
-      return this.load(state, undefined, log.split("\n"), "Loaded script");
+      return this.load(state, {}, log.split("\n"), "Loaded script");
     } catch (e) {
       return { ok: false, message: `Error: ${e instanceof Error ? e.message : String(e)}` };
     }
   }
 
   reset(): Result {
-    return this.load(new ClusterState(), [], [], "Reset");
+    return this.load(new ClusterState(), { positions: [] }, [], "Reset");
   }
 
-  /** Node-link JSON (readable by the Python app) with positions added to each node. */
+  /**
+   * Node-link JSON (readable by the Python app) with positions added to each
+   * node. Styles and labels are written only once used: each node's style id
+   * and label go in its data, the style definitions in the graph attrs.
+   */
   toJSON() {
     const json = this.state.toJSON();
     json.nodes.forEach((n, i) => {
-      (n.data as Record<string, unknown>).position = this.positions[i];
+      const d = n.data as Record<string, unknown>;
+      d.position = this.positions[i];
+      if (this.styleOf[i] != null) d.style = this.styleOf[i];
+      if (this.labelOf[i] != null) d.label = this.labelOf[i];
     });
+    const used = this.styleOf.some((s) => s != null) || this.labelOf.some((l) => l != null);
+    if (used || !sameStyles(this.styles, starterStyles())) {
+      (json as { attrs: unknown }).attrs = { styles: cloneStyles(this.styles) };
+    }
     return json;
+  }
+
+  // ------------------------------------------------------------ styles and labels
+
+  styleById(id: string | null | undefined): QubitStyle | undefined {
+    return id == null ? undefined : this.styles.find((s) => s.id === id);
+  }
+
+  /** Give `qubits` a style (by id), or no style with null. Undoable, not in the move log. */
+  assignStyle(qubits: number[], id: string | null): Result {
+    const style = this.styleById(id);
+    if (id !== null && !style) return { ok: false, message: "Error: no such style" };
+    const qs = this.validQubits(qubits);
+    if (!qs.length) return { ok: false, message: "Select one or more qubits first" };
+    return this.transaction(() => {
+      for (const q of qs) this.styleOf[q] = id;
+      return style ? `Styled ${fmt(qs)} as ${style.name}` : `Cleared the style of ${fmt(qs)}`;
+    });
+  }
+
+  /**
+   * Give `qubits` their own label, or clear it with null or "". `{i}` in the
+   * text becomes each qubit's index when drawn. Undoable, not in the move log.
+   */
+  setLabel(qubits: number[], text: string | null): Result {
+    const label = text === null ? null : cleanLabel(text) || null;
+    const qs = this.validQubits(qubits);
+    if (!qs.length) return { ok: false, message: "Select one or more qubits first" };
+    return this.transaction(() => {
+      for (const q of qs) this.labelOf[q] = label;
+      return label === null ? `Cleared the label of ${fmt(qs)}` : `Labelled ${fmt(qs)} "${label}"`;
+    });
+  }
+
+  /** Add a style; `id` in the result is the new style's id. */
+  addStyle(fields: Partial<Omit<QubitStyle, "id">> = {}): Result & { id?: string } {
+    const id = newStyleId(this.styles);
+    const patch = cleanStylePatch(fields);
+    let name = patch.name ?? "New style";
+    for (let n = 2; this.styles.some((s) => s.name === name); n++) name = `${patch.name ?? "New style"} ${n}`;
+    const r = this.transaction(() => {
+      this.styles.push({ id, shape: "ellipse", outline: "solid", fill: null, label: "", ...patch, name });
+      return `Added style ${name}`;
+    });
+    return r.ok ? { ...r, id } : r;
+  }
+
+  /** Change a style's fields. Invalid fields are ignored. */
+  updateStyle(id: string, fields: Partial<Omit<QubitStyle, "id">>): Result {
+    const i = this.styles.findIndex((s) => s.id === id);
+    if (i < 0) return { ok: false, message: "Error: no such style" };
+    const patch = cleanStylePatch(fields);
+    if (!Object.keys(patch).length) return { ok: false, message: "Nothing to change" };
+    return this.transaction(() => {
+      this.styles[i] = { ...this.styles[i], ...patch };
+      return `Changed style ${this.styles[i].name}`;
+    });
+  }
+
+  /** Delete a style; its qubits go back to no style. */
+  deleteStyle(id: string): Result {
+    const style = this.styleById(id);
+    if (!style) return { ok: false, message: "Error: no such style" };
+    return this.transaction(() => {
+      this.styles = this.styles.filter((s) => s.id !== id);
+      this.styleOf = this.styleOf.map((s) => (s === id ? null : s));
+      return `Deleted style ${style.name}`;
+    });
+  }
+
+  /** Qubits that have style `id`. */
+  qubitsWithStyle(id: string): number[] {
+    return this.styleOf.flatMap((s, i) => (s === id ? [i] : []));
+  }
+
+  private validQubits(qubits: number[]): number[] {
+    const n = this.state.numNodes;
+    return [...new Set(qubits)].filter((q) => Number.isInteger(q) && q >= 0 && q < n);
   }
 
   /**
@@ -229,6 +370,8 @@ export class Session {
           const idx = s.addNode();
           for (const q of sel) s.addEdge(idx, q);
           this.positions.push(sel.length ? offsetFrom(sel.map((q) => this.positions[q])) : freeSpot(this.positions));
+          this.styleOf.push(null);
+          this.labelOf.push(null);
           this.log.push(`ADD_NODE ${idx}`);
           for (const q of sel) this.log.push(`ADD_EDGE ${idx} ${q}`);
           return sel.length ? `Added node ${idx} connected to ${fmt(sel)}` : `Added node ${idx}`;
@@ -239,6 +382,8 @@ export class Session {
           s.removeNode(sel);
           const drop = new Set(sel);
           this.positions = this.positions.filter((_, i) => !drop.has(i));
+          this.styleOf = this.styleOf.filter((_, i) => !drop.has(i));
+          this.labelOf = this.labelOf.filter((_, i) => !drop.has(i));
           this.log.push(`REMOVE_NODE ${list}`);
           return `Removed ${fmt(sel)}`;
         });
@@ -252,6 +397,8 @@ export class Session {
           for (const q of ordered) {
             const p = this.positions[q];
             this.positions.push({ x: p.x + OFFSET, y: p.y + OFFSET });
+            this.styleOf.push(this.styleOf[q] ?? null);
+            this.labelOf.push(this.labelOf[q] ?? null);
           }
           this.log.push(`DUPLICATE ${ordered.join(" ")}`);
           return `Copied ${fmt(ordered)} to ${fmt(ordered.map((_, i) => n + i))}`;
@@ -315,4 +462,20 @@ function positionsFromJSON(data: any, n: number): Position[] | undefined {
   }
   const valid = ps.length === n && ps.every((p) => p && Number.isFinite(p.x) && Number.isFinite(p.y));
   return valid ? (ps as Position[]).map((p) => ({ x: p.x, y: p.y })) : undefined;
+}
+
+/** Styles and labels stored in our JSON export, if present. */
+function stylesFromJSON(data: any, n: number): Extras {
+  const styles = parseStyles(data?.attrs?.styles) ?? undefined;
+  if (!Array.isArray(data?.nodes) || data.nodes.length !== n) return { styles };
+  const ids = new Set((styles ?? starterStyles()).map((s) => s.id));
+  const styleOf = data.nodes.map((nd: any) => {
+    const id = nd?.data?.style;
+    return typeof id === "string" && ids.has(id) ? id : null;
+  });
+  const labelOf = data.nodes.map((nd: any) => {
+    const l = nd?.data?.label;
+    return typeof l === "string" && cleanLabel(l) ? cleanLabel(l) : null;
+  });
+  return { styles, styleOf, labelOf };
 }
