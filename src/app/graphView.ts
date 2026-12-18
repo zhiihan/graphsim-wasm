@@ -84,14 +84,15 @@ export class GraphView {
   ) {
     this.cy = cytoscape({
       container,
-      // 10x the original 0.3 step, so each wheel tick zooms well past Cytoscape's default.
       wheelSensitivity: 3,
       minZoom: 0.1,
       maxZoom: 10,
       boxSelectionEnabled: true,
-      // Click selects one element; Ctrl/Cmd/Shift-click adds; left drag box-selects.
       selectionType: "single",
       style: this.stylesheet(),
+
+      // Experimental WebGL rendering
+      webgl: true,
     });
     this.enableMouseDragModes(container);
     this.enableLongPressBoxSelect(container);
