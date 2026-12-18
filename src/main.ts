@@ -18,15 +18,15 @@ import {
 } from "./app/palette";
 import { OUTLINES, SHAPES, svgOutline, type Outline, type QubitStyle, type Shape } from "./app/qubitStyles";
 import { ContextMenu, type MenuItem } from "./app/contextMenu";
+import type { LayoutName } from "./app/layouts";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
 const EXAMPLES: Record<string, string> = {
   "Line (5)": "ADD_NODE 0 1 2 3 4\nCZ 0 1 1 2 2 3 3 4",
   "Ring (6)": "ADD_NODE 0 1 2 3 4 5\nCZ 0 1 1 2 2 3 3 4 4 5 5 0",
-  "GHZ star (5)": "ADD_NODE 0 1 2 3 4\nCZ 0 1 0 2 0 3 0 4",
+  "Star graph (5)": "ADD_NODE 0 1 2 3 4\nCZ 0 1 0 2 0 3 0 4",
   "Square lattice 3×3": "ADD_NODE 0 1 2 3 4 5 6 7 8\nCZ 0 1 1 2 3 4 4 5 6 7 7 8\nCZ 0 3 3 6 1 4 4 7 2 5 5 8",
-  "Fusion of two lines": "ADD_NODE 0 1 2 3 4 5\nCZ 0 1 1 2 3 4 4 5\nFUSION_GATE[XXZZ] 2 3",
 };
 
 /** Toolbar button → operation. Measurement and fusion settings are read at click time. */
@@ -158,7 +158,7 @@ async function main() {
   const PANEL_DEFAULT_W = 320;
   const panel = $("#panel");
   const resizer = $("#panel-resizer");
-  const panelPrefs = { open: window.innerWidth > 700, width: PANEL_DEFAULT_W, tab: "view" };
+  const panelPrefs = { open: window.innerWidth > 700, width: PANEL_DEFAULT_W, tab: "state" };
   try {
     Object.assign(panelPrefs, JSON.parse(localStorage.getItem(PANEL_KEY) ?? "{}"));
   } catch {
@@ -232,7 +232,7 @@ async function main() {
   window.addEventListener("resize", () => setPanelWidth(panelPrefs.width, false));
   resizer.setAttribute("aria-valuemin", "240");
   setPanelWidth(panelPrefs.width, false);
-  selectTab(["view", "styles", "state"].includes(panelPrefs.tab) ? panelPrefs.tab : "view");
+  selectTab(["state", "view", "styles"].includes(panelPrefs.tab) ? panelPrefs.tab : "state");
   setPanelOpen(panelPrefs.open);
 
   // ------------------------------------------------------------ dialogs
@@ -264,8 +264,7 @@ async function main() {
     refresh([]);
     const hasPositions = text.trim().startsWith("{") || text.trim().startsWith("[");
     if (layout && !hasPositions && session.state.numNodes > 0) {
-      const name = session.state.numNodes > 300 ? "grid" : "cose";
-      void view.runLayout(name).then(() => view.fit());
+      view.runLayout(session.state.numNodes > 300 ? "grid" : "force");
     } else view.fit();
     return true;
   };
@@ -378,13 +377,15 @@ async function main() {
     setNodeStyle(nodeStyle.value as NodeStyle);
     refresh();
   });
+  // The stabilizer graph is the default; a stored choice of VOP colours wins.
+  let storedStyle: string | null = null;
   try {
-    const stored = localStorage.getItem(NODE_STYLE_KEY);
-    if (stored === "stabilizer") setNodeStyle(stored);
+    storedStyle = localStorage.getItem(NODE_STYLE_KEY);
   } catch {
     // Ignore unreadable storage.
   }
-  $("#run-layout").addEventListener("click", () => void view.runLayout($<HTMLSelectElement>("#layout-name").value));
+  setNodeStyle(storedStyle === "vop" ? "vop" : "stabilizer");
+  $("#run-layout").addEventListener("click", () => view.runLayout($<HTMLSelectElement>("#layout-name").value as LayoutName));
   $<HTMLInputElement>("#snap-grid").addEventListener("change", (e) => (view.snapToGrid = (e.target as HTMLInputElement).checked));
 
   // ------------------------------------------------------------ styles and labels
@@ -807,7 +808,7 @@ async function main() {
           label: o.text,
           run: () => {
             $<HTMLSelectElement>("#layout-name").value = o.value;
-            void view.runLayout(o.value);
+            view.runLayout(o.value as LayoutName);
           },
         })),
       },

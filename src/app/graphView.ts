@@ -3,6 +3,7 @@
 
 import cytoscape, { type Core, type NodeSingular } from "cytoscape";
 import type { Position, Session } from "./session";
+import { layout, type LayoutName } from "./layouts";
 import { cloneTheme, DEFAULT_PRESET, PRESETS, textColorOn, type Theme } from "./palette";
 import { stabilizerGraph } from "../core/stabilizerGraph";
 import { cytoscapeShape, expandLabel, outlineWidth, svgOutline, type Outline, type QubitStyle, type Shape } from "./qubitStyles";
@@ -571,17 +572,20 @@ export class GraphView {
     }
   }
 
-  /** Run a Cytoscape layout and store the resulting positions. */
-  runLayout(name: string): Promise<void> {
-    return new Promise((resolve) => {
-      const layout = this.cy.layout({ name, animate: false, fit: true, padding: 40 } as cytoscape.LayoutOptions);
-      layout.one("layoutstop", () => {
-        const s = this.session();
-        this.cy.nodes().forEach((n) => s.setPosition(Number(n.id()), n.position()));
-        resolve();
-      });
-      layout.run();
+  /**
+   * Lay the graph out one grid cell between neighbours (see layouts.ts),
+   * store the positions and fit the view. Uses the state's own edges, not
+   * the redrawn ones of the stabilizer graph.
+   */
+  runLayout(name: LayoutName): void {
+    const s = this.session();
+    const snap = (v: number) => (this.snapToGrid ? Math.round(v / GRID) * GRID : v);
+    layout(name, s.state.adjacencyList).forEach((p, i) => {
+      const pos = { x: snap(p.x), y: snap(p.y) };
+      s.setPosition(i, pos);
+      this.cy.getElementById(String(i)).position(pos);
     });
+    this.fit();
   }
 
   png(): string {
