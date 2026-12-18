@@ -415,6 +415,7 @@ async function main() {
     // signs, with or without the index: hide what it doesn't use.
     const stab = style === "stabilizer";
     $("#vop-colors").hidden = stab;
+    $("#zx-colors-row").hidden = !stab;
     const labelSelect = $<HTMLSelectElement>("#label-mode");
     const names: Record<string, Record<NodeStyle, string>> = {
       vop: { vop: "Label, else vertex operator", stabilizer: "Label and sign" },
@@ -440,6 +441,8 @@ async function main() {
   nodeStyle.addEventListener("change", () => {
     setNodeStyle(nodeStyle.value as NodeStyle);
     refresh();
+    // The edge colour depends on the drawing when ZX colours are on.
+    if (view.zxColors) view.setTheme(view.colors);
   });
   // The stabilizer graph is the default; a stored choice of VOP colours wins.
   let storedStyle: string | null = null;
@@ -449,6 +452,25 @@ async function main() {
     // Ignore unreadable storage.
   }
   setNodeStyle(storedStyle === "vop" ? "vop" : "stabilizer");
+  // ZX calculus colours for the stabilizer graph, remembered like the drawing.
+  const ZX_KEY = "graphsim-wasm.zxColors";
+  const zxBox = $<HTMLInputElement>("#zx-colors");
+  const setZxColors = (on: boolean) => {
+    view.zxColors = zxBox.checked = on;
+    view.setTheme(view.colors);
+    try {
+      if (on) localStorage.setItem(ZX_KEY, "1");
+      else localStorage.removeItem(ZX_KEY);
+    } catch {
+      // Storage unavailable: the choice lasts for this page only.
+    }
+  };
+  zxBox.addEventListener("change", () => setZxColors(zxBox.checked));
+  try {
+    if (localStorage.getItem(ZX_KEY) === "1") setZxColors(true);
+  } catch {
+    // Ignore unreadable storage.
+  }
   $("#run-layout").addEventListener("click", () => view.runLayout($<HTMLSelectElement>("#layout-name").value as LayoutName));
   $<HTMLInputElement>("#snap-grid").addEventListener("change", (e) => (view.snapToGrid = (e.target as HTMLInputElement).checked));
 
@@ -993,6 +1015,13 @@ async function main() {
         kind: "submenu",
         label: "Show state as",
         items: optionsOf("#node-style", view.nodeStyle, (v) => setControl("#node-style", v)),
+      },
+      {
+        label: "ZX calculus colours",
+        hint: "Stabilizer graph only: green Z spiders, red X spiders, blue edges",
+        checked: view.zxColors,
+        disabled: view.nodeStyle !== "stabilizer",
+        run: () => setControl("#zx-colors", !view.zxColors),
       },
       {
         kind: "submenu",

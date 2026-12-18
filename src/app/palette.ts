@@ -134,6 +134,14 @@ function byPermutation(hues: [number, number][], light = 0.92, dark = 0.5): Reco
 
 // ------------------------------------------------------------ presets
 
+/**
+ * ZX-calculus colours for the stabilizer graph. The spider colours are the
+ * ones zxcalculus.com suggests for papers (https://zxcalculus.com/accessibility.html):
+ * Z spiders green RGB(216, 248, 216), X spiders red RGB(232, 165, 165).
+ * Edges are blue, as Hadamard edges are drawn in ZX tools.
+ */
+export const ZX_COLORS = { z: "#d8f8d8", x: "#e8a5a5", edge: "#0088ff" } as const;
+
 export interface Preset {
   name: string;
   theme: Theme;
