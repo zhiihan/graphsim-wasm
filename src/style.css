@@ -533,6 +533,20 @@ details.clifford summary {
   padding: 3px 6px;
 }
 
+.version-table {
+  margin-bottom: 12px;
+}
+
+.version-table td:first-child {
+  color: var(--muted);
+  white-space: nowrap;
+  vertical-align: top;
+}
+
+.version-table td:last-child {
+  overflow-wrap: anywhere;
+}
+
 kbd {
   font-family: inherit;
   font-size: 0.72rem;
