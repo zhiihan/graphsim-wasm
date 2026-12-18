@@ -120,7 +120,7 @@ async function main() {
     if (q || e) {
       // Box select picks qubits only, so count the edges among them too.
       const edges = q ? view.edgesInSelection : e;
-      parts.push(`Selected ${plural(q, "qubit")} · ${plural(edges, "edge")}`);
+      parts.push(`Selected ${plural(q, "qubit")} and ${plural(edges, "edge")}`);
     } else parts.push(`${session.state.numNodes} qubits · click to select, Ctrl/⌘-click to add`);
     if (view.rewrites === null) parts.push("could not draw the stabilizer graph, showing VOPs");
     else if (view.rewrites.length) parts.push(`drawn after ${plural(view.rewrites.length, "local complementation")}`);
