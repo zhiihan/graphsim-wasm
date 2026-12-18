@@ -65,8 +65,11 @@ export class GraphView {
    * to the VOP style.
    */
   rewrites: number[] | null = [];
-  /** Selected qubits in the order they were selected. */
+  /** Selected qubits in the order they were selected (may hold unselected ones while `orderStale`). */
   private order: number[] = [];
+  private selected = new Set<number>();
+  private orderStale = false;
+  private selectionPending = false;
   onSelectionChange: () => void = () => {};
   /** Called after qubits are moved by dragging or a layout. */
   onPositionsChange: () => void = () => {};
@@ -100,17 +103,24 @@ export class GraphView {
     this.cy.on("viewport resize", () => this.drawGrid(container));
     this.drawGrid(container);
 
+    // Cytoscape fires one event per element, so a box over thousands of edges
+    // would rebuild the status bar and side panel thousands of times. Keep the
+    // order in a Set and report the change once, after the whole gesture.
     this.cy.on("select", QUBITS, (e) => {
       const q = Number(e.target.id());
-      if (!this.order.includes(q)) this.order.push(q);
-      this.onSelectionChange();
+      if (!this.selected.has(q)) {
+        this.selected.add(q);
+        this.compactOrder(); // drop unselected ones first, so q isn't listed twice
+        this.order.push(q);
+      }
+      this.selectionChanged();
     });
     this.cy.on("unselect", QUBITS, (e) => {
-      const q = Number(e.target.id());
-      this.order = this.order.filter((x) => x !== q);
-      this.onSelectionChange();
+      if (this.selected.delete(Number(e.target.id()))) this.orderStale = true;
+      this.selectionChanged();
     });
-    this.cy.on("select unselect", "edge", () => this.onSelectionChange());
+    this.cy.on("select unselect", "edge", () => this.selectionChanged());
+    this.useGeometricHitTestForPresses(container);
 
     // A click on a group's box selects its qubits (Ctrl/⌘/Shift-click adds them).
     this.cy.on("tap", GROUPS, (e) => {
@@ -517,7 +527,56 @@ export class GraphView {
   }
 
   get selectedQubits(): number[] {
+    this.compactOrder();
     return [...this.order];
+  }
+
+  private compactOrder() {
+    if (!this.orderStale) return;
+    this.order = this.order.filter((q) => this.selected.has(q));
+    this.orderStale = false;
+  }
+
+  /** Calls onSelectionChange once for a burst of select/unselect events. */
+  private selectionChanged() {
+    if (this.selectionPending) return;
+    this.selectionPending = true;
+    queueMicrotask(() => {
+      this.selectionPending = false;
+      this.onSelectionChange();
+    });
+  }
+
+  /**
+   * With WebGL on, Cytoscape finds the element under the pointer by reading an
+   * offscreen "picking" image. That image sometimes comes out without a node
+   * (most often right after a box select), so a click on the node lands on the
+   * background and clears the selection instead. For presses and releases, use
+   * Cytoscape's geometric hit test, which is always right; it costs a few
+   * milliseconds on thousands of edges, so hovering keeps the fast WebGL one.
+   */
+  private useGeometricHitTestForPresses(container: HTMLElement) {
+    type Find = (x: number, y: number, interactiveOnly: boolean, isTouch: boolean) => unknown[];
+    const r = (this.cy as unknown as { renderer(): { findNearestElements: Find } }).renderer();
+    if (!Object.hasOwn(r, "findNearestElements")) return; // not WebGL: already geometric
+    const webgl = r.findNearestElements;
+    const geometric = (Object.getPrototypeOf(r) as { findNearestElements: Find }).findNearestElements;
+    let pressing = false;
+    r.findNearestElements = function (...args) {
+      return (pressing ? geometric : webgl).apply(this, args);
+    };
+    // Capture runs before Cytoscape's own handlers; clear the flag once they're done.
+    for (const type of ["mousedown", "mouseup", "touchstart", "touchend"]) {
+      const target = type.endsWith("up") || type.endsWith("end") ? window : container; // as Cytoscape binds them
+      target.addEventListener(
+        type,
+        () => {
+          pressing = true;
+          setTimeout(() => (pressing = false));
+        },
+        true,
+      );
+    }
   }
 
   get selectedEdges(): [number, number][] {
@@ -554,6 +613,8 @@ export class GraphView {
     nodes = nodes.map((d, i) => this.custom(d, i, s.styleById(s.styleOf[i]), s.labelOf[i]));
 
     this.order = [];
+    this.selected.clear();
+    this.orderStale = false;
     this.cy.batch(() => {
       this.cy.elements().remove();
       this.cy.add([
