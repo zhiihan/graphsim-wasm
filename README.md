@@ -87,22 +87,6 @@ circuits and check the H/S gate words of the 24 VOPs that `src/core/clifford.ts`
 uses, so a change there should come with a matching change to GraphSim's
 `tests/test_local_clifford_mapping.py`.
 
-## Parity with the Python ClusterState
-
-`test/fixtures/parity.json` holds 450 random scripts (gates, measurements,
-fusions, edge edits, local complementations, duplicates, removals) and the
-graph, vertex operators and stabilizers the Python `ClusterState` gives for
-them. `npm test` replays them and requires identical results. This relies on
-GraphSim 0.4.0 or later, which picks neighbors deterministically, so every
-build stores the same graph.
-
-To regenerate the fixtures, with a ClusterSim checkout next to this one (its
-Python environment must have GraphSim 0.4.0 or later):
-
-```bash
-uv run --project ../ClusterSim python test/gen_parity_fixtures.py
-```
-
 ## Differences from the Dash app
 
 - No compound groups, per-node styling or shapes yet.
@@ -112,29 +96,3 @@ uv run --project ../ClusterSim python test/gen_parity_fixtures.py
 - Undo history is capped at 100 steps and kept in memory only.
 - Share links: the move log can be put in the URL (`#script=…`).
 
-## License
-
-GPL-2.0-or-later, like GraphSim, which is compiled into the page. See
-[COPYING](COPYING).
-
-The TypeScript code is ported from ClusterSim, which is under the MIT License:
-
-> Copyright (c) 2018 Adam Kelly
->
-> Permission is hereby granted, free of charge, to any person obtaining a copy
-> of this software and associated documentation files (the "Software"), to deal
-> in the Software without restriction, including without limitation the rights
-> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-> copies of the Software, and to permit persons to whom the Software is
-> furnished to do so, subject to the following conditions:
->
-> The above copyright notice and this permission notice shall be included in all
-> copies or substantial portions of the Software.
->
-> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-> SOFTWARE.
