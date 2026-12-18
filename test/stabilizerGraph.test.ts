@@ -209,6 +209,23 @@ describe("stabilizer graphs", () => {
     }
   });
 
+  it.each(CLIFFORDS.map((c) => [c.name] as const))("%s on a plain graph state is drawn as its Help-table description says", (vop) => {
+    // Qubit 0 with two plain neighbours, 1 and 2, which are not joined.
+    const s = ClusterState.fromGraph(3, [[0, 1], [0, 2]]);
+    s.applyVOP(0, vop);
+    const g = stabilizerGraph(s);
+    const changes = describeVop(vop).split(", ");
+    const has = (c: string) => changes.includes(c);
+    const lc = has("local complementation");
+    expect(g.edges, "edges").toEqual(lc ? [[0, 1], [0, 2], [1, 2]] : [[0, 1], [0, 2]]);
+    expect(g.nodes[0], "qubit").toEqual({ hollow: has("colour swap"), loop: has("loop"), negative: has("sign flip") });
+    for (const k of [1, 2]) {
+      // After LC each neighbour gets an S, which a plain neighbour shows as a loop.
+      expect(g.nodes[k], `neighbour ${k}`).toEqual({ hollow: false, loop: lc, negative: has("neighbour sign flip") });
+    }
+    s.dispose();
+  });
+
   it("every VOP on one qubit and on a line gives the same state", () => {
     for (const vop of Object.keys(VOP_WORDS)) {
       for (const script of [`ADD_NODE[${vop}] 0`, `ADD_NODE 0 1 2\nCZ 0 1 1 2\n`]) {
