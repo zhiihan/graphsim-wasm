@@ -1014,62 +1014,17 @@ async function main() {
       };
       return [
         { label: "Side panel", checked: panelPrefs.open, shortcut: `${mod}⇧P`, run: togglePanel },
-        { kind: "separator" },
         tab("State table", "state"),
         tab("Drawing", "view"),
         tab("Styles and labels", "styles"),
         tab("Groups", "groups"),
-        { kind: "separator" },
         { label: "Move log…", run: () => openDialog("log") },
-      ];
-    },
-    graph: () => {
-      const nq = view.selectedQubits.length;
-      const edgesOk = nq >= 2 || (nq === 0 && view.selectedEdges.length > 0);
-      const empty = session.state.numNodes === 0;
-      return [
-        { kind: "header", label: "Transform" },
-        {
-          label: "Reduced form",
-          disabled: empty,
-          hint: "Rewrite the graph so every VOP is IA, ZA, YB, XB, YC or XC and no edge joins two YC/XC qubits. Same state.",
-          run: () => apply({ kind: "transform", form: "reduced" }),
-        },
-        {
-          label: "Canonical form",
-          disabled: empty,
-          hint: "Rewrite the graph into the one standard form of its state (Hsieh, Lim and Wang, arXiv:2109.10210). Same state.",
-          run: () => apply({ kind: "transform", form: "canonical" }),
-        },
-        { label: "Local complementation", shortcut: "W", disabled: !nq, run: () => apply({ kind: "single", gate: "LC" }) },
-        { label: "LC rewrite", shortcut: "Q", hint: "Local complementation with compensating Cliffords: same state, new graph", disabled: !nq, run: () => apply({ kind: "single", gate: "LCR" }) },
         { kind: "separator" },
-        { kind: "header", label: "Qubits and edges" },
-        { label: "Add qubit", shortcut: "N", hint: "Connected to the selected qubits", run: () => apply({ kind: "addNode" }) },
-        { label: "Add edges", disabled: !edgesOk || nq === 0, run: () => apply({ kind: "edges", action: "add" }) },
-        { label: "Toggle edges", shortcut: "E", disabled: !edgesOk, run: () => apply({ kind: "edges", action: "toggle" }) },
-        { label: "Delete edges", shortcut: "⇧E", disabled: !edgesOk, run: () => apply({ kind: "edges", action: "remove" }) },
-        { kind: "separator" },
-        { kind: "header", label: "Drawing" },
-        {
-          kind: "submenu",
-          label: "Show state as",
-          items: optionsOf("#node-style", view.nodeStyle, (v) => setControl("#node-style", v)),
-        },
-        {
-          label: "ZX calculus colours",
-          hint: "Stabilizer graph only: green Z spiders, red X spiders, blue edges, phases π/2 and π for loops and signs",
-          checked: view.zxColors,
-          disabled: view.nodeStyle !== "stabilizer",
-          run: () => setControl("#zx-colors", !view.zxColors),
-        },
         {
           kind: "submenu",
           label: "Node labels",
           items: optionsOf("#label-mode", $<HTMLSelectElement>("#label-mode").value, (v) => setControl("#label-mode", v)),
         },
-        { kind: "separator" },
-        { kind: "header", label: "Arrange" },
         {
           kind: "submenu",
           label: "Layout",
@@ -1085,8 +1040,41 @@ async function main() {
         { label: "Fit to screen", run: () => view.fit() },
       ];
     },
-    operations: () => {
+    // Same state, another way of writing or drawing it.
+    represent: () => {
       const nq = view.selectedQubits.length;
+      const empty = session.state.numNodes === 0;
+      return [
+        { kind: "header", label: "Rewrite the graph" },
+        {
+          label: "Reduced form",
+          disabled: empty,
+          hint: "Rewrite the graph so every VOP is IA, ZA, YB, XB, YC or XC and no edge joins two YC/XC qubits. Same state.",
+          run: () => apply({ kind: "transform", form: "reduced" }),
+        },
+        {
+          label: "Canonical form",
+          disabled: empty,
+          hint: "Rewrite the graph into the one standard form of its state (Hsieh, Lim and Wang, arXiv:2109.10210). Same state.",
+          run: () => apply({ kind: "transform", form: "canonical" }),
+        },
+        { label: "LC rewrite", shortcut: "Q", hint: "Local complementation with compensating Cliffords: same state, new graph", disabled: !nq, run: () => apply({ kind: "single", gate: "LCR" }) },
+        { kind: "separator" },
+        { kind: "header", label: "Draw the state" },
+        ...optionsOf("#node-style", view.nodeStyle, (v) => setControl("#node-style", v)),
+        {
+          label: "ZX calculus colours",
+          hint: "Stabilizer graph only: green Z spiders, red X spiders, blue edges, phases π/2 and π for loops and signs",
+          checked: view.zxColors,
+          disabled: view.nodeStyle !== "stabilizer",
+          run: () => setControl("#zx-colors", !view.zxColors),
+        },
+      ];
+    },
+    // Changes the state.
+    apply: () => {
+      const nq = view.selectedQubits.length;
+      const edgesOk = nq >= 2 || (nq === 0 && view.selectedEdges.length > 0);
       /** One toolbar operation, so the Measure and Fusion settings apply here too. */
       const op = (id: string, label: string, shortcut?: string, hint?: string, minQubits = 1): MenuItem => ({
         label,
@@ -1129,6 +1117,13 @@ async function main() {
         op("F-XXZZ", "Fusion XXZZ", undefined, "On pairs, in selection order", 2),
         op("F-XZZX", "Fusion XZZX", undefined, "On pairs, in selection order", 2),
         op("F-XYYZ", "Fusion XYYZ", undefined, "On pairs, in selection order", 2),
+        { kind: "separator" },
+        { kind: "header", label: "Graph" },
+        { label: "Local complementation", shortcut: "W", disabled: !nq, run: () => apply({ kind: "single", gate: "LC" }) },
+        { label: "Add qubit", shortcut: "N", hint: "Connected to the selected qubits", run: () => apply({ kind: "addNode" }) },
+        { label: "Add edges", disabled: !edgesOk || nq === 0, run: () => apply({ kind: "edges", action: "add" }) },
+        { label: "Toggle edges", shortcut: "E", disabled: !edgesOk, run: () => apply({ kind: "edges", action: "toggle" }) },
+        { label: "Delete edges", shortcut: "⇧E", disabled: !edgesOk, run: () => apply({ kind: "edges", action: "remove" }) },
       ];
     },
     help: () => [
