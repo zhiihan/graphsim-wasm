@@ -181,6 +181,11 @@ h3.section-title {
   grid-template-columns: repeat(4, auto);
 }
 
+.buttons.grid6 {
+  display: grid;
+  grid-template-columns: repeat(6, auto);
+}
+
 .toolbar .btn,
 .buttons .btn {
   white-space: nowrap;
