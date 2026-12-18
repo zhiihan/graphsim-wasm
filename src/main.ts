@@ -67,10 +67,8 @@ async function main() {
   const view = new GraphView($("#canvas"), () => session);
   let clipboard: number[] = [];
 
-  // Keep the canvas below the toolbar, whatever height the toolbar wraps to.
-  new ResizeObserver(([entry]) => {
-    document.documentElement.style.setProperty("--toolbar-h", `${Math.ceil(entry.contentRect.height + 12)}px`);
-  }).observe($(".toolbar"));
+  // Cytoscape only notices window resizes; the canvas also changes size with the panel.
+  new ResizeObserver(() => view.cy.resize()).observe($("#canvas"));
 
   // ------------------------------------------------------------ refresh UI
 
@@ -104,7 +102,7 @@ async function main() {
   let updateQubitControls = () => {};
 
   const renderStateTable = () => {
-    const panelOpen = !$("#panel").hidden && !$('.tab[data-tab="state"]').hidden;
+    const panelOpen = !$("#panel").hidden && !$('#panel .tab[data-tab="state"]').hidden;
     if (!panelOpen) return;
     const s = session.state;
     const n = s.numNodes;
@@ -151,33 +149,118 @@ async function main() {
   $("#undo").addEventListener("click", () => run(session.undo()));
   $("#redo").addEventListener("click", () => run(session.redo()));
 
-  // ------------------------------------------------------------ side panel
+  // ------------------------------------------------------------ format panel
 
+  // Docked on the right like a desktop app's format panel: View, Style and
+  // State tabs, a drag handle to resize it, and its width and open state kept
+  // in local storage.
+  const PANEL_KEY = "graphsim-wasm.panel";
+  const PANEL_DEFAULT_W = 320;
   const panel = $("#panel");
-  const openPanel = (tab?: string) => {
-    panel.hidden = false;
-    $("#open-panel").setAttribute("aria-expanded", "true");
-    if (tab) selectTab(tab);
-    renderStateTable();
+  const resizer = $("#panel-resizer");
+  const panelPrefs = { open: window.innerWidth > 700, width: PANEL_DEFAULT_W, tab: "view" };
+  try {
+    Object.assign(panelPrefs, JSON.parse(localStorage.getItem(PANEL_KEY) ?? "{}"));
+  } catch {
+    // Ignore unreadable storage.
+  }
+  const savePanel = () => {
+    try {
+      localStorage.setItem(PANEL_KEY, JSON.stringify(panelPrefs));
+    } catch {
+      // Storage unavailable: the layout lasts for this page only.
+    }
   };
-  const closePanel = () => {
-    panel.hidden = true;
-    $("#open-panel").setAttribute("aria-expanded", "false");
+  const clampWidth = (w: number) => Math.round(Math.min(Math.max(w, 240), Math.max(240, window.innerWidth * 0.7)));
+  const setPanelWidth = (w: number, save = true) => {
+    panelPrefs.width = clampWidth(w);
+    document.documentElement.style.setProperty("--panel-w", `${panelPrefs.width}px`);
+    resizer.setAttribute("aria-valuenow", String(panelPrefs.width));
+    if (save) savePanel();
+  };
+  const setPanelOpen = (open: boolean) => {
+    panel.hidden = resizer.hidden = !open;
+    panelPrefs.open = open;
+    $("#toggle-panel").setAttribute("aria-pressed", String(open));
+    savePanel();
+    renderStateTable();
   };
   const selectTab = (name: string) => {
     panel.querySelectorAll<HTMLButtonElement>("[role=tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
     panel.querySelectorAll<HTMLElement>(".tab").forEach((t) => (t.hidden = t.dataset.tab !== name));
+    panelPrefs.tab = name;
+    savePanel();
     renderStateTable();
   };
-  $("#open-panel").addEventListener("click", () => (panel.hidden ? openPanel() : closePanel()));
+  const openPanel = (tab?: string) => {
+    if (tab) selectTab(tab);
+    setPanelOpen(true);
+  };
+  const closePanel = () => setPanelOpen(false);
+  const togglePanel = () => setPanelOpen(!panelPrefs.open);
+  $("#toggle-panel").addEventListener("click", togglePanel);
   $("#close-panel").addEventListener("click", closePanel);
   panel.querySelectorAll<HTMLButtonElement>("[role=tab]").forEach((b) => b.addEventListener("click", () => selectTab(b.dataset.tab!)));
+
+  resizer.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    resizer.setPointerCapture(e.pointerId);
+    resizer.classList.add("dragging");
+    const startX = e.clientX;
+    const startW = panelPrefs.width;
+    const move = (m: PointerEvent) => setPanelWidth(startW + startX - m.clientX, false);
+    const up = () => {
+      resizer.classList.remove("dragging");
+      resizer.removeEventListener("pointermove", move);
+      resizer.removeEventListener("pointerup", up);
+      resizer.removeEventListener("pointercancel", up);
+      savePanel();
+    };
+    resizer.addEventListener("pointermove", move);
+    resizer.addEventListener("pointerup", up);
+    resizer.addEventListener("pointercancel", up);
+  });
+  resizer.addEventListener("dblclick", () => setPanelWidth(PANEL_DEFAULT_W));
+  resizer.addEventListener("keydown", (e) => {
+    const step = e.shiftKey ? 64 : 16;
+    if (e.key === "ArrowLeft") setPanelWidth(panelPrefs.width + step);
+    else if (e.key === "ArrowRight") setPanelWidth(panelPrefs.width - step);
+    else return;
+    e.preventDefault();
+  });
+  window.addEventListener("resize", () => setPanelWidth(panelPrefs.width, false));
+  resizer.setAttribute("aria-valuemin", "240");
+  setPanelWidth(panelPrefs.width, false);
+  selectTab(["view", "styles", "state"].includes(panelPrefs.tab) ? panelPrefs.tab : "view");
+  setPanelOpen(panelPrefs.open);
+
+  // ------------------------------------------------------------ dialogs
+
+  const openDialog = (id: string) => {
+    document.querySelectorAll<HTMLDialogElement>("dialog[open]").forEach((d) => d.close());
+    const d = $<HTMLDialogElement>(`#dialog-${id}`);
+    d.showModal();
+    return d;
+  };
+  document.querySelectorAll<HTMLDialogElement>("dialog").forEach((d) => {
+    d.querySelector("[data-close]")?.addEventListener("click", () => d.close());
+    // A click on the backdrop (outside the box) closes it.
+    d.addEventListener("click", (e) => {
+      if (e.target !== d) return;
+      const r = d.getBoundingClientRect();
+      const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      if (!inside) d.close();
+    });
+  });
 
   // Load
   const loadText = (text: string, layout = true) => {
     const r = session.loadText(text);
     show(r);
     if (!r.ok) return false;
+    const dialog = $<HTMLDialogElement>("#dialog-load");
+    if (dialog.open) dialog.close();
     refresh([]);
     const hasPositions = text.trim().startsWith("{") || text.trim().startsWith("[");
     if (layout && !hasPositions && session.state.numNodes > 0) {
@@ -188,19 +271,21 @@ async function main() {
   };
 
   $("#load-button").addEventListener("click", () => loadText($<HTMLTextAreaElement>("#load-input").value));
-  $("#reset-button").addEventListener("click", () => {
+  const resetGraph = () => {
     if (session.state.numNodes > 0 && !confirm("Clear the graph? You can undo this.")) return;
     run(session.reset(), []);
-  });
+  };
+  $("#reset-button").addEventListener("click", resetGraph);
+  const loadExample = (script: string) => {
+    $<HTMLTextAreaElement>("#load-input").value = script;
+    loadText(script);
+  };
 
   const examples = $("#examples");
   for (const [name, script] of Object.entries(EXAMPLES)) {
     const b = document.createElement("button");
     b.textContent = name;
-    b.addEventListener("click", () => {
-      $<HTMLTextAreaElement>("#load-input").value = script;
-      loadText(script);
-    });
+    b.addEventListener("click", () => loadExample(script));
     examples.append(b);
   }
 
@@ -242,13 +327,14 @@ async function main() {
   $("#copy-log").addEventListener("click", () => void copyText(session.log.join("\n"), "the move log"));
   $("#log-to-input").addEventListener("click", () => {
     $<HTMLTextAreaElement>("#load-input").value = session.log.join("\n");
-    selectTab("load");
+    openDialog("load");
   });
-  $("#copy-link").addEventListener("click", () => {
+  const copyShareLink = () => {
     const url = new URL(location.href);
     url.hash = `script=${encodeURIComponent(session.log.join("\n"))}`;
     void copyText(url.toString(), "a link that rebuilds this graph");
-  });
+  };
+  $("#copy-link").addEventListener("click", copyShareLink);
 
   // View
   $<HTMLSelectElement>("#label-mode").addEventListener("change", (e) => {
@@ -300,7 +386,6 @@ async function main() {
   }
   $("#run-layout").addEventListener("click", () => void view.runLayout($<HTMLSelectElement>("#layout-name").value));
   $<HTMLInputElement>("#snap-grid").addEventListener("change", (e) => (view.snapToGrid = (e.target as HTMLInputElement).checked));
-  $("#fit-view").addEventListener("click", () => view.fit());
 
   // ------------------------------------------------------------ styles and labels
 
@@ -616,10 +701,166 @@ async function main() {
     a.click();
     if (!data.startsWith("data:")) setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
-  $("#export-json").addEventListener("click", () => download("clustersim.json", JSON.stringify(session.toJSON(), null, 1), "application/json"));
-  $("#export-txt").addEventListener("click", () => download("clustersim.txt", session.log.join("\n") + "\n", "text/plain"));
-  $("#export-svg").addEventListener("click", () => download("clustersim.svg", view.svg(), "image/svg+xml"));
-  $("#export-png").addEventListener("click", () => download("clustersim.png", view.png(), "image/png"));
+  const exporters: Record<string, () => void> = {
+    json: () => download("clustersim.json", JSON.stringify(session.toJSON(), null, 1), "application/json"),
+    txt: () => download("clustersim.txt", session.log.join("\n") + "\n", "text/plain"),
+    svg: () => download("clustersim.svg", view.svg(), "image/svg+xml"),
+    png: () => download("clustersim.png", view.png(), "image/png"),
+  };
+
+  // ------------------------------------------------------------ clipboard
+
+  const copyQubits = () => {
+    clipboard = view.selectedQubits;
+    show({ ok: true, message: clipboard.length ? `Copied ${clipboard.length} qubit(s); paste with Ctrl+V` : "Nothing selected to copy" });
+  };
+  const pasteQubits = () => {
+    if (!clipboard.length) return show({ ok: false, message: "Clipboard is empty" });
+    const valid = clipboard.filter((q) => q < session.state.numNodes);
+    run(session.apply({ kind: "duplicate" }, valid), []);
+  };
+
+  // ------------------------------------------------------------ menu bar
+
+  const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
+  /** Set a control in the format panel and let its own handler do the work. */
+  const setControl = (sel: string, value: string | boolean) => {
+    const el = $<HTMLInputElement | HTMLSelectElement>(sel);
+    if (typeof value === "boolean") (el as HTMLInputElement).checked = value;
+    else el.value = value;
+    el.dispatchEvent(new Event("change"));
+  };
+  const optionsOf = (sel: string, current: string, apply: (v: string) => void): MenuItem[] =>
+    [...$<HTMLSelectElement>(sel).options]
+      .filter((o) => !o.hidden && !o.disabled)
+      .map((o) => ({ label: o.text.replace(/ \(.*\)$/, ""), hint: o.text, checked: o.value === current, run: () => apply(o.value) }));
+
+  const menus: Record<string, () => MenuItem[]> = {
+    file: () => [
+      { label: "New", hint: "Clear the graph (you can undo this)", run: resetGraph },
+      { label: "Open…", run: () => $<HTMLInputElement>("#file-input").click() },
+      { label: "Load script…", run: () => openDialog("load") },
+      {
+        kind: "submenu",
+        label: "Examples",
+        items: Object.entries(EXAMPLES).map(([name, script]) => ({ label: name, run: () => loadExample(script) })),
+      },
+      { kind: "separator" },
+      {
+        kind: "submenu",
+        label: "Export as",
+        items: [
+          { label: "JSON (positions, styles)…", run: exporters.json },
+          { label: "Script (.txt)…", run: exporters.txt },
+          { label: "SVG image…", run: exporters.svg },
+          { label: "PNG image…", run: exporters.png },
+        ],
+      },
+      { label: "Copy share link", run: copyShareLink },
+    ],
+    edit: () => {
+      const sel = view.selectedQubits.length > 0;
+      return [
+        { label: "Undo", shortcut: `${mod}Z`, disabled: !session.canUndo, run: () => run(session.undo()) },
+        { label: "Redo", shortcut: `${mod}Y`, disabled: !session.canRedo, run: () => run(session.redo()) },
+        { kind: "separator" },
+        { label: "Copy qubits", shortcut: `${mod}C`, disabled: !sel, run: copyQubits },
+        { label: "Paste qubits", shortcut: `${mod}V`, disabled: !clipboard.length, run: pasteQubits },
+        { label: "Delete qubits", shortcut: "Del", disabled: !sel, run: () => apply({ kind: "removeNodes" }) },
+        { kind: "separator" },
+        { label: "Select all", shortcut: `${mod}A`, run: () => view.selectAll() },
+        { label: "Select none", shortcut: "Esc", run: () => view.clearSelection() },
+        { kind: "separator" },
+        { label: "Move log…", run: () => openDialog("log") },
+        { label: "Styles and labels…", run: () => openPanel("styles") },
+      ];
+    },
+    view: () => [
+      { label: "Format panel", checked: panelPrefs.open, shortcut: `${mod}⇧P`, run: togglePanel },
+      { label: "State table", run: () => openPanel("state") },
+      { kind: "separator" },
+      {
+        kind: "submenu",
+        label: "Show state as",
+        items: optionsOf("#node-style", view.nodeStyle, (v) => setControl("#node-style", v)),
+      },
+      {
+        kind: "submenu",
+        label: "Node labels",
+        items: optionsOf("#label-mode", $<HTMLSelectElement>("#label-mode").value, (v) => setControl("#label-mode", v)),
+      },
+      {
+        kind: "submenu",
+        label: "Colours",
+        items: [
+          ...optionsOf("#palette-preset", $<HTMLSelectElement>("#palette-preset").value, (v) => setControl("#palette-preset", v)),
+          { kind: "separator" },
+          { label: "Edit colours…", run: () => openPanel("view") },
+        ],
+      },
+      { kind: "separator" },
+      {
+        kind: "submenu",
+        label: "Layout",
+        items: [...$<HTMLSelectElement>("#layout-name").options].map((o) => ({
+          label: o.text,
+          run: () => {
+            $<HTMLSelectElement>("#layout-name").value = o.value;
+            void view.runLayout(o.value);
+          },
+        })),
+      },
+      { label: "Snap to grid", checked: view.snapToGrid, run: () => setControl("#snap-grid", !view.snapToGrid) },
+      { label: "Fit to screen", run: () => view.fit() },
+    ],
+    help: () => [
+      { label: "Help and shortcuts", run: () => openDialog("help") },
+      {
+        label: "Vertex operator table",
+        run: () => {
+          const d = openDialog("help");
+          const details = d.querySelector<HTMLDetailsElement>("details.clifford")!;
+          details.open = true;
+          details.scrollIntoView({ block: "start" });
+        },
+      },
+      { kind: "separator" },
+      { label: "Source code on GitHub", run: () => window.open("https://github.com/zhiihan/graphsim-wasm", "_blank", "noopener") },
+    ],
+  };
+
+  const menuBar = new ContextMenu();
+  const menuButtons = [...document.querySelectorAll<HTMLButtonElement>(".menus [data-menu]")];
+  let openName: string | null = null;
+  menuBar.ignore = $(".menus");
+  menuBar.onClosed = () => {
+    openName = null;
+    menuButtons.forEach((b) => b.setAttribute("aria-expanded", "false"));
+  };
+  const openMenuBar = (btn: HTMLButtonElement) => {
+    const r = btn.getBoundingClientRect();
+    menu.close();
+    menuBar.open(menus[btn.dataset.menu!](), r.left, r.bottom + 1);
+    openName = btn.dataset.menu!;
+    btn.setAttribute("aria-expanded", "true");
+  };
+  menuBar.onArrowOut = (dir) => {
+    const i = menuButtons.findIndex((b) => b.dataset.menu === openName);
+    openMenuBar(menuButtons[(i + dir + menuButtons.length) % menuButtons.length]);
+  };
+  for (const btn of menuButtons) {
+    btn.addEventListener("click", () => (openName === btn.dataset.menu ? menuBar.close() : openMenuBar(btn)));
+    // As in desktop apps: once one menu is open, pointing at another opens it.
+    btn.addEventListener("pointerenter", () => {
+      if (openName && openName !== btn.dataset.menu) openMenuBar(btn);
+    });
+    btn.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        openMenuBar(btn);
+      }
+    });
+  }
 
   // ------------------------------------------------------------ keyboard
 
@@ -630,26 +871,15 @@ async function main() {
     const key = e.key.toLowerCase();
     const handled = () => e.preventDefault();
 
+    if (mod && e.shiftKey && key === "p") return handled(), togglePanel();
     if (mod && key === "z" && !e.shiftKey) return handled(), run(session.undo());
     if (mod && (key === "y" || (key === "z" && e.shiftKey))) return handled(), run(session.redo());
-    if (mod && key === "c") {
-      clipboard = view.selectedQubits;
-      show({ ok: true, message: clipboard.length ? `Copied ${clipboard.length} qubit(s); paste with Ctrl+V` : "Nothing selected to copy" });
-      return handled();
-    }
-    if (mod && key === "v") {
-      if (!clipboard.length) return handled(), show({ ok: false, message: "Clipboard is empty" });
-      const valid = clipboard.filter((q) => q < session.state.numNodes);
-      return handled(), run(session.apply({ kind: "duplicate" }, valid), []);
-    }
+    if (mod && key === "c") return handled(), copyQubits();
+    if (mod && key === "v") return handled(), pasteQubits();
     if (mod && key === "a") return handled(), view.selectAll();
     if (mod || e.altKey) return;
 
-    if (key === "escape") {
-      if (!panel.hidden) closePanel();
-      else view.clearSelection();
-      return handled();
-    }
+    if (key === "escape") return handled(), view.clearSelection();
     if (key === "backspace" || key === "delete") return handled(), apply({ kind: "removeNodes" });
     if (key === "n") return handled(), apply({ kind: "addNode" });
     if (key === "e") return handled(), apply({ kind: "edges", action: e.shiftKey ? "remove" : "toggle" });

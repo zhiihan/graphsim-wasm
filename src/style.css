@@ -9,8 +9,9 @@
   --primary-soft: #e7f1ff;
   --danger: #dc3545;
   --success: #198754;
-  --radius: 12px;
-  --toolbar-h: 112px;
+  --radius: 8px;
+  --chrome: #f1f3f4;
+  --panel-w: 320px;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   color: var(--text);
   background: var(--bg);
@@ -26,41 +27,59 @@ body {
 }
 
 .app {
-  position: relative;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   width: 100vw;
   height: 100vh;
   height: 100dvh;
 }
 
+/* -------------------------------------------------------------- menu bar */
+
+.menubar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 6px;
+  background: var(--chrome);
+}
+
+.menus {
+  display: flex;
+  gap: 1px;
+}
+
+.menus button {
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font-size: 0.82rem;
+  padding: 4px 9px;
+}
+
+.menus button:hover,
+.menus button[aria-expanded="true"] {
+  background: #dfe3e8;
+  color: var(--text);
+}
+
+.panel-toggle[aria-pressed="true"] {
+  color: var(--primary);
+}
+
 /* ------------------------------------------------------------- toolbar */
 
 .toolbar {
-  position: absolute;
-  top: 12px;
-  left: 16px;
-  right: 16px;
-  z-index: 10;
-  background: var(--surface);
-  backdrop-filter: blur(8px);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.12);
-  padding: 6px 14px;
-}
-
-.toolbar-inner {
   display: flex;
   gap: 18px;
   align-items: flex-start;
-}
-
-.ops {
-  display: flex;
-  gap: 18px;
-  align-items: flex-start;
+  padding: 4px 12px 6px;
+  background: var(--chrome);
+  border-bottom: 1px solid var(--border);
   overflow-x: auto;
   scrollbar-width: thin;
-  min-width: 0;
 }
 
 .group {
@@ -70,8 +89,15 @@ body {
   gap: 4px;
 }
 
+.group + .group {
+  padding-left: 18px;
+  margin-left: -9px;
+  border-left: 1px solid var(--border);
+}
+
 .group h2,
-.panel h3 {
+.panel h3,
+.dialog h3 {
   margin: 0;
   font-size: 0.65rem;
   font-weight: 700;
@@ -80,35 +106,31 @@ body {
   letter-spacing: 0.5px;
 }
 
-.panel h3 {
+.panel h3,
+.dialog h3 {
   margin-top: 16px;
   margin-bottom: 6px;
 }
 
-.status-group {
-  flex: 1 1 260px;
-  min-width: 240px;
-}
+/* ------------------------------------------------------------ status bar */
 
-.title-row {
+.statusbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-h1 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-  white-space: nowrap;
+  gap: 12px;
+  min-width: 0;
+  padding: 2px 8px;
+  background: var(--chrome);
+  border-top: 1px solid var(--border);
 }
 
 .status {
   display: block;
-  font-size: 0.78rem;
-  padding: 3px 8px;
-  border-radius: 6px;
+  flex: 0 1 auto;
+  max-width: 60%;
+  font-size: 0.75rem;
+  padding: 1px 8px;
+  border-radius: 4px;
   background: var(--primary-soft);
   color: #084298;
   min-height: 1.6em;
@@ -128,6 +150,8 @@ h1 {
 }
 
 .selection {
+  flex: 1 1 0;
+  min-width: 0;
   font-size: 0.72rem;
   color: var(--muted);
   min-height: 1.2em;
@@ -240,25 +264,27 @@ select {
   background: #fff;
 }
 
-/* --------------------------------------------------------------- canvas */
+/* ------------------------------------------------------------ workspace */
+
+.workspace {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  min-height: 0;
+}
 
 .canvas {
-  position: absolute;
-  top: calc(var(--toolbar-h) + 24px);
-  left: 16px;
-  right: 16px;
-  bottom: 16px;
-  z-index: 1;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
   background-color: var(--graph-bg, var(--canvas));
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
   background-image: radial-gradient(var(--grid-dot, rgba(0, 0, 0, 0.06)) 1px, transparent 0);
   background-size: 25px 25px;
 }
 
 .drop-hint {
   position: absolute;
-  inset: calc(var(--toolbar-h) + 24px) 16px 16px 16px;
+  inset: 8px;
   z-index: 5;
   display: grid;
   place-items: center;
@@ -276,23 +302,32 @@ select {
 
 /* ---------------------------------------------------------------- panel */
 
-.panel {
-  position: absolute;
-  top: 12px;
-  right: 16px;
-  bottom: 12px;
-  width: min(440px, calc(100vw - 32px));
-  z-index: 20;
-  display: flex;
-  flex-direction: column;
-  background: rgba(255, 255, 255, 0.98);
-  backdrop-filter: blur(8px);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.18);
+.resizer {
+  width: 5px;
+  cursor: col-resize;
+  background: var(--chrome);
+  border-left: 1px solid var(--border);
+  touch-action: none;
 }
 
-.panel[hidden] {
+.resizer:hover,
+.resizer:focus-visible,
+.resizer.dragging {
+  background: var(--primary-soft);
+  outline: none;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  width: var(--panel-w);
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+}
+
+.panel[hidden],
+.resizer[hidden] {
   display: none;
 }
 
@@ -301,7 +336,7 @@ select {
   align-items: center;
   justify-content: space-between;
   border-bottom: 1px solid var(--border);
-  padding: 6px 8px 0 8px;
+  padding: 4px 6px 0 6px;
 }
 
 .tabs {
@@ -315,7 +350,7 @@ select {
   border-bottom: 2px solid transparent;
   border-radius: 0;
   color: var(--muted);
-  padding: 6px 8px;
+  padding: 6px 10px;
 }
 
 .tabs button:hover {
@@ -326,6 +361,51 @@ select {
 .tabs button[aria-selected="true"] {
   color: var(--primary);
   border-bottom-color: var(--primary);
+}
+
+/* --------------------------------------------------------------- dialogs */
+
+.dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100dvh - 64px);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 40px rgba(15, 23, 42, 0.25);
+  color: var(--text);
+}
+
+.dialog.wide {
+  width: min(760px, calc(100vw - 32px));
+}
+
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.dialog::backdrop {
+  background: rgba(15, 23, 42, 0.25);
+}
+
+.dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 8px 8px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.dialog-head h2 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.dialog-body {
+  padding: 12px 16px 16px;
+  overflow-y: auto;
+  font-size: 0.85rem;
 }
 
 .tab {
@@ -494,31 +574,25 @@ kbd {
   border-radius: 50%;
 }
 
-@media (max-width: 900px) {
-  :root {
-    --toolbar-h: 118px;
+@media (max-width: 700px) {
+  /* No room for a docked panel: it floats over the graph instead. */
+  .resizer {
+    display: none;
   }
+  .panel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    width: min(100%, 360px);
+    border-left: 1px solid var(--border);
+    box-shadow: -8px 0 24px rgba(15, 23, 42, 0.15);
+  }
+  .menubar,
   .toolbar {
-    left: 8px;
-    right: 8px;
-    padding: 6px 8px;
-  }
-  .canvas {
-    left: 8px;
-    right: 8px;
-    bottom: 8px;
-  }
-}
-
-@media (max-width: 1100px) {
-  .toolbar-inner {
-    flex-direction: column-reverse;
-    align-items: stretch;
-    gap: 6px;
-  }
-  .status-group {
-    min-width: 0;
-    flex-basis: auto;
+    padding-left: 6px;
+    padding-right: 6px;
   }
 }
 
@@ -591,6 +665,12 @@ kbd {
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.context-menu-shortcut {
+  margin-left: 20px;
+  color: var(--muted);
+  font-size: 0.72rem;
 }
 
 .context-menu-arrow {

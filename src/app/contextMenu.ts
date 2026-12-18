@@ -4,7 +4,7 @@
 // scrolling the page, resizing the window, or close().
 
 export type MenuItem =
-  | { kind?: "item"; label: string; run: () => void; checked?: boolean; disabled?: boolean; swatch?: string; hint?: string }
+  | { kind?: "item"; label: string; run: () => void; checked?: boolean; disabled?: boolean; swatch?: string; hint?: string; shortcut?: string }
   | { kind: "submenu"; label: string; items: MenuItem[]; disabled?: boolean }
   | { kind: "input"; label: string; value: string; placeholder?: string; hint?: string; submit: (text: string) => void }
   | { kind: "header"; label: string }
@@ -14,11 +14,17 @@ export class ContextMenu {
   private menus: HTMLElement[] = [];
   private onKey = (e: KeyboardEvent) => this.key(e);
   private onOutside = (e: Event) => {
-    if (!this.menus.some((m) => m.contains(e.target as Node))) this.close();
+    const t = e.target as Node;
+    if (this.menus.some((m) => m.contains(t)) || this.ignore?.contains(t)) return;
+    this.close();
   };
   private onClose = () => this.close();
   /** Called after the menu closes, for any reason. */
   onClosed: () => void = () => {};
+  /** Clicks inside this element don't close the menu (a menu bar handles its own). */
+  ignore: Element | null = null;
+  /** ← or → on the top level, where there is no submenu to go into or back from. */
+  onArrowOut: ((dir: -1 | 1) => void) | null = null;
 
   get isOpen() {
     return this.menus.length > 0;
@@ -137,6 +143,12 @@ export class ContextMenu {
       btn.append(sw);
     }
     btn.append(label);
+    if (item.kind !== "submenu" && item.shortcut) {
+      const keys = document.createElement("span");
+      keys.className = "context-menu-shortcut";
+      keys.textContent = item.shortcut;
+      btn.append(keys);
+    }
 
     if (item.kind === "submenu") {
       btn.setAttribute("aria-haspopup", "menu");
@@ -215,15 +227,25 @@ export class ContextMenu {
       case "ArrowRight": {
         if (inInput) return;
         const btn = document.activeElement as HTMLButtonElement & { openSub?: () => HTMLElement | undefined };
-        if (btn.openSub) {
+        if (btn.openSub && !btn.disabled) {
           handled();
           btn.openSub();
           this.focusItem(this.menus[level + 1], 0);
+        } else if (this.onArrowOut && level <= 0) {
+          handled();
+          this.onArrowOut(1);
         }
         return;
       }
       case "ArrowLeft":
-        if (inInput || level <= 0) return;
+        if (inInput) return;
+        if (level <= 0) {
+          if (this.onArrowOut) {
+            handled();
+            this.onArrowOut(-1);
+          }
+          return;
+        }
         handled();
         {
           const owner = this.menus[level - 1].querySelector<HTMLElement>(".context-menu-item.open");
