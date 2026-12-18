@@ -1,5 +1,4 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import fixtures from "./fixtures/parity.json";
 import { initGraphSim } from "../src/core/graphsim";
 import { ClusterState } from "../src/core/clusterState";
 import { canonicalStabilizers } from "../src/core/stabilizer";
@@ -9,6 +8,65 @@ import { DECORATIONS, stabilizerGraph, type StabilizerGraph } from "../src/core/
 beforeAll(async () => {
   await initGraphSim();
 });
+
+// ------------------------------------------------------------ random scripts
+
+/** Small seeded PRNG (mulberry32), so failures can be reproduced. */
+function rng(seed: number) {
+  let a = seed >>> 0;
+  const next = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const int = (lo: number, hi: number) => lo + Math.floor(next() * (hi - lo + 1));
+  const pick = <T,>(xs: readonly T[]) => xs[Math.floor(next() * xs.length)];
+  const sample = (n: number, k: number) => {
+    const xs = [...Array(n).keys()];
+    for (let i = 0; i < k; i++) {
+      const j = i + Math.floor(next() * (n - i));
+      [xs[i], xs[j]] = [xs[j], xs[i]];
+    }
+    return xs.slice(0, k);
+  };
+  return { next, int, pick, sample };
+}
+
+const SINGLE = ["H", "S", "X", "Y", "Z", "S_DAG", "LCR", "LC"];
+const EDGE_EDITS = ["ADD_EDGE", "REMOVE_EDGE", "TOGGLE_EDGE"];
+
+/** A random script mixing gates, graph edits, measurements, fusions, duplication and removal. */
+function randomScript(seed: number): string {
+  const r = rng(seed);
+  let n = r.int(2, 9);
+  const lines = [`ADD_NODE ${[...Array(n).keys()].join(" ")}`];
+  for (let step = r.int(5, 60); step > 0; step--) {
+    const kind = r.next();
+    if (kind < 0.3) {
+      lines.push(`${r.pick(SINGLE)} ${r.sample(n, r.int(1, Math.min(3, n))).join(" ")}`);
+    } else if (kind < 0.5) {
+      lines.push(`${r.pick(["CZ", "CX"])} ${r.sample(n, 2).join(" ")}`);
+    } else if (kind < 0.7) {
+      lines.push(`${r.pick(EDGE_EDITS)} ${r.sample(n, 2).join(" ")}`);
+    } else if (kind < 0.85) {
+      lines.push(`M${r.pick(["X", "Y", "Z"])}[${r.int(0, 1)}] ${r.int(0, n - 1)}`);
+    } else if (kind < 0.92) {
+      lines.push(`FUSION_GATE[${r.pick(["XXZZ", "XZZX", "XYYZ"])}] ${r.sample(n, 2).join(" ")}`);
+    } else if (kind < 0.96 && n < 14) {
+      const qs = r.sample(n, r.int(1, Math.min(3, n))).sort((a, b) => a - b);
+      lines.push(`DUPLICATE ${qs.join(" ")}`);
+      n += qs.length;
+    } else if (n > 3) {
+      lines.push(`REMOVE_NODE ${r.int(0, n - 1)}`);
+      n--;
+    }
+  }
+  return lines.join("\n");
+}
+
+const RANDOM_SCRIPTS = Array.from({ length: 300 }, (_, seed) => randomScript(seed));
 
 // ------------------------------------------------------------ 2x2 complex matrices
 
@@ -121,7 +179,7 @@ describe("stabilizer graphs", () => {
     }
   });
 
-  it.each(fixtures.map((f, i) => [i, f.script] as const))("fixture %i: the drawn graph gives the same state", (_, script) => {
+  it.each(RANDOM_SCRIPTS.map((script, i) => [i, script] as const))("random script %i: the drawn graph gives the same state", (_, script) => {
     const s = ClusterState.fromString(script);
     const g = stabilizerGraph(s);
     const t = fromGraph(g);
