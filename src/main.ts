@@ -263,6 +263,26 @@ async function main() {
     $("#node-style-hint").hidden = style !== "stabilizer";
     $("#vop-style-hint").hidden = style !== "vop";
     $("#custom-section").hidden = style !== "custom";
+    // The stabilizer graph draws no VOP colours, and its labels are only the
+    // signs, with or without the index: hide what it doesn't use.
+    const stab = style === "stabilizer";
+    $("#vop-colors").hidden = stab;
+    const labelSelect = $<HTMLSelectElement>("#label-mode");
+    const names: Record<string, Record<NodeStyle, string>> = {
+      vop: { vop: "Vertex operator", custom: "Label, else vertex operator", stabilizer: "Signs only" },
+      index: { vop: "Qubit index", custom: "Qubit index", stabilizer: "Qubit index and sign" },
+      both: { vop: "Index and VOP", custom: "Label, index and VOP", stabilizer: "" },
+    };
+    for (const o of labelSelect.options) {
+      const text = names[o.value]?.[style];
+      if (text) o.text = text;
+      o.hidden = o.disabled = stab && !text;
+    }
+    const fallback: Record<string, LabelMode> = { both: "index", none: "vop" };
+    if (stab && fallback[labelSelect.value]) {
+      labelSelect.value = fallback[labelSelect.value];
+      view.labelMode = labelSelect.value as LabelMode;
+    }
     try {
       localStorage.setItem(NODE_STYLE_KEY, style);
     } catch {
