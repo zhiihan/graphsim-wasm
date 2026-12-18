@@ -317,6 +317,7 @@ async function main() {
   for (const [name, script] of Object.entries(EXAMPLES)) {
     const b = document.createElement("button");
     b.textContent = name;
+    b.title = `Load the ${name} example`;
     b.addEventListener("click", () => loadExample(script));
     examples.append(b);
   }
@@ -538,6 +539,7 @@ async function main() {
         const edit = document.createElement("button");
         edit.textContent = editing === st.id ? "Editing" : "Edit";
         edit.disabled = editing === st.id;
+        edit.title = `Edit the ${st.name} style`;
         edit.addEventListener("click", () => editStyle(st.id));
         row.append(pic, name, edit);
         return row;

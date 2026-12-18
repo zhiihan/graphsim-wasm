@@ -10,11 +10,11 @@
     <div class="app">
       <header class="menubar">
         <nav class="menus" role="menubar" aria-label="Main menu">
-          <button role="menuitem" data-menu="file" aria-haspopup="menu" aria-expanded="false">File</button>
-          <button role="menuitem" data-menu="edit" aria-haspopup="menu" aria-expanded="false">Edit</button>
-          <button role="menuitem" data-menu="view" aria-haspopup="menu" aria-expanded="false">View</button>
-          <button role="menuitem" data-menu="graph" aria-haspopup="menu" aria-expanded="false">Graph</button>
-          <button role="menuitem" data-menu="help" aria-haspopup="menu" aria-expanded="false">Help</button>
+          <button role="menuitem" data-menu="file" title="Open, import, export and share" aria-haspopup="menu" aria-expanded="false">File</button>
+          <button role="menuitem" data-menu="edit" title="Undo, copy, paste and select qubits" aria-haspopup="menu" aria-expanded="false">Edit</button>
+          <button role="menuitem" data-menu="view" title="Drawing, colours and layout" aria-haspopup="menu" aria-expanded="false">View</button>
+          <button role="menuitem" data-menu="graph" title="Transforms, local complementation, nodes and edges" aria-haspopup="menu" aria-expanded="false">Graph</button>
+          <button role="menuitem" data-menu="help" title="Help, shortcuts, documentation and version" aria-haspopup="menu" aria-expanded="false">Help</button>
         </nav>
         <button id="toggle-panel" class="icon panel-toggle" title="Format panel (Ctrl+Shift+P)" aria-label="Format panel" aria-controls="panel" aria-pressed="true">
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" /><rect x="9.5" y="3" width="4.5" height="10" fill="currentColor" /></svg>
@@ -96,7 +96,7 @@
             <button data-op="remove-node" title="Delete selected qubits (Backspace)">Delete node</button>
             <button data-op="duplicate" title="Copy the selection (Ctrl+C, Ctrl+V)">Copy</button>
             <button data-op="LC" title="Local complementation (W)">LC</button>
-            <button data-op="LCR" title="Local complementation with compensating Cliffords: same state, new graph">LC rewrite</button>
+            <button data-op="LCR" title="Local complementation with compensating Cliffords: same state, new graph (Q)">LC rewrite</button>
           </div>
         </section>
       </div>
@@ -108,10 +108,10 @@
         <aside id="panel" class="panel" aria-label="Format panel">
           <div class="panel-head">
             <nav class="tabs" role="tablist">
-              <button role="tab" data-tab="state" aria-selected="true">State</button>
-              <button role="tab" data-tab="view" aria-selected="false">View</button>
-              <button role="tab" data-tab="styles" id="styles-tab" aria-selected="false">Styles</button>
-              <button role="tab" data-tab="groups" aria-selected="false">Groups</button>
+              <button role="tab" data-tab="state" title="Each qubit's VOP and stabilizer" aria-selected="true">State</button>
+              <button role="tab" data-tab="view" title="Drawing style, layout and colours" aria-selected="false">View</button>
+              <button role="tab" data-tab="styles" id="styles-tab" title="Named node styles and labels" aria-selected="false">Styles</button>
+              <button role="tab" data-tab="groups" title="Groups of qubits that move together" aria-selected="false">Groups</button>
             </nav>
             <button id="close-panel" class="icon" aria-label="Close the format panel" title="Close (Ctrl+Shift+P)">✕</button>
           </div>
@@ -143,7 +143,7 @@
                   <option value="tree">Tree</option>
                   <option value="rings">Rings by distance from the centre</option>
                 </select>
-                <button id="run-layout">Apply</button>
+                <button id="run-layout" title="Arrange the nodes with this layout">Apply</button>
               </span>
             </label>
             <label class="check"><input type="checkbox" id="snap-grid" /> Snap nodes to grid when dragging</label>
@@ -175,12 +175,12 @@
               <label class="field">Label <input type="text" id="style-label" maxlength="12" spellcheck="false" placeholder="keep the normal label" /></label>
               <p class="hint">In a label, <code>{i}</code> is the qubit index.</p>
               <div class="buttons">
-                <button id="style-select-qubits">Select its qubits</button>
-                <button id="style-delete" class="danger">Delete style</button>
-                <button id="style-done" class="primary">Done</button>
+                <button id="style-select-qubits" title="Select every qubit with this style">Select its qubits</button>
+                <button id="style-delete" class="danger" title="Delete this style; its qubits go back to the normal look">Delete style</button>
+                <button id="style-done" class="primary" title="Close the style editor">Done</button>
               </div>
             </div>
-            <div class="buttons"><button id="style-add">+ New style</button></div>
+            <div class="buttons"><button id="style-add" title="Create a new named style">+ New style</button></div>
             <h3>Selected qubits</h3>
             <label class="field">Style
               <select id="qubit-style" disabled></select>
@@ -188,8 +188,8 @@
             <label class="field">Own label
               <span class="inline-row">
                 <input type="text" id="qubit-label" maxlength="12" spellcheck="false" placeholder="e.g. q{i}" disabled />
-                <button id="qubit-label-apply" disabled>Apply</button>
-                <button id="qubit-label-clear" disabled>Clear</button>
+                <button id="qubit-label-apply" title="Give the selected qubits this label (Enter)" disabled>Apply</button>
+                <button id="qubit-label-clear" title="Remove the selected qubits' own labels" disabled>Clear</button>
               </span>
             </label>
           </section>
@@ -232,15 +232,15 @@
     </div>
 
     <dialog id="dialog-load" class="dialog" aria-labelledby="dialog-load-title">
-      <div class="dialog-head"><h2 id="dialog-load-title">Load script</h2><button class="icon" data-close aria-label="Close">✕</button></div>
+      <div class="dialog-head"><h2 id="dialog-load-title">Load script</h2><button class="icon" data-close aria-label="Close" title="Close (Esc)">✕</button></div>
       <div class="dialog-body">
         <p class="hint">A script in the text format (one operation per line) or a JSON file exported from this app or the Python app.</p>
         <textarea id="load-input" rows="9" spellcheck="false" placeholder="ADD_NODE 0 1 2 3&#10;CZ 0 1 1 2 2 3&#10;MX[0] 1"></textarea>
         <div class="buttons">
-          <button id="load-button" class="primary">Load</button>
-          <label class="button">Open file…<input id="file-input" type="file" accept=".json,.txt,text/plain,application/json" hidden /></label>
+          <button id="load-button" class="primary" title="Replace the graph with this script">Load</button>
+          <label class="button" title="Load a script or JSON file, replacing the graph">Open file…<input id="file-input" type="file" accept=".json,.txt,text/plain,application/json" hidden /></label>
           <label class="button" title="Add the graph in a JSON file to this one, as a group">Import JSON…<input id="import-input" type="file" accept=".json,application/json" hidden /></label>
-          <button id="reset-button" class="danger">Reset</button>
+          <button id="reset-button" class="danger" title="Clear the graph (you can undo this)">Reset</button>
         </div>
         <h3>Examples</h3>
         <div class="buttons" id="examples"></div>
@@ -248,20 +248,20 @@
     </dialog>
 
     <dialog id="dialog-log" class="dialog" aria-labelledby="dialog-log-title">
-      <div class="dialog-head"><h2 id="dialog-log-title">Move log</h2><button class="icon" data-close aria-label="Close">✕</button></div>
+      <div class="dialog-head"><h2 id="dialog-log-title">Move log</h2><button class="icon" data-close aria-label="Close" title="Close (Esc)">✕</button></div>
       <div class="dialog-body">
         <p class="hint">Every operation in the text format. Load it again to reproduce the state.</p>
         <textarea id="log-output" rows="16" readonly spellcheck="false"></textarea>
         <div class="buttons">
-          <button id="copy-log">Copy</button>
-          <button id="log-to-input">Edit as script</button>
-          <button id="copy-link">Copy share link</button>
+          <button id="copy-log" title="Copy the move log to the clipboard">Copy</button>
+          <button id="log-to-input" title="Open the log in the Load script dialog to edit and rerun it">Edit as script</button>
+          <button id="copy-link" title="Copy a link that opens this drawing">Copy share link</button>
         </div>
       </div>
     </dialog>
 
     <dialog id="dialog-help" class="dialog wide" aria-labelledby="dialog-help-title">
-      <div class="dialog-head"><h2 id="dialog-help-title">Help</h2><button class="icon" data-close aria-label="Close">✕</button></div>
+      <div class="dialog-head"><h2 id="dialog-help-title">Help</h2><button class="icon" data-close aria-label="Close" title="Close (Esc)">✕</button></div>
       <div class="dialog-body">
         <p>Click a qubit to select it; drag on the background to box-select (Shift-drag adds; on touch screens, long-press then drag). Ctrl/⌘-click adds one qubit. Right- or middle-drag pans the view. Two-qubit gates and fusions use pairs in the order you selected them. Press <kbd>G</kbd> to group the selection: click a group's box to select its qubits, or drag it to move them together.</p>
         <table class="keys">
@@ -311,11 +311,11 @@
     </dialog>
 
     <dialog id="dialog-version" class="dialog" aria-labelledby="dialog-version-title">
-      <div class="dialog-head"><h2 id="dialog-version-title">Version</h2><button class="icon" data-close aria-label="Close">✕</button></div>
+      <div class="dialog-head"><h2 id="dialog-version-title">Version</h2><button class="icon" data-close aria-label="Close" title="Close (Esc)">✕</button></div>
       <div class="dialog-body">
         <p class="hint">This build of GraphSim-Web and the GraphSim simulator compiled into it. Copy these details into a bug report.</p>
         <table class="keys version-table"><tbody id="version-rows"></tbody></table>
-        <div class="buttons"><button id="copy-version">Copy</button></div>
+        <div class="buttons"><button id="copy-version" title="Copy the version details to the clipboard">Copy</button></div>
       </div>
     </dialog>
 
