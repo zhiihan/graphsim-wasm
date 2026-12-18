@@ -996,8 +996,7 @@ async function main() {
     graph: () => {
       const nq = view.selectedQubits.length;
       const edgesOk = nq >= 2 || (nq === 0 && view.selectedEdges.length > 0);
-      const st = session.state;
-      const empty = st.numNodes === 0;
+      const empty = session.state.numNodes === 0;
       return [
         {
           kind: "submenu",
@@ -1007,13 +1006,11 @@ async function main() {
             {
               label: "Reduced form",
               hint: "Rewrite the graph so every VOP is IA, ZA, YB, XB, YC or XC and no edge joins two YC/XC qubits. Same state.",
-              checked: !empty && st.isReduced,
               run: () => apply({ kind: "transform", form: "reduced" }),
             },
             {
               label: "Canonical form",
               hint: "Rewrite the graph into the one standard form of its state (Hsieh, Lim and Wang, arXiv:2109.10210). Same state.",
-              checked: !empty && st.isCanonical,
               run: () => apply({ kind: "transform", form: "canonical" }),
             },
           ],
