@@ -28,6 +28,17 @@ describe("ClusterState", () => {
     expect(s.vertexOperators).toEqual(["IA", "YB", "YC"]);
   });
 
+  it("applies √X, √Y and their inverses as exp(∓iπ/4 P)", () => {
+    // VOPs from the Gates column of the vertex operator table (src/core/clifford.ts).
+    const s = ClusterState.fromString("ADD_NODE 0 1 2 3\nSQRT_X 0\nSQRT_X_DAG 1\nSQRT_Y 2\nSQRT_Y_DAG 3");
+    expect(s.vertexOperators).toEqual(["ZD", "YD", "XC", "ZC"]);
+    // |+> is fixed by √X±, √Y sends X to -Z and √Y† sends it to +Z.
+    expect(s.stabilizers).toEqual(["+XIII", "+IXII", "-IIZI", "+IIIZ"]);
+    // Each gate twice is the Pauli, and each gate undoes its inverse.
+    const t = ClusterState.fromString("ADD_NODE 0 1 2 3\nCZ 0 1 1 2 2 3\nSQRT_X 0 0 1\nSQRT_Y 2 2 3\nSQRT_X_DAG 1\nSQRT_Y_DAG 3");
+    expect(t.vertexOperators).toEqual(["XA", "IA", "YA", "IA"]);
+  });
+
   it("measures with a random outcome when none is forced (MZ without [0]/[1])", () => {
     const s = ClusterState.fromString("ADD_NODE 0 1\nCZ 0 1\nMZ 0");
     expect(s.numNodes).toBe(2);
