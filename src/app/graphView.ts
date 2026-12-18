@@ -35,7 +35,15 @@ interface NodeData {
 const CLICK_SLOP = 4;
 const NODE_SIZE = 34;
 
-const GRID = 25;
+/**
+ * Grid step in graph units, as in draw.io: a minor line every 10 units and a
+ * major line every 4 minor lines. Snapping uses the minor step, so a snapped
+ * node centre always sits on a drawn line crossing.
+ */
+const GRID = 10;
+const GRID_MAJOR_EVERY = 4;
+/** Below this many screen pixels between minor lines, draw coarser lines (like draw.io). */
+const GRID_MIN_PX = 8;
 
 export class GraphView {
   readonly cy: Core;
@@ -77,6 +85,8 @@ export class GraphView {
     this.enableMouseDragModes(container);
     this.enableLongPressBoxSelect(container);
     this.enableTooltips(container);
+    this.cy.on("viewport resize", () => this.drawGrid(container));
+    this.drawGrid(container);
 
     this.cy.on("select", "node", (e) => {
       const q = Number(e.target.id());
@@ -99,6 +109,24 @@ export class GraphView {
       }
       this.session().setPosition(Number(node.id()), pos);
     });
+  }
+
+  /**
+   * Moves and scales the background grid with the camera, so its lines stay
+   * on graph coordinates that are multiples of GRID. When zoomed far out, the
+   * minor step is multiplied by 4 until lines are at least GRID_MIN_PX apart.
+   */
+  private drawGrid(container: HTMLElement) {
+    const zoom = this.cy.zoom();
+    const pan = this.cy.pan();
+    let minor = GRID * zoom;
+    while (minor < GRID_MIN_PX) minor *= GRID_MAJOR_EVERY;
+    const major = minor * GRID_MAJOR_EVERY;
+    const s = container.style;
+    s.setProperty("--grid-minor", `${minor}px`);
+    s.setProperty("--grid-major", `${major}px`);
+    s.setProperty("--grid-x", `${pan.x}px`);
+    s.setProperty("--grid-y", `${pan.y}px`);
   }
 
   /**

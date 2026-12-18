@@ -278,8 +278,23 @@ select {
   min-width: 0;
   min-height: 0;
   background-color: var(--graph-bg, var(--canvas));
-  background-image: radial-gradient(var(--grid-dot, rgba(0, 0, 0, 0.06)) 1px, transparent 0);
-  background-size: 25px 25px;
+  /* draw.io-style grid: faint minor lines with a stronger line every 4th.
+     GraphView sets the step and offset from the camera's zoom and pan. */
+  --grid-minor: 10px;
+  --grid-major: 40px;
+  --grid-x: 0px;
+  --grid-y: 0px;
+  background-image:
+    linear-gradient(to right, var(--grid-major-line, rgba(0, 0, 0, 0.1)) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-major-line, rgba(0, 0, 0, 0.1)) 1px, transparent 1px),
+    linear-gradient(to right, var(--grid-minor-line, rgba(0, 0, 0, 0.05)) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-minor-line, rgba(0, 0, 0, 0.05)) 1px, transparent 1px);
+  background-size:
+    var(--grid-major) var(--grid-major),
+    var(--grid-major) var(--grid-major),
+    var(--grid-minor) var(--grid-minor),
+    var(--grid-minor) var(--grid-minor);
+  background-position: var(--grid-x) var(--grid-y);
 }
 
 .drop-hint {
