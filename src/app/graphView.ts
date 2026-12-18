@@ -36,11 +36,12 @@ const CLICK_SLOP = 4;
 const NODE_SIZE = 34;
 
 /**
- * Grid step in graph units, as in draw.io: a minor line every 10 units and a
- * major line every 4 minor lines. Snapping uses the minor step, so a snapped
- * node centre always sits on a drawn line crossing.
+ * Grid step in graph units: a minor line every 20 units, so a node is about
+ * 1.7 cells wide, and a major line every 4 minor lines, as in draw.io.
+ * Snapping uses the minor step, so a snapped node centre always sits on a
+ * drawn line crossing.
  */
-const GRID = 10;
+const GRID = 20;
 const GRID_MAJOR_EVERY = 4;
 /** Below this many screen pixels between minor lines, draw coarser lines (like draw.io). */
 const GRID_MIN_PX = 8;
