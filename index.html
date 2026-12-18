@@ -258,10 +258,10 @@
         </table>
         <details class="clifford">
           <summary>Vertex operator table (IA to ZF)</summary>
-          <p class="hint">Names as in S. Anders' thesis (Section 2.2, Table 2.1). <b>Gates</b> writes each operator with at most two Pauli gates or quarter turns about a Pauli axis, with √P = exp(−iπ/4&thinsp;P), so √Z = S = diag(1, i) and √X = HSH. <b>H, S</b> is the shortest word in H and S alone. Both are products of matrices read left to right, so HS applies S first, up to a global phase. <b>X, Y, Z →</b> is U&thinsp;P&thinsp;U†. <b>Stabilizer graph</b> lists what the VOP changes in the drawing of the plain graph state, where every node is solid with no loop and no sign: a colour swap is H, a loop is S, a sign flip is Z and a neighbour sign flip is X. D and F have no such form, so they start with a local complementation at the qubit, which toggles the edges among its neighbours and gives each neighbour an S before its own VOP; the changes after it are those of the qubit's new VOP.</p>
+          <p class="hint">Names as in S. Anders' thesis (Section 2.2, Table 2.1). <b>Gates</b> writes each operator with at most two Pauli gates or quarter turns about a Pauli axis, with √P = exp(−iπ/4&thinsp;P), so √Z = S = diag(1, i) and √X = HSH. <b>H, S</b> is the shortest word in H and S alone. Both are products of matrices read left to right, so HS applies S first, up to a global phase. <b>X, Y, Z →</b> is U&thinsp;P&thinsp;U†. <b>Graph transformation</b> lists what the VOP changes in the stabilizer-graph drawing of the plain graph state, where every node is solid with no loop and no sign: a colour swap is H, a loop is S, a sign flip is Z and a neighbour sign flip is X. D and F have no such form, so they start with a local complementation at the qubit, which toggles the edges among its neighbours and gives each neighbour an S before its own VOP; the changes after it are those of the qubit's new VOP.</p>
           <div class="table-wrap">
             <table id="clifford-table">
-              <thead><tr><th>VOP</th><th>Gates</th><th>H, S</th><th>X →</th><th>Y →</th><th>Z →</th><th>Stabilizer graph</th></tr></thead>
+              <thead><tr><th>VOP</th><th>Gates</th><th>H, S</th><th>X →</th><th>Y →</th><th>Z →</th><th>Graph transformation</th></tr></thead>
               <tbody></tbody>
             </table>
           </div>
