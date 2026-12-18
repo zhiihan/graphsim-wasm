@@ -25,7 +25,7 @@ const short = (sha: string) => sha.slice(0, 7);
 /** The rows of Help > Version: this app's build, then the GraphSim it runs. */
 export function versionRows(userAgent = ""): VersionRow[] {
   const app = __BUILD_INFO__;
-  const rows: VersionRow[] = [{ label: "Cluster Sim", value: app.version }];
+  const rows: VersionRow[] = [{ label: "GraphSim-WASM", value: app.version }];
   rows.push(
     app.commit
       ? {

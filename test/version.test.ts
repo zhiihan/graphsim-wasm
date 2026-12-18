@@ -6,7 +6,7 @@ describe("Help > Version", () => {
   it("lists this build and the GraphSim it runs", () => {
     const rows = versionRows("TestBrowser/1.0");
     const byLabel = Object.fromEntries(rows.map((r) => [r.label, r]));
-    expect(byLabel["Cluster Sim"].value).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(byLabel["GraphSim-WASM"].value).toMatch(/^\d+\.\d+\.\d+$/);
     expect(byLabel["Built"].value).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d UTC$/);
     expect(byLabel[`GraphSim (${graphsim.package})`].value).toBe(graphsim.version);
     expect(byLabel["GraphSim commit"].href).toBe(`https://github.com/zhiihan/GraphSim/commit/${graphsim.commit}`);
