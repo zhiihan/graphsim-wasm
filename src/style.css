@@ -4,10 +4,66 @@
 
 :root {
   --panel-w: 320px;
+  /* One type scale for the whole app, on Bootstrap's system font stack:
+     13px for everything you read or click, 12px for secondary and dense text
+     (hints, tables, status bar), 11px for uppercase captions, 15px for dialog
+     titles. Bootstrap's own sizes are mapped onto these below. */
+  --app-font-xs: 0.6875rem;
+  --app-font-sm: 0.75rem;
+  --app-font: 0.8125rem;
+  --app-font-lg: 0.9375rem;
+  --bs-body-font-size: var(--app-font);
+  --bs-body-line-height: 1.4;
 }
 
 body {
   overflow: hidden;
+}
+
+/* Bootstrap's small controls, made compact and set in the base size. */
+.btn-sm,
+.btn-group-sm > .btn {
+  --bs-btn-padding-y: 0.125rem;
+  --bs-btn-padding-x: 0.5rem;
+  --bs-btn-font-size: var(--app-font);
+  --bs-btn-line-height: 1.35;
+  --bs-btn-border-radius: var(--bs-border-radius-sm);
+}
+
+.form-select-sm,
+.form-control-sm {
+  min-height: 0;
+  padding-top: 0.125rem;
+  padding-bottom: 0.125rem;
+  font-size: var(--app-font);
+  line-height: 1.35;
+  border-radius: var(--bs-border-radius-sm);
+}
+
+.form-select-sm {
+  padding-left: 0.5rem;
+  padding-right: 1.75rem;
+  background-position: right 0.375rem center;
+}
+
+.form-control-sm {
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+
+.form-text,
+.small,
+small {
+  font-size: var(--app-font-sm);
+}
+
+.modal-title {
+  font-size: var(--app-font-lg);
+  font-weight: 600;
+}
+
+kbd {
+  font-size: var(--app-font-xs);
 }
 
 .app {
@@ -20,8 +76,8 @@ body {
 
 /* Small uppercase captions for toolbar groups and panel sections. */
 .section-title {
-  margin: 0 0 0.25rem;
-  font-size: 0.6875rem;
+  margin: 0 0 0.125rem;
+  font-size: var(--app-font-xs);
   font-weight: 600;
   line-height: 1.2;
   letter-spacing: 0.04em;
@@ -30,7 +86,7 @@ body {
 }
 
 h3.section-title {
-  margin: 1.25rem 0 0.5rem;
+  margin: 1rem 0 0.375rem;
 }
 
 .tab > h3.section-title:first-child {
@@ -71,7 +127,7 @@ h3.section-title {
 
 .menubar-btn {
   --bs-btn-padding-y: 0.125rem;
-  --bs-btn-padding-x: 0.625rem;
+  --bs-btn-padding-x: 0.5625rem;
   --bs-btn-color: var(--bs-body-color);
   --bs-btn-hover-bg: var(--bs-secondary-bg);
   --bs-btn-active-bg: var(--bs-secondary-bg);
@@ -90,9 +146,9 @@ h3.section-title {
 
 .toolbar {
   display: flex;
-  gap: 1rem;
+  gap: 0.875rem;
   align-items: flex-start;
-  padding: 0.375rem 0.75rem 0.5rem;
+  padding: 0.25rem 0.75rem 0.375rem;
   overflow-x: auto;
   scrollbar-width: thin;
 }
@@ -105,7 +161,7 @@ h3.section-title {
 }
 
 .group + .group {
-  padding-left: 1rem;
+  padding-left: 0.875rem;
   border-left: var(--bs-border-width) solid var(--bs-border-color);
 }
 
@@ -113,6 +169,11 @@ h3.section-title {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem;
+}
+
+/* Button groups keep their natural width instead of stretching to the group's. */
+.group > .btn-group {
+  align-self: flex-start;
 }
 
 .buttons.grid4 {
@@ -125,23 +186,8 @@ h3.section-title {
   white-space: nowrap;
 }
 
-/* The toolbar is a dense ribbon: one step smaller than Bootstrap's -sm. */
-.toolbar .btn-sm {
-  --bs-btn-padding-y: 0.1875rem;
-  --bs-btn-padding-x: 0.5rem;
-  --bs-btn-font-size: 0.8125rem;
-}
-
-.toolbar .form-select-sm {
-  padding-top: 0.1875rem;
-  padding-bottom: 0.1875rem;
-  font-size: 0.8125rem;
-}
-
 .toolbar label.inline {
   color: var(--bs-secondary-color);
-  font-weight: 400 !important;
-  font-size: 0.8125rem;
 }
 
 .inline-row {
@@ -177,7 +223,7 @@ label.inline .form-select {
   max-width: 60%;
   min-height: 1.6em;
   padding: 0.0625rem 0.5rem;
-  font-size: 0.75rem;
+  font-size: var(--app-font-sm);
   border: var(--bs-border-width) solid var(--bs-primary-border-subtle);
   border-radius: var(--bs-border-radius-sm);
   background: var(--bs-primary-bg-subtle);
@@ -203,7 +249,7 @@ label.inline .form-select {
   flex: 1 1 0;
   min-width: 0;
   min-height: 1.2em;
-  font-size: 0.75rem;
+  font-size: var(--app-font-sm);
   color: var(--bs-secondary-color);
   white-space: nowrap;
   overflow: hidden;
@@ -284,7 +330,7 @@ label.inline .form-select {
   width: var(--panel-w);
   min-width: 0;
   min-height: 0;
-  font-size: 0.875rem;
+  font-size: var(--app-font);
 }
 
 .panel[hidden],
@@ -301,20 +347,20 @@ label.inline .form-select {
 }
 
 .panel-head .btn-close {
-  font-size: 0.75rem;
+  font-size: var(--app-font-sm);
 }
 
 .tabs {
-  --bs-nav-link-padding-y: 0.625rem;
-  --bs-nav-link-font-size: 0.875rem;
-  --bs-nav-underline-gap: 0.875rem;
+  --bs-nav-link-padding-y: 0.375rem;
+  --bs-nav-link-font-size: var(--app-font);
+  --bs-nav-underline-gap: 0.75rem;
   flex-wrap: nowrap;
   overflow-x: auto;
 }
 
 .tab {
   flex: 1;
-  padding: 0.875rem 1rem;
+  padding: 0.75rem 0.875rem;
   overflow-y: auto;
 }
 
@@ -324,7 +370,7 @@ label.inline .form-select {
 
 .field {
   display: block;
-  margin-bottom: 0.875rem;
+  margin-bottom: 0.75rem;
   font-weight: 600;
 }
 
@@ -336,16 +382,17 @@ label.inline .form-select {
 }
 
 .hint {
-  margin: 0 0 0.75rem;
+  margin: 0 0 0.625rem;
+  line-height: 1.35;
 }
 
 .form-check {
-  margin-bottom: 0.875rem;
+  margin-bottom: 0.75rem;
 }
 
 .form-control-color.form-control-sm {
-  width: 2rem;
-  height: calc(1.5em + 0.5rem + 2px);
+  width: 1.75rem;
+  height: calc(1.35em + 0.25rem + 2px);
   padding: 0.125rem;
 }
 
@@ -362,7 +409,7 @@ label.inline .form-select {
   --bs-modal-border-radius: var(--bs-border-radius-lg);
   --bs-modal-inner-border-radius: calc(var(--bs-border-radius-lg) - var(--bs-border-width));
   --bs-modal-padding: 1rem;
-  --bs-modal-header-padding: 1rem 1rem;
+  --bs-modal-header-padding: 0.625rem 0.75rem 0.625rem 1rem;
   --bs-modal-header-border-color: var(--bs-border-color);
   --bs-modal-header-border-width: var(--bs-border-width);
   --bs-modal-title-line-height: 1.5;
@@ -399,12 +446,12 @@ label.inline .form-select {
 }
 
 .dialog textarea {
-  font-size: 0.8125rem;
+  font-size: var(--app-font);
   margin-bottom: 0.75rem;
 }
 
 pre {
-  font-size: 0.8125rem;
+  font-size: var(--app-font);
 }
 
 /* ---------------------------------------------------------------- tables */
@@ -416,7 +463,7 @@ pre {
 .panel .table,
 .dialog .table {
   --bs-table-bg: transparent;
-  font-size: 0.8125rem;
+  font-size: var(--app-font-sm);
 }
 
 #state-table td:nth-child(2),
@@ -473,13 +520,13 @@ details.clifford summary {
   grid-template-columns: repeat(2, 1fr);
   gap: 0.25rem 0.75rem;
   margin-bottom: 0.75rem;
-  font-size: 0.75rem;
+  font-size: var(--app-font-sm);
 }
 
 .swatches.legend {
   grid-template-columns: repeat(6, 1fr);
   font-family: var(--bs-font-monospace);
-  font-size: 0.6875rem;
+  font-size: var(--app-font-xs);
 }
 
 .swatches label {
@@ -541,8 +588,8 @@ details.clifford summary {
 /* The menu bar's menus and the right-click menu are Bootstrap dropdown menus
    placed by ContextMenu at the pointer. */
 .context-menu {
-  --bs-dropdown-font-size: 0.875rem;
-  --bs-dropdown-item-padding-y: 0.25rem;
+  --bs-dropdown-font-size: var(--app-font);
+  --bs-dropdown-item-padding-y: 0.1875rem;
   --bs-dropdown-item-padding-x: 0.75rem;
   --bs-dropdown-header-padding-x: 0.75rem;
   position: fixed;
@@ -595,7 +642,7 @@ details.clifford summary {
 .context-menu-shortcut {
   margin-left: 1.25rem;
   color: var(--bs-secondary-color);
-  font-size: 0.75rem;
+  font-size: var(--app-font-sm);
 }
 
 .dropdown-item:active .context-menu-shortcut {
@@ -604,7 +651,7 @@ details.clifford summary {
 
 .context-menu-arrow {
   margin-left: 0.75rem;
-  font-size: 0.75rem;
+  font-size: var(--app-font-sm);
 }
 
 .context-menu-input {
@@ -615,7 +662,7 @@ details.clifford summary {
 
 .context-menu-input small {
   color: var(--bs-secondary-color);
-  font-size: 0.75rem;
+  font-size: var(--app-font-sm);
 }
 
 /* ---------------------------------------------------------- styles list */
@@ -641,7 +688,7 @@ details.clifford summary {
 
 .style-count {
   color: var(--bs-secondary-color);
-  font-size: 0.75rem;
+  font-size: var(--app-font-sm);
 }
 
 .style-editor {
@@ -676,7 +723,7 @@ details.clifford summary {
 /* -------------------------------------------------------------- tooltips */
 
 .tooltip {
-  --bs-tooltip-font-size: 0.8125rem;
+  --bs-tooltip-font-size: var(--app-font);
   --bs-tooltip-max-width: 280px;
   pointer-events: none;
 }
@@ -689,5 +736,13 @@ details.clifford summary {
 }
 
 .tab .buttons {
-  margin-bottom: 0.875rem;
+  margin-bottom: 0.75rem;
+}
+
+.context-menu .dropdown-header {
+  font-size: var(--app-font-sm);
+}
+
+.style-editor.card-body {
+  padding: 0.75rem;
 }

@@ -31,7 +31,7 @@
         </section>
         <section class="group">
           <h2 class="section-title">Measure</h2>
-          <label class="inline small fw-semibold">Outcome
+          <label class="inline">Outcome
             <select class="form-select form-select-sm" id="measure-force" title="Outcome to force when it is random">
               <option value="0">Force 0</option>
               <option value="1">Force 1</option>
@@ -48,14 +48,14 @@
         <section class="group">
           <h2 class="section-title">Fusion</h2>
           <div class="inline-row">
-            <label class="inline small fw-semibold">Mode
+            <label class="inline">Mode
               <select class="form-select form-select-sm" id="fusion-mode">
                 <option value="success">Success</option>
                 <option value="failure">Failure</option>
                 <option value="random">Random</option>
               </select>
             </label>
-            <label class="inline small fw-semibold">Force
+            <label class="inline">Force
               <select class="form-select form-select-sm" id="fusion-force" title="Outcomes for the two qubits">
                 <option value="0">00</option>
                 <option value="1">01</option>
@@ -232,7 +232,7 @@
     </div>
 
     <dialog id="dialog-load" class="dialog modal-content shadow" aria-labelledby="dialog-load-title">
-      <div class="modal-header"><h2 class="modal-title fs-5" id="dialog-load-title">Load script</h2><button type="button" class="btn-close" data-close aria-label="Close" title="Close (Esc)"></button></div>
+      <div class="modal-header"><h2 class="modal-title" id="dialog-load-title">Load script</h2><button type="button" class="btn-close" data-close aria-label="Close" title="Close (Esc)"></button></div>
       <div class="modal-body">
         <p class="hint form-text">A script in the text format (one operation per line) or a JSON file exported from this app or the Python app.</p>
         <textarea class="form-control font-monospace" id="load-input" rows="9" spellcheck="false" placeholder="ADD_NODE 0 1 2 3&#10;CZ 0 1 1 2 2 3&#10;MX[0] 1"></textarea>
@@ -248,7 +248,7 @@
     </dialog>
 
     <dialog id="dialog-log" class="dialog modal-content shadow" aria-labelledby="dialog-log-title">
-      <div class="modal-header"><h2 class="modal-title fs-5" id="dialog-log-title">Move log</h2><button type="button" class="btn-close" data-close aria-label="Close" title="Close (Esc)"></button></div>
+      <div class="modal-header"><h2 class="modal-title" id="dialog-log-title">Move log</h2><button type="button" class="btn-close" data-close aria-label="Close" title="Close (Esc)"></button></div>
       <div class="modal-body">
         <p class="hint form-text">Every operation in the text format. Load it again to reproduce the state.</p>
         <textarea class="form-control font-monospace" id="log-output" rows="16" readonly spellcheck="false"></textarea>
@@ -261,7 +261,7 @@
     </dialog>
 
     <dialog id="dialog-help" class="dialog wide modal-content shadow" aria-labelledby="dialog-help-title">
-      <div class="modal-header"><h2 class="modal-title fs-5" id="dialog-help-title">Help</h2><button type="button" class="btn-close" data-close aria-label="Close" title="Close (Esc)"></button></div>
+      <div class="modal-header"><h2 class="modal-title" id="dialog-help-title">Help</h2><button type="button" class="btn-close" data-close aria-label="Close" title="Close (Esc)"></button></div>
       <div class="modal-body">
         <p>Click a qubit to select it; drag on the background to box-select (Shift-drag adds; on touch screens, long-press then drag). Ctrl/⌘-click adds one qubit. Right- or middle-drag pans the view. Two-qubit gates and fusions use pairs in the order you selected them. Press <kbd>G</kbd> to group the selection: click a group's box to select its qubits, or drag it to move them together.</p>
         <table class="keys table table-sm table-borderless">
@@ -311,7 +311,7 @@
     </dialog>
 
     <dialog id="dialog-version" class="dialog modal-content shadow" aria-labelledby="dialog-version-title">
-      <div class="modal-header"><h2 class="modal-title fs-5" id="dialog-version-title">Version</h2><button type="button" class="btn-close" data-close aria-label="Close" title="Close (Esc)"></button></div>
+      <div class="modal-header"><h2 class="modal-title" id="dialog-version-title">Version</h2><button type="button" class="btn-close" data-close aria-label="Close" title="Close (Esc)"></button></div>
       <div class="modal-body">
         <p class="hint form-text">This build of GraphSim-Web and the GraphSim simulator compiled into it. Copy these details into a bug report.</p>
         <table class="keys version-table table table-sm table-borderless"><tbody id="version-rows"></tbody></table>
