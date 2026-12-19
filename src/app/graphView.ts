@@ -2,10 +2,10 @@
 // selection in click order, and writes dragged positions back.
 
 import cytoscape, { type Core, type NodeSingular } from "cytoscape";
-import type { Position, Session } from "./session";
+import type { Position } from "./sessionData";
+import type { RemoteSession } from "./remoteSession";
 import { layout, type LayoutName } from "./layouts";
 import { cloneTheme, DEFAULT_PRESET, PRESETS, textColorOn, ZX_COLORS, type Theme } from "./palette";
-import { stabilizerGraph } from "../core/stabilizerGraph";
 import { cytoscapeShape, expandLabel, outlineWidth, svgOutline, type Outline, type QubitStyle, type Shape } from "./qubitStyles";
 
 export type LabelMode = "vop" | "index" | "both" | "none";
@@ -99,7 +99,7 @@ export class GraphView {
 
   constructor(
     container: HTMLElement,
-    private session: () => Session,
+    private session: () => RemoteSession,
   ) {
     this.cy = cytoscape({
       container,
@@ -640,8 +640,9 @@ export class GraphView {
     let edgesSelectable = true;
     this.rewrites = [];
     if (this.nodeStyle === "stabilizer") {
-      try {
-        const g = stabilizerGraph(s.state);
+      // Computed with the state in the simulator's worker; null if it could not be drawn.
+      const g = s.drawing;
+      if (g) {
         nodes = g.nodes.map((n, i) => ({ vop: vops[i], ...n }));
         edges = g.edges;
         // In ZX colours a loop (S) and a sign (Z) are written as the spider's phase instead.
@@ -649,9 +650,7 @@ export class GraphView {
         this.rewrites = g.rewrites;
         // Edges drawn after a rewrite are not the stored graph's, so editing them would be misleading.
         edgesSelectable = g.rewrites.length === 0;
-      } catch {
-        this.rewrites = null;
-      }
+      } else this.rewrites = null;
     }
 
     nodes = nodes.map((d, i) => this.custom(d, i, s.styleById(s.styleOf[i]), s.labelOf[i]));

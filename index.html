@@ -227,6 +227,11 @@
 
       <footer class="statusbar bg-body-tertiary border-top">
         <output id="status" class="status" role="status" aria-live="polite">Loading simulator…</output>
+        <div id="busy" class="busy" hidden>
+          <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+          <span>Working…</span>
+          <button id="busy-cancel" type="button" class="btn btn-sm btn-outline-secondary py-0" title="Stop this operation and keep the graph as it was">Cancel</button>
+        </div>
         <div id="selection" class="selection"></div>
       </footer>
     </div>

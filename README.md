@@ -111,6 +111,9 @@ works from a sub-folder. Pushes to `main` deploy it to GitHub Pages.
 | `src/core/clifford.ts` | The 24 VOPs in Anders' notation: gate words and Pauli conjugations |
 | `src/core/stabilizerGraph.ts` | Turns a state into an Elliott–Eastin–Caves stabilizer graph |
 | `src/app/session.ts` | Editing session: state, positions, qubit styles, labels and groups, move log, undo/redo (no DOM) |
+| `src/app/session.worker.ts`, `sessionHost.ts` | Web Worker that owns the `Session` and the WebAssembly simulator, so long operations on large graphs don't freeze the page |
+| `src/app/remoteSession.ts` | The page's side: a synchronous copy of the worker's state for drawing, async operations, busy state and Cancel |
+| `src/app/sessionData.ts` | Operation and result types, and exports (JSON, CSV, Python) shared by both sides |
 | `src/app/qubitGroups.ts` | Named qubit groups: ids, names, colours, parsing |
 | `src/app/qubitStyles.ts` | Named qubit styles for the Custom drawing: parsing, shapes as SVG |
 | `src/app/contextMenu.ts` | The right-click / long-press menu |

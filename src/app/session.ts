@@ -20,39 +20,10 @@ import {
   type QubitStyle,
 } from "./qubitStyles";
 import { DECORATIONS, stabilizerGraph } from "../core/stabilizerGraph";
+import { csvTable, pythonScript, sessionJSON, type Operation, type Position, type Result } from "./sessionData";
+
+export { SINGLE_GATES, type Operation, type Position, type Result, type SingleGate } from "./sessionData";
 import { cleanGroupName, cloneGroups, newGroupId, newGroupName, nextGroupColor, parseGroups, type QubitGroup } from "./qubitGroups";
-
-export interface Position {
-  x: number;
-  y: number;
-}
-
-export type Operation =
-  | { kind: "measure"; basis: Basis; force: Force }
-  | { kind: "fusion"; type: FusionType; mode: FusionMode; force: FusionForce }
-  /** `drawn`: for LCR, rewrite the stabilizer graph as drawn (see drawnRewrite). */
-  | { kind: "single"; gate: SingleGate; drawn?: boolean }
-  /**
-   * Pivot rewrite on an edge: local complementation rewrites at its ends a, b,
-   * then a again. Same state, new graph. `drawn`: on the stabilizer graph as drawn.
-   */
-  | { kind: "pivot"; drawn?: boolean }
-  | { kind: "pair"; gate: "CX" | "CZ" }
-  /**
-   * `drawn`: act on the stabilizer graph as drawn (keeping every node's loop,
-   * sign and colour) rather than on GraphSim's stored graph under the VOPs.
-   */
-  | { kind: "edges"; action: "add" | "remove" | "toggle"; drawn?: boolean }
-  | { kind: "addNode"; drawn?: boolean }
-  | { kind: "removeNodes" }
-  | { kind: "duplicate" }
-  /** Rewrite the whole graph into reduced or canonical form; the state is unchanged. */
-  | { kind: "transform"; form: "reduced" | "canonical" };
-
-export interface Result {
-  ok: boolean;
-  message: string;
-}
 
 interface Snapshot {
   state: ClusterState;
@@ -77,9 +48,6 @@ interface Extras {
 
 const MAX_HISTORY = 100;
 const OFFSET = 50;
-
-export const SINGLE_GATES = ["X", "Y", "Z", "H", "S", "S_DAG", "SQRT_X", "SQRT_X_DAG", "SQRT_Y", "SQRT_Y_DAG", "LC", "LCR"] as const;
-export type SingleGate = (typeof SINGLE_GATES)[number];
 
 const SINGLE_NAMES = {
   LC: "local complementation",
@@ -169,6 +137,12 @@ export class Session {
       this.restore(before);
       return { ok: false, message: `Error: ${e instanceof Error ? e.message : String(e)}` };
     }
+  }
+
+  /** Forget the undo and redo steps (after restoring a state that has none). */
+  clearHistory() {
+    Session.drop(this.undoStack);
+    Session.drop(this.redoStack);
   }
 
   undo(): Result {
@@ -341,20 +315,7 @@ export class Session {
    * definitions in the graph attrs.
    */
   toJSON() {
-    const json = this.state.toJSON();
-    json.nodes.forEach((n, i) => {
-      const d = n.data as Record<string, unknown>;
-      d.position = this.positions[i];
-      if (this.styleOf[i] != null) d.style = this.styleOf[i];
-      if (this.labelOf[i] != null) d.label = this.labelOf[i];
-      if (this.groupOf[i] != null) d.group = this.groupOf[i];
-    });
-    const attrs: { styles?: QubitStyle[]; groups?: QubitGroup[] } = {};
-    const used = this.styleOf.some((s) => s != null) || this.labelOf.some((l) => l != null);
-    if (used || !sameStyles(this.styles, starterStyles())) attrs.styles = cloneStyles(this.styles);
-    if (this.groups.length) attrs.groups = cloneGroups(this.groups);
-    if (Object.keys(attrs).length) (json as { attrs: unknown }).attrs = attrs;
-    return json;
+    return sessionJSON({ ...this, vops: this.state.vertexOperators, edges: this.state.edges() });
   }
 
   /**
@@ -363,13 +324,7 @@ export class Session {
    * every qubit is written.
    */
   toCSV() {
-    const s = this.state;
-    const adj = s.adjacencyList;
-    const stabs = s.stabilizers;
-    const cell = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-    const rows = [["Qubit", "VOP", "Neighbors", "Stabilizer"]];
-    s.vertexOperators.forEach((vop, i) => rows.push([String(i), vop, adj[i].join(" "), stabs[i] ?? ""]));
-    return rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+    return csvTable(this.state.vertexOperators, this.state.adjacencyList, this.state.stabilizers);
   }
 
   /**
@@ -380,57 +335,7 @@ export class Session {
    * applied, so `vop_list()` and `adjacency_list()` match this app exactly.
    */
   toPython() {
-    const s = this.state;
-    const n = s.numNodes;
-    const wrap = (items: string[], open: string, close: string) => {
-      if (!items.length) return open + close;
-      const lines: string[] = [];
-      let line = "";
-      for (const item of items) {
-        if (line && line.length + item.length + 2 > 76) {
-          lines.push(line + ",");
-          line = item;
-        } else line = line ? `${line}, ${item}` : item;
-      }
-      lines.push(line + ",");
-      return `${open}\n${lines.map((l) => "    " + l).join("\n")}\n${close}`;
-    };
-    const edges = wrap(
-      s.edges().map(([u, v]) => `(${u}, ${v})`),
-      "[",
-      "]",
-    );
-    const vops = wrap(
-      s.vertexOperators.flatMap((vop, q) => (vop === "IA" ? [] : [`${q}: "${vop}"`])),
-      "{",
-      "}",
-    );
-    return [
-      "# Graph state exported from graphsim-wasm.",
-      "# Needs the graphsim Python package: pip install graphstatesim",
-      "import graphsim",
-      "",
-      `gr = graphsim.GraphRegister(${n})`,
-      "",
-      "# Put every qubit in |+> (vertex operator IA), then add the edges.",
-      `for q in range(${n}):`,
-      "    gr.H(q)",
-      `edges = ${edges}`,
-      "for u, v in edges:",
-      "    gr.add_edge(u, v)",
-      "",
-      "# Vertex operators that are not the identity (IA).",
-      `vops = ${vops}`,
-      "for q, vop in vops.items():",
-      "    gr.VOP(q, graphsim.LocCliffOp(vop))",
-      "",
-      'print("VOPs:", gr.vop_list())',
-      'print("Adjacency list:", [sorted(nbrs) for nbrs in gr.adjacency_list()])',
-      'print("Stabilizers:")',
-      "for row in gr.stabilizer_list():",
-      "    print(row)",
-      "",
-    ].join("\n");
+    return pythonScript(this.state.vertexOperators, this.state.edges());
   }
 
   // ------------------------------------------------------------ styles and labels
