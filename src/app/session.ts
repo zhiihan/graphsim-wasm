@@ -30,7 +30,13 @@ export interface Position {
 export type Operation =
   | { kind: "measure"; basis: Basis; force: Force }
   | { kind: "fusion"; type: FusionType; mode: FusionMode; force: FusionForce }
-  | { kind: "single"; gate: SingleGate }
+  /** `drawn`: for LCR, rewrite the stabilizer graph as drawn (see drawnRewrite). */
+  | { kind: "single"; gate: SingleGate; drawn?: boolean }
+  /**
+   * Pivot rewrite on an edge: local complementation rewrites at its ends a, b,
+   * then a again. Same state, new graph. `drawn`: on the stabilizer graph as drawn.
+   */
+  | { kind: "pivot"; drawn?: boolean }
   | { kind: "pair"; gate: "CX" | "CZ" }
   /**
    * `drawn`: act on the stabilizer graph as drawn (keeping every node's loop,
@@ -594,6 +600,61 @@ export class Session {
     });
   }
 
+  /** Whether qubit q has a loop (phase ±π/2) in the stabilizer graph as drawn. */
+  drawnPhaseQuarter(q: number): boolean {
+    try {
+      return stabilizerGraph(this.state).nodes[q]?.loop ?? false;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Whether a and b are joined in the stabilizer graph as drawn (`drawn`) or in GraphSim's graph. */
+  adjacent(a: number, b: number, drawn: boolean): boolean {
+    if (!drawn) return this.state.adjacencyList[a]?.includes(b) ?? false;
+    try {
+      return stabilizerGraph(this.state).edges.some(([u, v]) => (u === a && v === b) || (u === b && v === a));
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Local complementation rewrites at `qs`, in order, on the stabilizer graph
+   * as drawn rather than on GraphSim's stored graph (whose hidden VOPs would
+   * make the result depend on how it was stored), and store the drawing of the
+   * result. Same state, so the caller's LCR line in the move log replays it.
+   */
+  private drawnRewrite(qs: number[]) {
+    const n = this.state.numNodes;
+    const g = stabilizerGraph(this.state);
+    const d = ClusterState.fromGraph(n, g.edges, drawnVops(g.nodes));
+    try {
+      for (const q of qs) d.localComplementationRewrite(q);
+      const h = stabilizerGraph(d);
+      const next = ClusterState.fromGraph(n, h.edges, drawnVops(h.nodes));
+      this.state.dispose();
+      this.state = next;
+    } finally {
+      d.dispose();
+    }
+  }
+
+  private pivot(sel: number[], selectedEdges: [number, number][], drawn: boolean): Result {
+    let edge: [number, number] | undefined;
+    if (sel.length === 2) edge = [sel[0], sel[1]];
+    else if (sel.length === 0 && selectedEdges.length === 1) edge = selectedEdges[0];
+    if (!edge) return { ok: false, message: "Select an edge, or the two qubits at its ends, to pivot on" };
+    const [a, b] = edge;
+    if (!this.adjacent(a, b, drawn)) return { ok: false, message: `Error: qubits ${a} and ${b} are not joined by an edge` };
+    return this.transaction(() => {
+      if (drawn) this.drawnRewrite([a, b, a]);
+      else for (const q of [a, b, a]) this.state.localComplementationRewrite(q);
+      this.log.push(`LCR ${a} ${b} ${a}`);
+      return `Pivot rewrite on edge ${a}–${b}`;
+    });
+  }
+
   /**
    * Add, remove or toggle the edge a–b in the stabilizer graph as drawn, so
    * every node keeps its loop, sign and colour. The drawing stands for
@@ -632,7 +693,7 @@ export class Session {
     // Same state as applying the logged gates below, up to a global phase.
     const edges = g.edges.filter(([u, v]) => !((u === a && v === b) || (u === b && v === a)));
     if (!has) edges.push([a, b]);
-    const vops = g.nodes.map((n) => VOP_OF_DECORATION[`${+n.hollow}${+n.loop}${+n.negative}`]);
+    const vops = drawnVops(g.nodes);
     this.state = ClusterState.fromGraph(s.numNodes, edges, vops);
     s.dispose();
     for (const [gate, q] of undo) this.log.push(`${gate} ${q}`);
@@ -650,6 +711,7 @@ export class Session {
     const n = this.state.numNodes;
     if (sel.some((q) => q < 0 || q >= n)) return { ok: false, message: "Error: selection is out of date" };
 
+    if (op.kind === "pivot") return this.pivot(sel, selectedEdges, !!op.drawn);
     if (op.kind === "edges" && sel.length === 0 && selectedEdges.length > 0) {
       return this.transaction(() => {
         const method = edgeMethod(op.action);
@@ -688,11 +750,18 @@ export class Session {
 
       case "single":
         return this.transaction(() => {
-          for (const q of sel) {
-            if (op.gate === "LC") s.localComplementation(q);
-            else if (op.gate === "LCR") s.localComplementationRewrite(q);
-            else s[op.gate](q);
-          }
+          if (op.gate === "LCR" && op.drawn) {
+            for (const q of sel) {
+              if (!this.drawnPhaseQuarter(q))
+                throw new Error(`LC rewrite at ${q} would not change the stabilizer graph: it needs a node with phase ±π/2 (use Pivot rewrite on an edge instead)`);
+              this.drawnRewrite([q]);
+            }
+          } else
+            for (const q of sel) {
+              if (op.gate === "LC") s.localComplementation(q);
+              else if (op.gate === "LCR") s.localComplementationRewrite(q);
+              else s[op.gate](q);
+            }
           this.log.push(`${op.gate} ${list}`);
           return `Applied ${SINGLE_NAMES[op.gate] ?? op.gate} to ${fmt(sel)}`;
         });
@@ -782,6 +851,11 @@ function toPairs(qs: number[], what: string): [number, number][] {
   const out: [number, number][] = [];
   for (let i = 0; i < qs.length; i += 2) out.push([qs[i], qs[i + 1]]);
   return out;
+}
+
+/** The VOPs that draw as these nodes, with no X part. */
+function drawnVops(nodes: { hollow: boolean; loop: boolean; negative: boolean }[]): string[] {
+  return nodes.map((n) => VOP_OF_DECORATION[`${+n.hollow}${+n.loop}${+n.negative}`]);
 }
 
 /** VOP name for H^h S^l Z^z (no X part), keyed "hlz". */
