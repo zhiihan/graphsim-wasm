@@ -21,6 +21,32 @@ export interface CircuitStep {
   measurements: number;
 }
 
+/** One noise event of a shot, placed on the step that fired it. */
+export interface StepNoise {
+  /** Index into SteppedCircuit.steps. */
+  step: number;
+  gate: string;
+  qubits: number[];
+  /** One Pauli per qubit (e.g. "XZ"); empty for a flipped measurement result. */
+  paulis: string;
+  /** The record entry it wrote (a herald bit) or flipped, or null for Pauli noise. */
+  measurement: number | null;
+}
+
+/** What noise did in one shot, up to a step. */
+export interface ShotNoise {
+  /** Per result: one of its qubits was lost (GraphSim's erased flags). */
+  erased: number[];
+  /** Per result: noise flipped it (a measurement flip, or Pauli noise that anticommutes with it). */
+  flipped: number[];
+  /** Per qubit, the Pauli noise the state carries: "I", "X", "Y" or "Z". */
+  frame: string;
+  /** Qubits lost since their last reset. */
+  lost: number[];
+  /** The noise that fired, in order. */
+  noise: StepNoise[];
+}
+
 export interface CircuitOptions {
   /** Keep noise channels and measurement flips (default true). */
   noise?: boolean;

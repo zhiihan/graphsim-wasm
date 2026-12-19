@@ -45,9 +45,13 @@ export interface GraphRegister extends ClassHandle {
 }
 
 export interface ShotResult extends ClassHandle {
+  readonly frame: string;
   readonly measurements: any;
   readonly detectors: any;
   readonly observables: any;
+  readonly erased: any;
+  readonly errors: any;
+  readonly flipped: any;
   register(): GraphRegister | null;
 }
 

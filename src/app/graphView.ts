@@ -5,7 +5,7 @@ import cytoscape, { type Core, type ElementDefinition, type NodeSingular } from 
 import type { Position } from "./sessionData";
 import type { RemoteSession } from "./remoteSession";
 import { layout, type LayoutName } from "./layouts";
-import { cloneTheme, DEFAULT_PRESET, PRESETS, textColorOn, ZX_COLORS, type Theme } from "./palette";
+import { cloneTheme, DEFAULT_PRESET, NOISE_COLORS, PRESETS, textColorOn, ZX_COLORS, type Theme } from "./palette";
 import { cytoscapeShape, expandLabel, outlineWidth, svgOutline, type Outline, type QubitStyle, type Shape } from "./qubitStyles";
 
 export type LabelMode = "vop" | "index" | "both" | "none";
@@ -121,6 +121,12 @@ export class GraphView {
    * ZX mode always shows phases.
    */
   showPhases = false;
+  /**
+   * Noise of the circuit shot being shown: qubits lost since their last
+   * reset, and the Pauli frame (the noise each qubit carries). Drawn as a
+   * dashed, faded qubit and an amber halo. Null when no shot is shown.
+   */
+  private noise: { lost: Set<number>; frame: string } | null = null;
   /** Whether loops and signs are written as phases. */
   get phases(): boolean {
     return this.zxColors || this.showPhases;
@@ -540,6 +546,15 @@ export class GraphView {
         style: { label: "" },
       },
       {
+        selector: `${QUBITS}.noisy`,
+        // An underlay draws a halo behind the node, clear of the border the selection uses.
+        style: { "underlay-color": NOISE_COLORS.error, "underlay-padding": 5, "underlay-opacity": 0.85, "underlay-shape": "ellipse" },
+      },
+      {
+        selector: `${QUBITS}.lost`,
+        style: { "background-opacity": 0.2, "border-width": 2, "border-style": "dashed", "border-color": NOISE_COLORS.lost, "text-opacity": 0.5 },
+      },
+      {
         selector: `${QUBITS}:selected`,
         style: { "border-width": "data(selectedWidth)" as unknown as number, "border-color": t.selection, "overlay-opacity": 0 },
       },
@@ -719,6 +734,11 @@ export class GraphView {
     });
   }
 
+  /** Mark lost qubits and the Pauli frame of a circuit shot (null clears). Takes effect at the next render. */
+  setNoise(noise: { lost: number[]; frame: string } | null) {
+    this.noise = noise && (noise.lost.length || /[XYZ]/.test(noise.frame)) ? { lost: new Set(noise.lost), frame: noise.frame } : null;
+  }
+
   /** Redraw from the session. `keep` is the selection to restore (in order). */
   render(keep: number[] = []) {
     const s = this.session();
@@ -764,7 +784,14 @@ export class GraphView {
       id: String(i),
       data: { ...d, ...this.paint(i, d) },
       parent: s.groupOf[i] ? groupNodeId(s.groupOf[i]!) : null,
-      classes: [d.hollow === undefined ? "" : "stabilizer", this.labelsHidden ? "nolabel" : ""].filter(Boolean).join(" "),
+      classes: [
+        d.hollow === undefined ? "" : "stabilizer",
+        this.labelsHidden ? "nolabel" : "",
+        this.noise?.lost.has(i) ? "lost" : "",
+        (this.noise?.frame[i] ?? "I") !== "I" ? "noisy" : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
       position: s.positions[i],
     }));
     const edgeSpecs: Spec[] = [

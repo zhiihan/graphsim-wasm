@@ -24,7 +24,7 @@ import { SHARE_KEY, decodeShareData, encodeShareHash } from "./app/shareLink";
 import type { LayoutName } from "./app/layouts";
 import { GRAPHSIM_DOCS, versionRows, versionText } from "./app/version";
 import { initTooltips } from "./app/tooltips";
-import { STIM_EXAMPLES, layerEnds, type SteppedCircuit } from "./core/stimData";
+import { STIM_EXAMPLES, layerEnds, type ShotNoise, type SteppedCircuit, type StepNoise } from "./core/stimData";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -1091,6 +1091,8 @@ async function main() {
   let stepCount = 0;
   let seed = randomSeed();
   let measured: number[] = [];
+  /** What noise did in the shot shown, up to its step; null without one. */
+  let shotNoise: ShotNoise | null = null;
   /** Slider positions: step counts it can show. */
   let stops: number[] = [0];
   /** The slider is showing a step. The worker clears session.stepping when the graph is edited. */
@@ -1110,11 +1112,58 @@ async function main() {
     stopPlaying();
     shown = false;
     stepper.hidden = true;
+    if (shotNoise) {
+      view.setNoise(null);
+      view.render(view.selectedQubits);
+    }
     if (message) show({ ok: true, message });
     renderCircuit();
   };
   checkCircuit = () => {
     if (shown && !session.stepping) leaveStepper();
+  };
+
+  /** Results from..to as text, marking erased (?) and flipped (!) ones. */
+  const outcomeText = (from: number, to: number) =>
+    measured
+      .slice(from, to)
+      .map((b, k) => `${b}${shotNoise?.erased[from + k] ? "?" : shotNoise?.flipped[from + k] ? "!" : ""}`)
+      .join("");
+  /** One noise event in words, e.g. "Z on 3", "lost 2", "result flipped". */
+  const describeNoise = (n: StepNoise) => {
+    if (n.gate === "HERALDED_ERASE") return `lost ${n.qubits.join(" ")}`;
+    if (!n.paulis) return "result flipped";
+    const parts = n.qubits.flatMap((q, k) => (n.paulis[k] === "I" ? [] : [`${n.paulis[k]}${q}`]));
+    return n.gate === "HERALDED_PAULI_CHANNEL_1" ? `herald${parts.length ? `, ${parts.join(" ")}` : ""}` : parts.join(" ") || "noise";
+  };
+  /** Measurement results as spans, erased ones grey and flipped ones amber. */
+  const resultSpans = (from: number, to: number): HTMLElement[] =>
+    measured.slice(from, to).map((b, k) => {
+      const span = document.createElement("span");
+      span.textContent = String(b);
+      if (shotNoise?.erased[from + k]) {
+        span.className = "result-erased";
+        span.title = `Result ${from + k}: erased, a qubit was lost`;
+      } else if (shotNoise?.flipped[from + k]) {
+        span.className = "result-flipped";
+        span.title = `Result ${from + k}: flipped by noise`;
+      }
+      return span;
+    });
+
+  /** The "Noise in this shot" paragraph: what the marks on the graph and the results mean. */
+  const renderNoiseSummary = () => {
+    const out = $("#circuit-noise-summary");
+    const sn = shown ? shotNoise : null;
+    const carrying = sn ? [...sn.frame].flatMap((p, q) => (p === "I" ? [] : [`${p}${q}`])) : [];
+    const erased = sn?.erased.filter(Boolean).length ?? 0;
+    const flipped = sn ? sn.flipped.filter((f, i) => f && !sn.erased[i]).length : 0;
+    const lines: string[] = [];
+    if (sn?.lost.length) lines.push(`Lost (dashed): ${sn.lost.join(", ")}`);
+    if (carrying.length) lines.push(`Carrying Pauli noise (amber halo): ${carrying.join(" ")}`);
+    if (erased) lines.push(`${plural(erased, "result")} erased (grey, ?)`);
+    if (flipped) lines.push(`${plural(flipped, "result")} flipped by noise (amber, !)`);
+    out.textContent = lines.length ? lines.join(". ") + "." : "No noise has fired up to this step.";
   };
 
   const computeStops = () => {
@@ -1155,6 +1204,8 @@ async function main() {
       }
       stepCount = count;
       measured = r.measurements ?? [];
+      shotNoise = r.shot ?? null;
+      view.setNoise(shotNoise);
       shown = true;
       stepper.hidden = false;
       const step = c.steps[count - 1];
@@ -1170,8 +1221,10 @@ async function main() {
       const total = c.steps.length;
       slider.max = String(stops.length - 1);
       slider.value = String(stopIndex(count));
-      const outcome = step?.measurements ? ` → ${measured.slice(measured.length - step.measurements).join("")}` : "";
-      stepLabel.textContent = count === 0 ? `Start · 0 of ${total}` : `${count} of ${total} · ${step.text}${outcome}`;
+      const outcome = step?.measurements ? ` → ${outcomeText(measured.length - step.measurements, measured.length)}` : "";
+      const fired = shotNoise?.noise.filter((n) => n.step === count - 1).map(describeNoise) ?? [];
+      const firedText = fired.length ? ` · ${fired.join(", ")}` : "";
+      stepLabel.textContent = count === 0 ? `Start · 0 of ${total}` : `${count} of ${total} · ${step.text}${outcome}${firedText}`;
       stepLabel.title = stepLabel.textContent;
       show({
         ok: true,
@@ -1180,7 +1233,7 @@ async function main() {
             ? `Imported a Stim circuit: ${plural(c.numQubits, "qubit")}, ${plural(total, "step")}. Use the slider to step through it.`
             : count === 0
               ? "Circuit start: every qubit in |0>"
-              : `Step ${count}: ${step.text}${outcome}`,
+              : `Step ${count}: ${step.text}${outcome}${firedText}`,
       });
     }
     stepRunning = false;
@@ -1202,7 +1255,10 @@ async function main() {
     seedInput.value = String(seed);
     const where = shown ? `Showing step ${stepCount} of ${c.steps.length}.` : "Not stepping: the graph was edited or the slider closed.";
     $("#circuit-summary").textContent = `${plural(c.numQubits, "qubit")}, ${plural(c.steps.length, "step")}, ${plural(c.ticks + 1, "layer")}, ${plural(c.numMeasurements, "measurement")}. ${where}`;
-    $("#circuit-record").textContent = measured.length ? measured.join("") : "None yet";
+    const record = $("#circuit-record");
+    if (measured.length) record.replaceChildren(...resultSpans(0, measured.length));
+    else record.textContent = "None yet";
+    renderNoiseSummary();
     const panelOpen = !$("#panel").hidden && !$('#panel .tab[data-tab="circuit"]').hidden;
     if (!panelOpen) return;
     // A window of steps around the current one, so long circuits stay quick.
@@ -1210,6 +1266,8 @@ async function main() {
     const from = Math.max(0, stepCount - WINDOW);
     const to = Math.min(c.steps.length, stepCount + WINDOW);
     const list = $("#circuit-steps");
+    const firedAt = new Map<number, StepNoise[]>();
+    for (const n of shotNoise?.noise ?? []) firedAt.set(n.step, [...(firedAt.get(n.step) ?? []), n]);
     let m = c.steps.slice(0, from).reduce((n, s) => n + s.measurements, 0);
     const rows: HTMLElement[] = [];
     for (let i = from; i < to; i++) {
@@ -1231,7 +1289,13 @@ async function main() {
       if (s.measurements && m + s.measurements <= measured.length && shown) {
         const out = row.appendChild(document.createElement("span"));
         out.className = "outcome";
-        out.textContent = ` → ${measured.slice(m, m + s.measurements).join("")}`;
+        out.append(" → ", ...resultSpans(m, m + s.measurements));
+      }
+      const fired = shown && i < stepCount ? (firedAt.get(i) ?? []) : [];
+      if (fired.length) {
+        const note = row.appendChild(document.createElement("span"));
+        note.className = fired.some((n) => n.gate === "HERALDED_ERASE") ? "fired lost" : "fired";
+        note.textContent = ` · ${fired.map(describeNoise).join(", ")}`;
       }
       m += s.measurements;
       row.title = `Show the state after step ${i + 1}`;

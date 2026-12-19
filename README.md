@@ -63,6 +63,11 @@ and Python and will be deprecated.
   their measurement outcomes, sets the seed (every step follows the same
   shot), and turns noise off. QUBIT_COORDS place the qubits. Steps are not
   undo steps; editing the graph by hand leaves the stepper at that state.
+  Noise in the shot is marked: a lost qubit (`HERALDED_ERASE`) is drawn
+  dashed and faded and is cut out of the graph, a qubit carrying Pauli noise
+  gets an amber halo, and in the Circuit tab erased results are grey and
+  struck through, results flipped by noise are amber, and each step shows the
+  noise it fired.
 - **Qubit styles and labels** (Styles tab), on top of either drawing: named
   styles (Input, Output, Ancilla to start with, or your own) set a shape,
   outline and label that mark what a qubit is for, and each qubit can have

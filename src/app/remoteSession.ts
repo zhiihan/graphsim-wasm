@@ -7,7 +7,7 @@
 // refused with a message, so it can't act on a selection that is out of date.
 
 import type { StabilizerGraph } from "../core/stabilizerGraph";
-import type { SteppedCircuit } from "../core/stimCircuit";
+import type { ShotNoise, SteppedCircuit } from "../core/stimCircuit";
 import type { QubitGroup } from "./qubitGroups";
 import type { QubitStyle } from "./qubitStyles";
 import { edgesOf, pythonScript, sessionJSON, type Operation, type Position, type Result } from "./sessionData";
@@ -196,7 +196,7 @@ export class RemoteSession {
 
   /** Show a step of a Stim circuit (see Session.circuitStep). */
   circuitStep(text: string, noise: boolean, count: number, seed: number, mode: "show" | "resume" | "import") {
-    return this.change("circuitStep", text, noise, count, seed, mode) as Promise<Result & { measurements?: number[] }>;
+    return this.change("circuitStep", text, noise, count, seed, mode) as Promise<Result & { measurements?: number[]; shot?: ShotNoise }>;
   }
 
   /** The stabilizer graph, drawn or not (for the ZX exports). Computed in the worker. */

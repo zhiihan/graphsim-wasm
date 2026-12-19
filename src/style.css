@@ -857,3 +857,22 @@ details.clifford summary {
 .circuit-steps .outcome {
   color: var(--bs-primary);
 }
+
+/* Noise in a circuit shot: the same colours as the marks on the graph (NOISE_COLORS). */
+.result-flipped {
+  color: #d97706;
+  font-weight: 700;
+}
+
+.result-erased {
+  color: #9ca3af;
+  text-decoration: line-through dotted;
+}
+
+.circuit-steps .fired {
+  color: #d97706;
+}
+
+.circuit-steps .fired.lost {
+  color: #6b7280;
+}

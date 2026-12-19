@@ -20,12 +20,15 @@ import {
   type QubitStyle,
 } from "./qubitStyles";
 import { DECORATIONS, stabilizerGraph } from "../core/stabilizerGraph";
-import { runSteps, stepCircuit, type SteppedCircuit } from "../core/stimCircuit";
+import { runSteps, stepCircuit, type ShotNoise, type SteppedCircuit } from "../core/stimCircuit";
 import { SPACING } from "./layouts";
 import { csvTable, pythonScript, sessionJSON, type Operation, type Position, type Result } from "./sessionData";
 
 export { SINGLE_GATES, type Operation, type Position, type Result, type SingleGate } from "./sessionData";
 import { cleanGroupName, cloneGroups, newGroupId, newGroupName, nextGroupColor, parseGroups, type QubitGroup } from "./qubitGroups";
+
+/** The noise part of a step's result, as plain data for the page. */
+const shotNoise = ({ erased, flipped, frame, lost, noise }: ShotNoise): ShotNoise => ({ erased, flipped, frame, lost, noise });
 
 interface Snapshot {
   state: ClusterState;
@@ -235,7 +238,13 @@ export class Session {
    * the qubits by QUBIT_COORDS, "resume" keeps the drawing if the qubit count
    * still matches.
    */
-  circuitStep(text: string, noise: boolean, count: number, seed: number, mode: "show" | "resume" | "import"): Result & { measurements?: number[] } {
+  circuitStep(
+    text: string,
+    noise: boolean,
+    count: number,
+    seed: number,
+    mode: "show" | "resume" | "import",
+  ): Result & { measurements?: number[]; shot?: ShotNoise } {
     let circuit: SteppedCircuit;
     let shot: ReturnType<typeof runSteps>;
     try {
@@ -247,7 +256,7 @@ export class Session {
     const same = this.state.numNodes === shot.state.numNodes;
     if (mode === "show" && this.stepping && same) {
       this.showState(shot.state);
-      return { ok: true, message: "Step", measurements: shot.measurements };
+      return { ok: true, message: "Step", measurements: shot.measurements, shot: shotNoise(shot) };
     }
     const extras: Extras =
       mode !== "import" && same
@@ -255,7 +264,7 @@ export class Session {
         : { positions: coordPositions(circuit) };
     const r = this.load(shot.state, extras, [], mode === "import" ? "Imported Stim circuit" : "Back to the circuit");
     if (r.ok) this.stepping = true;
-    return { ...r, measurements: shot.measurements };
+    return { ...r, measurements: shot.measurements, shot: shotNoise(shot) };
   }
 
   /** Load a script or JSON document. */
