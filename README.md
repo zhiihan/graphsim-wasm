@@ -33,8 +33,10 @@ and Python and will be deprecated.
     complementations (same state, different edges).
     By default it is drawn in *ZX calculus colours*, as a ZX diagram (untick the box in the Notation tab for black and white): solid nodes are
     green Z spiders, hollow nodes red X spiders (the colours suggested at
-    [zxcalculus.com](https://zxcalculus.com/accessibility.html)), and edges
-    are blue Hadamard edges. A loop (S) is written as the phase π/2 and a
+    [zxcalculus.com](https://zxcalculus.com/accessibility.html)). Edges between
+    spiders of the same colour are blue Hadamard edges, and edges between a
+    green and a red spider are plain wires: the colour change that turns a
+    hollow node into an X spider cancels the H on those edges. A loop (S) is written as the phase π/2 and a
     minus sign (Z) as π, so a node with both shows 3π/2.
     While the stabilizer graph is shown, Add qubit and the edge tools edit
     the graph as drawn: every node keeps its loop, sign and colour (the edge
@@ -89,7 +91,7 @@ and Python and will be deprecated.
   spider followed by H, and the colour change rule that makes it an X spider
   also cancels the H on its edges to green spiders. So edges between spiders
   of the same colour are Hadamard edges and edges between a green and a red
-  spider are plain wires (the app draws every edge blue).
+  spider are plain wires, as in the app's drawing.
   - *PyZX graph (.zxg)*: PyZX's JSON format (version 2, PyZX 0.10.8 and
     later), which ZXLive also opens. Load it with
     `pyzx.Graph.from_json(open("clustersim.zxg").read())`. Spider *i* is qubit

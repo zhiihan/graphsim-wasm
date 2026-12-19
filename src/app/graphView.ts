@@ -436,7 +436,10 @@ export class GraphView {
     nodes.select();
   }
 
-  /** Edge colour: the theme's, or blue for ZX colours in the stabilizer graph. */
+  /**
+   * Edge colour: the theme's, or blue (a Hadamard edge) for ZX colours in the
+   * stabilizer graph. Plain wires (class "plain") use the node outline colour, like the black wires of ZX.
+   */
   private get edgeColor(): string {
     return this.zxColors && this.nodeStyle === "stabilizer" ? ZX_COLORS.edge : this.theme.edge;
   }
@@ -501,6 +504,10 @@ export class GraphView {
           // selected edges only when no qubit is selected. A click still selects an edge.
           "box-selection": "none",
         },
+      },
+      {
+        selector: "edge.plain",
+        style: { "line-color": t.border },
       },
       {
         selector: "edge:selected",
@@ -655,6 +662,8 @@ export class GraphView {
     }
 
     nodes = nodes.map((d, i) => this.custom(d, i, s.styleById(s.styleOf[i]), s.labelOf[i]));
+    const zx = this.zxColors && this.nodeStyle === "stabilizer";
+    const plainWire = (a: NodeData, b: NodeData) => zx && a.hollow !== undefined && b.hollow !== undefined && a.hollow !== b.hollow;
 
     // The edge colour depends on the drawing when ZX colours are on.
 
@@ -678,6 +687,9 @@ export class GraphView {
         ...edges.map(([u, v]) => ({
           group: "edges" as const,
           data: { id: `e${u}-${v}`, source: String(u), target: String(v) },
+          // In ZX colours, an edge between a green and a red spider is a plain wire:
+          // the colour change that makes a hollow node an X spider cancels the edge's H.
+          classes: plainWire(nodes[u], nodes[v]) ? "plain" : "",
           selectable: edgesSelectable,
         })),
         ...loops.map((i) => ({
@@ -796,7 +808,8 @@ export class GraphView {
       .map((e) => {
         const a = pos(e.source().id());
         const b = pos(e.target().id());
-        return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
+        const plain = e.hasClass("plain") ? ` stroke="${this.theme.border}"` : "";
+        return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"${plain}/>`;
       })
       .join("\n    ");
     const loops = this.cy

@@ -1109,7 +1109,7 @@ async function main() {
         ...optionsOf("#node-style", view.nodeStyle, (v) => setControl("#node-style", v)),
         {
           label: "ZX calculus colours",
-          hint: "Stabilizer form only: green Z spiders, red X spiders, blue edges, phases π/2 and π for loops and signs",
+          hint: "Stabilizer form only: green Z spiders, red X spiders, blue Hadamard edges between spiders of the same colour, plain wires between green and red, phases π/2 and π for loops and signs",
           checked: view.zxColors,
           disabled: view.nodeStyle !== "stabilizer",
           run: () => setControl("#zx-colors", !view.zxColors),
