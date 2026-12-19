@@ -1284,9 +1284,15 @@ async function main() {
     file: () => [
       { label: "New", hint: "Clear the graph (you can undo this)", run: resetGraph },
       { label: "Open…", run: () => $<HTMLInputElement>("#file-input").click() },
-      { label: "Import JSON…", hint: "Add the graph in a JSON file to this one, as a group", run: () => $<HTMLInputElement>("#import-input").click() },
+      {
+        kind: "submenu",
+        label: "Import",
+        items: [
+          { label: "Stim circuit…", hint: "Paste a Stim circuit and step through it gate by gate", run: () => openStim() },
+          { label: "JSON…", hint: "Add the graph in a JSON file to this one, as a group", run: () => $<HTMLInputElement>("#import-input").click() },
+        ],
+      },
       { label: "Load script…", run: () => openDialog("load") },
-      { label: "Import Stim circuit…", hint: "Paste a Stim circuit and step through it gate by gate", run: () => openStim() },
       {
         kind: "submenu",
         label: "Examples",
