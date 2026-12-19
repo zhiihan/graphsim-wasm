@@ -7,6 +7,7 @@
 // refused with a message, so it can't act on a selection that is out of date.
 
 import type { StabilizerGraph } from "../core/stabilizerGraph";
+import type { SteppedCircuit } from "../core/stimCircuit";
 import type { QubitGroup } from "./qubitGroups";
 import type { QubitStyle } from "./qubitStyles";
 import { edgesOf, pythonScript, sessionJSON, type Operation, type Position, type Result } from "./sessionData";
@@ -64,6 +65,7 @@ const EMPTY_META: MetaView = {
   log: [],
   canUndo: false,
   canRedo: false,
+  stepping: false,
 };
 
 interface Pending {
@@ -136,6 +138,10 @@ export class RemoteSession {
   get canRedo(): boolean {
     return this.meta.canRedo;
   }
+  /** The state is a step of a Stim circuit; editing the graph clears it. */
+  get stepping(): boolean {
+    return this.meta.stepping;
+  }
   /** An operation is running in the worker. */
   get busy(): boolean {
     for (const p of this.pending.values()) if (p.blocking) return true;
@@ -179,6 +185,18 @@ export class RemoteSession {
     const r = await this.send("toCSV", [], false);
     if (r.error) throw new Error(r.error);
     return r.value as string;
+  }
+
+  /** A Stim circuit split into steps, parsed in the worker. Throws if it isn't valid. */
+  async parseCircuit(text: string, noise: boolean): Promise<SteppedCircuit> {
+    const r = await this.send("parseCircuit", [text, noise], false);
+    if (r.error) throw new Error(r.error);
+    return r.value as SteppedCircuit;
+  }
+
+  /** Show a step of a Stim circuit (see Session.circuitStep). */
+  circuitStep(text: string, noise: boolean, count: number, seed: number, mode: "show" | "resume" | "import") {
+    return this.change("circuitStep", text, noise, count, seed, mode) as Promise<Result & { measurements?: number[] }>;
   }
 
   /** The stabilizer graph, drawn or not (for the ZX exports). Computed in the worker. */

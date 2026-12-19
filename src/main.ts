@@ -24,6 +24,7 @@ import { SHARE_KEY, decodeShareData, encodeShareHash } from "./app/shareLink";
 import type { LayoutName } from "./app/layouts";
 import { GRAPHSIM_DOCS, versionRows, versionText } from "./app/version";
 import { initTooltips } from "./app/tooltips";
+import { STIM_EXAMPLES, layerEnds, type SteppedCircuit } from "./core/stimData";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -121,6 +122,9 @@ async function main() {
   const menu = new ContextMenu();
   // Filled in with the Styles tab controls below.
   let renderStyles = () => {};
+  // Filled in with the circuit stepper below: leaves the stepper if the graph was edited.
+  let checkCircuit = () => {};
+  let renderCircuit = () => {};
 
   // Filled in with the Notation tab controls below.
   let switchToVopMode = (_reason: string) => {};
@@ -130,12 +134,14 @@ async function main() {
     // computing it again after every edit (it redraws once the worker answers).
     if (view.nodeStyle === "stabilizer" && session.drawingTooLarge) return switchToVopMode(session.drawingError ?? "");
     menu.close();
+    checkCircuit();
     view.render(keep);
     renderStyles();
     $<HTMLButtonElement>("#undo").disabled = !session.canUndo;
     $<HTMLButtonElement>("#redo").disabled = !session.canRedo;
     $<HTMLTextAreaElement>("#log-output").value = session.log.join("\n");
     renderStateTable();
+    renderCircuit();
     scheduleShareLink();
   };
 
@@ -289,6 +295,7 @@ async function main() {
     panelPrefs.tab = name;
     savePanel();
     renderStateTable();
+    renderCircuit();
   };
   const openPanel = (tab?: string) => {
     if (tab) selectTab(tab);
@@ -330,7 +337,7 @@ async function main() {
   window.addEventListener("resize", () => setPanelWidth(panelPrefs.width, false));
   resizer.setAttribute("aria-valuemin", "240");
   setPanelWidth(panelPrefs.width, false);
-  selectTab(["state", "view", "styles", "groups"].includes(panelPrefs.tab) ? panelPrefs.tab : "state");
+  selectTab(["state", "view", "styles", "groups", "circuit"].includes(panelPrefs.tab) ? panelPrefs.tab : "state");
   setPanelOpen(panelPrefs.open);
 
   // ------------------------------------------------------------ dialogs
@@ -379,6 +386,7 @@ async function main() {
 
   const readFile = async (file: File) => {
     if (file.size > 20 * 1024 * 1024) return show({ ok: false, message: "Error: file is larger than 20 MB" });
+    if (/\.stim$/i.test(file.name)) return openStim(await file.text());
     await loadText(await file.text());
   };
   /** Add the graph in a JSON file to the current one (see Session.importJSON). */
@@ -1063,6 +1071,288 @@ async function main() {
     run(session.apply({ kind: "duplicate" }, valid), valid.map((_, i) => n + i));
   };
 
+  // ------------------------------------------------------- Stim circuits
+
+  // An imported circuit is shown one step at a time: each slider position
+  // runs the circuit up to that step in graphsim.Circuit (same seed, so the
+  // same shot) and shows the state it leaves. Steps don't go on the undo
+  // stack; editing the graph by hand leaves the stepper.
+  const stepper = $("#stepper");
+  const slider = $<HTMLInputElement>("#step-slider");
+  const stepLabel = $<HTMLOutputElement>("#step-label");
+  const seedInput = $<HTMLInputElement>("#circuit-seed");
+  const noiseBox = $<HTMLInputElement>("#circuit-noise");
+  const stepBy = $<HTMLSelectElement>("#circuit-step-by");
+  const stimInput = $<HTMLTextAreaElement>("#stim-input");
+  const randomSeed = () => Math.floor(Math.random() * 2 ** 31);
+
+  let circuit: SteppedCircuit | null = null;
+  let circuitSource = "";
+  let stepCount = 0;
+  let seed = randomSeed();
+  let measured: number[] = [];
+  /** Slider positions: step counts it can show. */
+  let stops: number[] = [0];
+  /** The slider is showing a step. The worker clears session.stepping when the graph is edited. */
+  let shown = false;
+  /** The step to show next, while the worker runs the last one (slider drags are coalesced). */
+  let target: { count: number; mode: "show" | "import" } | null = null;
+  let stepRunning = false;
+  let playTimer: ReturnType<typeof setInterval> | undefined;
+
+  const stopPlaying = () => {
+    clearInterval(playTimer);
+    playTimer = undefined;
+    $("#step-play").textContent = "▶︎";
+    $("#step-play").setAttribute("aria-label", "Play");
+  };
+  const leaveStepper = (message?: string) => {
+    stopPlaying();
+    shown = false;
+    stepper.hidden = true;
+    if (message) show({ ok: true, message });
+    renderCircuit();
+  };
+  checkCircuit = () => {
+    if (shown && !session.stepping) leaveStepper();
+  };
+
+  const computeStops = () => {
+    if (!circuit) return (stops = [0]);
+    stops = stepBy.value === "tick" ? layerEnds(circuit) : Array.from({ length: circuit.steps.length + 1 }, (_, i) => i);
+    if (stops[stops.length - 1] !== circuit.steps.length) stops.push(circuit.steps.length);
+    return stops;
+  };
+  /** The slider position showing `count` steps: the last stop at or before it. */
+  const stopIndex = (count: number) => {
+    let i = 0;
+    while (i + 1 < stops.length && stops[i + 1] <= count) i++;
+    return i;
+  };
+
+  /**
+   * Show the state after `count` steps. The worker runs the circuit; if the
+   * graph was edited since, it brings the circuit back as one undoable load.
+   */
+  const goToStep = (count: number, mode: "show" | "import" = "show") => {
+    if (!circuit) return;
+    target = { count: Math.max(0, Math.min(circuit.steps.length, count)), mode: target?.mode === "import" ? "import" : mode };
+    if (!stepRunning) void runSteps();
+  };
+  const runSteps = async () => {
+    stepRunning = true;
+    while (target && circuit) {
+      const { count, mode } = target;
+      target = null;
+      const c = circuit;
+      const before = session.state.numNodes;
+      const r = await session.circuitStep(circuitSource, noiseBox.checked, count, seed, mode);
+      if (c !== circuit) continue; // Another circuit was imported meanwhile.
+      if (!r.ok) {
+        stopPlaying();
+        show(r);
+        continue;
+      }
+      stepCount = count;
+      measured = r.measurements ?? [];
+      shown = true;
+      stepper.hidden = false;
+      const step = c.steps[count - 1];
+      // Select the qubits the last step (or the last layer, when stepping by layer) acted on.
+      const i = stopIndex(count);
+      const from = stops[i] === count && i > 0 ? stops[i - 1] : count - 1;
+      const touched = new Set(c.steps.slice(Math.max(0, from), count).flatMap((s) => s.qubits));
+      refresh([...touched].filter((q) => q < session.state.numNodes));
+      if (mode === "import") {
+        if (c.coords.some(Boolean)) view.fit();
+        else view.runLayout("circle");
+      } else if (session.state.numNodes !== before) view.fit();
+      const total = c.steps.length;
+      slider.max = String(stops.length - 1);
+      slider.value = String(stopIndex(count));
+      const outcome = step?.measurements ? ` → ${measured.slice(measured.length - step.measurements).join("")}` : "";
+      stepLabel.textContent = count === 0 ? `Start · 0 of ${total}` : `${count} of ${total} · ${step.text}${outcome}`;
+      stepLabel.title = stepLabel.textContent;
+      show({
+        ok: true,
+        message:
+          mode === "import"
+            ? `Imported a Stim circuit: ${plural(c.numQubits, "qubit")}, ${plural(total, "step")}. Use the slider to step through it.`
+            : count === 0
+              ? "Circuit start: every qubit in |0>"
+              : `Step ${count}: ${step.text}${outcome}`,
+      });
+    }
+    stepRunning = false;
+  };
+  const goToStop = (i: number) => goToStep(stops[Math.max(0, Math.min(stops.length - 1, i))]);
+  const stepBy1 = (delta: number) => {
+    const i = stopIndex(stepCount);
+    // Between stops (after switching to layers), "back" goes to the stop we're on.
+    goToStop(delta < 0 && stops[i] < stepCount ? i : i + delta);
+  };
+
+  renderCircuit = () => {
+    $("#circuit-empty").hidden = !!circuit;
+    $("#circuit-body").hidden = !circuit;
+    if (!circuit) return;
+    const c = circuit;
+    $<HTMLButtonElement>("#circuit-resume").disabled = !!shown;
+    $("#circuit-noise-row").hidden = !c.hasNoise;
+    seedInput.value = String(seed);
+    const where = shown ? `Showing step ${stepCount} of ${c.steps.length}.` : "Not stepping: the graph was edited or the slider closed.";
+    $("#circuit-summary").textContent = `${plural(c.numQubits, "qubit")}, ${plural(c.steps.length, "step")}, ${plural(c.ticks + 1, "layer")}, ${plural(c.numMeasurements, "measurement")}. ${where}`;
+    $("#circuit-record").textContent = measured.length ? measured.join("") : "None yet";
+    const panelOpen = !$("#panel").hidden && !$('#panel .tab[data-tab="circuit"]').hidden;
+    if (!panelOpen) return;
+    // A window of steps around the current one, so long circuits stay quick.
+    const WINDOW = 250;
+    const from = Math.max(0, stepCount - WINDOW);
+    const to = Math.min(c.steps.length, stepCount + WINDOW);
+    const list = $("#circuit-steps");
+    let m = c.steps.slice(0, from).reduce((n, s) => n + s.measurements, 0);
+    const rows: HTMLElement[] = [];
+    for (let i = from; i < to; i++) {
+      const s = c.steps[i];
+      if (c.before[i]) {
+        const note = document.createElement("div");
+        note.className = "note";
+        note.textContent = c.before[i];
+        rows.push(note);
+      }
+      const row = document.createElement("div");
+      row.className = `step ${i + 1 < stepCount ? "done" : i + 1 === stepCount ? "current" : "todo"}`;
+      row.setAttribute("role", "button");
+      row.tabIndex = -1;
+      const num = row.appendChild(document.createElement("span"));
+      num.className = "num";
+      num.textContent = String(i + 1);
+      row.append(s.text);
+      if (s.measurements && m + s.measurements <= measured.length && shown) {
+        const out = row.appendChild(document.createElement("span"));
+        out.className = "outcome";
+        out.textContent = ` → ${measured.slice(m, m + s.measurements).join("")}`;
+      }
+      m += s.measurements;
+      row.title = `Show the state after step ${i + 1}`;
+      row.addEventListener("click", () => goToStep(i + 1));
+      rows.push(row);
+    }
+    if (to === c.steps.length && c.before[to]) {
+      const note = document.createElement("div");
+      note.className = "note";
+      note.textContent = c.before[to];
+      rows.push(note);
+    }
+    list.replaceChildren(...rows);
+    list.querySelector(".current")?.scrollIntoView({ block: "nearest" });
+  };
+
+  /** Read a circuit and replace the graph with its qubits, at the start. */
+  const importStim = async (text: string) => {
+    let c: SteppedCircuit;
+    try {
+      c = await session.parseCircuit(text, noiseBox.checked);
+    } catch (e) {
+      return show({ ok: false, message: `Error: ${e instanceof Error ? e.message : String(e)}` });
+    }
+    stopPlaying();
+    circuit = c;
+    circuitSource = text;
+    shown = false;
+    const d = $<HTMLDialogElement>("#dialog-stim");
+    if (d.open) d.close();
+    computeStops();
+    goToStep(0, "import");
+  };
+
+  /** Re-split the circuit (noise on or off) and show the same step again. */
+  const rebuild = async () => {
+    if (!circuit) return;
+    try {
+      circuit = await session.parseCircuit(circuitSource, noiseBox.checked);
+    } catch (e) {
+      return show({ ok: false, message: `Error: ${e instanceof Error ? e.message : String(e)}` });
+    }
+    computeStops();
+    if (shown) goToStep(stepCount);
+    else renderCircuit();
+  };
+
+  function openStim(text?: string) {
+    if (text !== undefined) stimInput.value = text;
+    else if (!stimInput.value && circuitSource) stimInput.value = circuitSource;
+    openDialog("stim");
+    stimInput.focus();
+  }
+
+  const stimExample = $<HTMLSelectElement>("#stim-example");
+  for (const name of Object.keys(STIM_EXAMPLES)) stimExample.add(new Option(name, name));
+  stimExample.addEventListener("change", () => {
+    if (stimExample.value) stimInput.value = STIM_EXAMPLES[stimExample.value];
+    stimExample.value = "";
+  });
+  $("#stim-load").addEventListener("click", () => {
+    seed = randomSeed();
+    void importStim(stimInput.value);
+  });
+  $<HTMLInputElement>("#stim-file").addEventListener("change", async (e) => {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    (e.target as HTMLInputElement).value = "";
+    if (!f) return;
+    if (f.size > 20 * 1024 * 1024) return show({ ok: false, message: "Error: file is larger than 20 MB" });
+    stimInput.value = await f.text();
+  });
+
+  slider.addEventListener("input", () => goToStop(Number(slider.value)));
+  $("#step-first").addEventListener("click", () => goToStep(0));
+  $("#step-prev").addEventListener("click", () => stepBy1(-1));
+  $("#step-next").addEventListener("click", () => stepBy1(1));
+  $("#step-last").addEventListener("click", () => circuit && goToStep(circuit.steps.length));
+  const togglePlay = () => {
+    if (!circuit) return;
+    if (playTimer !== undefined) return stopPlaying();
+    if (stepCount >= circuit.steps.length) goToStep(0);
+    $("#step-play").textContent = "⏸";
+    $("#step-play").setAttribute("aria-label", "Pause");
+    playTimer = setInterval(() => {
+      if (!circuit || !shown || stepCount >= circuit.steps.length) return stopPlaying();
+      stepBy1(1);
+    }, 500);
+  };
+  $("#step-play").addEventListener("click", togglePlay);
+  $("#step-close").addEventListener("click", () => leaveStepper("Stopped stepping. The graph stays at this step; you can edit it now."));
+  $("#circuit-resume").addEventListener("click", () => goToStep(stepCount));
+  $("#circuit-edit").addEventListener("click", () => openStim(circuitSource));
+  stepBy.addEventListener("change", () => {
+    computeStops();
+    if (shown) goToStop(stopIndex(stepCount));
+    else renderCircuit();
+  });
+  noiseBox.addEventListener("change", () => void rebuild());
+  const setSeed = (value: number) => {
+    seed = value;
+    if (shown) goToStep(stepCount);
+    else renderCircuit();
+  };
+  seedInput.addEventListener("change", () => {
+    const v = Math.floor(Number(seedInput.value));
+    if (Number.isFinite(v) && v >= 0) setSeed(v);
+    else seedInput.value = String(seed);
+  });
+  $("#circuit-reseed").addEventListener("click", () => setSeed(randomSeed()));
+  /** Keys for the stepper; true if handled. */
+  const stepperKey = (key: string) => {
+    if (!shown || !circuit) return false;
+    if (key === "[") stepBy1(-1);
+    else if (key === "]") stepBy1(1);
+    else if (key === "home") goToStep(0);
+    else if (key === "end") goToStep(circuit.steps.length);
+    else if (key === " ") togglePlay();
+    else return false;
+    return true;
+  };
+
   // ------------------------------------------------------------ menu bar
 
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -1083,7 +1373,14 @@ async function main() {
     file: () => [
       { label: "New", hint: "Clear the graph (you can undo this)", run: resetGraph },
       { label: "Open…", run: () => $<HTMLInputElement>("#file-input").click() },
-      { label: "Import JSON…", hint: "Add the graph in a JSON file to this one, as a group", run: () => $<HTMLInputElement>("#import-input").click() },
+      {
+        kind: "submenu",
+        label: "Import",
+        items: [
+          { label: "Stim circuit…", hint: "Paste a Stim circuit and step through it gate by gate", run: () => openStim() },
+          { label: "JSON…", hint: "Add the graph in a JSON file to this one, as a group", run: () => $<HTMLInputElement>("#import-input").click() },
+        ],
+      },
       { label: "Load script…", run: () => openDialog("load") },
       {
         kind: "submenu",
@@ -1345,6 +1642,7 @@ async function main() {
     if (mod && key === "a") return handled(), view.selectAll();
     if (mod && key === "g") return handled(), e.shiftKey ? ungroupSelection() : groupSelection();
     if (mod || e.altKey) return;
+    if (stepperKey(key)) return handled();
 
     if (key === "escape") return handled(), view.clearSelection();
     if (key === "backspace" || key === "delete") return handled(), apply({ kind: "removeNodes" });

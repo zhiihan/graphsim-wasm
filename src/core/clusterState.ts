@@ -48,6 +48,11 @@ export class ClusterState {
     return s;
   }
 
+  /** Take ownership of a register returned by GraphSim (e.g. a circuit shot's final state). */
+  static fromRegister(reg: GraphRegister): ClusterState {
+    return ClusterState.wrap(reg);
+  }
+
   private replace(reg: GraphRegister): void {
     untrack(this.reg);
     this.reg = track(this, reg);

@@ -52,6 +52,17 @@ and Python and will be deprecated.
   ([arXiv:2109.10210](https://arxiv.org/abs/2109.10210), Section III) without
   changing the state. The canonical form is unique, so two states are equal
   exactly when their canonical forms are. In scripts: `REDUCED_FORM` and `CANONICAL_FORM`.
+- **Stim circuits** (File > Import > Stim circuit…, or drop a `.stim` file):
+  paste a circuit in [Stim's format](https://github.com/quantumlib/Stim/blob/main/doc/file_format_stim_circuit.md)
+  and it runs through GraphSim's `graphsim.Circuit` (Clifford gates,
+  measurements, resets, MPP, noise channels, detectors and REPEAT blocks).
+  Every qubit starts in |0>, and a slider below the graph steps through the
+  circuit one gate at a time, or one layer (TICK) at a time, showing the graph
+  state after each step and selecting the qubits it acted on. Keys: `[` and `]`
+  step, Home and End jump, Space plays. The Circuit tab lists the steps with
+  their measurement outcomes, sets the seed (every step follows the same
+  shot), and turns noise off. QUBIT_COORDS place the qubits. Steps are not
+  undo steps; editing the graph by hand leaves the stepper at that state.
 - **Qubit styles and labels** (Styles tab), on top of either drawing: named
   styles (Input, Output, Ancilla to start with, or your own) set a shape,
   outline and label that mark what a qubit is for, and each qubit can have
@@ -67,7 +78,7 @@ and Python and will be deprecated.
   rename or recolour it in the Groups tab. Shift+G ungroups. A qubit is in at
   most one group, and copying grouped qubits makes a new group. Groups are
   saved in the JSON export and drawn in the SVG and PNG exports.
-- **Import JSON** (File > Import JSON…): adds the graph in a JSON file next to
+- **Import JSON** (File > Import > JSON…): adds the graph in a JSON file next to
   the current one instead of replacing it, with its positions, styles, labels
   and groups. A file with no groups comes in as one new group named after the
   file. The move log gets the new qubits and edges, so it still rebuilds the

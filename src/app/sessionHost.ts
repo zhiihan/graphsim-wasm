@@ -48,6 +48,8 @@ export interface MetaView {
   log: string[];
   canUndo: boolean;
   canRedo: boolean;
+  /** The state is a step of a Stim circuit (see Session.circuitStep). */
+  stepping: boolean;
 }
 
 export interface Request {
@@ -67,7 +69,7 @@ export interface Response {
 }
 
 /** Methods that may change the quantum state, so the page needs a new StateView. */
-const STATE_METHODS = ["apply", "undo", "redo", "loadText", "loadJSON", "importJSON", "reset"] as const;
+const STATE_METHODS = ["apply", "undo", "redo", "loadText", "loadJSON", "importJSON", "reset", "circuitStep"] as const;
 /** Methods that change only the drawing's extras. */
 const META_METHODS = [
   "assignStyle",
@@ -133,6 +135,8 @@ export class SessionHost {
       }
       case "stabilizerGraph":
         return { value: this.drawing ?? stabilizerGraph(this.session.state) };
+      case "parseCircuit":
+        return { value: this.session.parseCircuit(args[0] as string, args[1] as boolean) };
       case "toCSV":
         return { value: this.session.toCSV() };
       case "restore": {
@@ -194,6 +198,7 @@ export class SessionHost {
       log: s.log,
       canUndo: s.canUndo,
       canRedo: s.canRedo,
+      stepping: s.stepping,
     };
   }
 }

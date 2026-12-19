@@ -20,6 +20,8 @@ import {
   type QubitStyle,
 } from "./qubitStyles";
 import { DECORATIONS, stabilizerGraph } from "../core/stabilizerGraph";
+import { runSteps, stepCircuit, type SteppedCircuit } from "../core/stimCircuit";
+import { SPACING } from "./layouts";
 import { csvTable, pythonScript, sessionJSON, type Operation, type Position, type Result } from "./sessionData";
 
 export { SINGLE_GATES, type Operation, type Position, type Result, type SingleGate } from "./sessionData";
@@ -74,6 +76,12 @@ export class Session {
   /** groupOf[i] is the id of qubit i's group, or null. */
   groupOf: (string | null)[];
   log: string[];
+  /**
+   * The state is a step of a Stim circuit, shown by circuitStep. Any edit,
+   * undo, redo or load clears it.
+   */
+  stepping = false;
+  private circuitCache: { key: string; circuit: SteppedCircuit } | null = null;
   private undoStack: Snapshot[] = [];
   private redoStack: Snapshot[] = [];
 
@@ -146,6 +154,7 @@ export class Session {
   }
 
   undo(): Result {
+    this.stepping = false;
     const s = this.undoStack.pop();
     if (!s) return { ok: false, message: "Nothing to undo" };
     this.redoStack.push(this.snapshot());
@@ -154,6 +163,7 @@ export class Session {
   }
 
   redo(): Result {
+    this.stepping = false;
     const s = this.redoStack.pop();
     if (!s) return { ok: false, message: "Nothing to redo" };
     this.undoStack.push(this.snapshot());
@@ -184,6 +194,7 @@ export class Session {
 
   /** Replace everything with a new state (undoable). */
   load(state: ClusterState, extras: Extras = {}, log?: string[], message = "Loaded graph"): Result {
+    this.stepping = false;
     return this.transaction(() => {
       this.state.dispose();
       this.state = state;
@@ -196,6 +207,55 @@ export class Session {
       this.log = log ?? [];
       return `${message} (${state.numNodes} qubits)`;
     });
+  }
+
+  /**
+   * Show another state on the same qubits, such as a step of a Stim circuit.
+   * Not an undo step: positions, styles, groups and the move log stay as they are.
+   */
+  showState(state: ClusterState): void {
+    if (state.numNodes !== this.state.numNodes) throw new Error(`Expected ${this.state.numNodes} qubits, got ${state.numNodes}`);
+    this.state.dispose();
+    this.state = state;
+  }
+
+  // ---------------------------------------------------------- Stim circuits
+
+  /** A Stim circuit split into steps (see stimCircuit.ts). Throws if it isn't valid. */
+  parseCircuit(text: string, noise = true): SteppedCircuit {
+    const key = `${noise ? 1 : 0}${text}`;
+    if (this.circuitCache?.key !== key) this.circuitCache = { key, circuit: stepCircuit(text, { noise }) };
+    return this.circuitCache.circuit;
+  }
+
+  /**
+   * Show the state after `count` steps of one shot (`seed`) of a Stim circuit.
+   * "show" replaces the state without an undo step, when it is already
+   * showing this circuit. Otherwise it is one undoable load: "import" places
+   * the qubits by QUBIT_COORDS, "resume" keeps the drawing if the qubit count
+   * still matches.
+   */
+  circuitStep(text: string, noise: boolean, count: number, seed: number, mode: "show" | "resume" | "import"): Result & { measurements?: number[] } {
+    let circuit: SteppedCircuit;
+    let shot: ReturnType<typeof runSteps>;
+    try {
+      circuit = this.parseCircuit(text, noise);
+      shot = runSteps(circuit, count, seed);
+    } catch (e) {
+      return { ok: false, message: `Error: ${e instanceof Error ? e.message : String(e)}` };
+    }
+    const same = this.state.numNodes === shot.state.numNodes;
+    if (mode === "show" && this.stepping && same) {
+      this.showState(shot.state);
+      return { ok: true, message: "Step", measurements: shot.measurements };
+    }
+    const extras: Extras =
+      mode !== "import" && same
+        ? { positions: this.positions.map((p) => ({ ...p })), styles: this.styles, styleOf: this.styleOf, labelOf: this.labelOf, groups: this.groups, groupOf: this.groupOf }
+        : { positions: coordPositions(circuit) };
+    const r = this.load(shot.state, extras, [], mode === "import" ? "Imported Stim circuit" : "Back to the circuit");
+    if (r.ok) this.stepping = true;
+    return { ...r, measurements: shot.measurements };
   }
 
   /** Load a script or JSON document. */
@@ -233,6 +293,7 @@ export class Session {
    * same state.
    */
   importJSON(text: string, name = "Imported"): Result {
+    this.stepping = false;
     let other: ClusterState;
     let extras: Extras;
     try {
@@ -623,6 +684,7 @@ export class Session {
    * qubits selected, edge operations use `selectedEdges` instead.
    */
   apply(op: Operation, selected: number[], selectedEdges: [number, number][] = []): Result {
+    this.stepping = false;
     if (op.kind === "transform") return this.transform(op.form);
     const sel = [...new Set(selected)];
     const n = this.state.numNodes;
@@ -806,6 +868,16 @@ function freeSpot(ps: Position[]): Position {
   const maxX = Math.max(...ps.map((p) => p.x));
   const minY = Math.min(...ps.map((p) => p.y));
   return { x: maxX + 2 * OFFSET, y: minY };
+}
+
+/** Positions from a circuit's QUBIT_COORDS; qubits without go in a row below. None at all: undefined. */
+function coordPositions(c: SteppedCircuit): Position[] | undefined {
+  if (!c.coords.some(Boolean)) return undefined;
+  const placed = c.coords.filter((p) => p !== null);
+  const minX = Math.min(...placed.map((p) => p.x));
+  const maxY = Math.max(...placed.map((p) => p.y));
+  let spare = 0;
+  return c.coords.map((p) => (p ? { x: p.x * SPACING, y: p.y * SPACING } : { x: (minX + spare++) * SPACING, y: (maxY + 1.5) * SPACING }));
 }
 
 /** Qubits on a circle, a reasonable start for any graph. */
