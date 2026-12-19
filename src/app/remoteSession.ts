@@ -81,6 +81,8 @@ export class RemoteSession {
   drawing: StabilizerGraph | null | undefined;
   /** Why `drawing` is null. */
   drawingError: string | undefined;
+  /** `drawing` is null because the stabilizer graph has too many edges to draw. */
+  drawingTooLarge = false;
   private meta: MetaView = EMPTY_META;
 
   /** Called when an operation starts or finishes running in the worker. */
@@ -207,7 +209,10 @@ export class RemoteSession {
    */
   async setDrawn(on: boolean): Promise<void> {
     this.drawn = on;
-    if (!on) this.drawing = this.drawingError = undefined;
+    if (!on) {
+      this.drawing = this.drawingError = undefined;
+      this.drawingTooLarge = false;
+    }
     await this.send("setDrawn", [on], false);
   }
 
@@ -334,6 +339,7 @@ export class RemoteSession {
       this.state = new StateMirror(res.state);
       this.drawing = res.state.drawing;
       this.drawingError = res.state.drawingError;
+      this.drawingTooLarge = !!res.state.drawingTooLarge;
     }
     if (res.meta) {
       this.meta = res.meta;

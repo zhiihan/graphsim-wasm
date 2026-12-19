@@ -33,6 +33,8 @@ export interface StateView {
   drawing?: StabilizerGraph | null;
   /** Why `drawing` is null. */
   drawingError?: string;
+  /** `drawing` is null because it has more edges than the limit. */
+  drawingTooLarge?: boolean;
 }
 
 /** Everything else the page reads: positions, styles, labels, groups, log, undo. */
@@ -92,6 +94,7 @@ export class SessionHost {
   /** The last stabilizer graph sent, kept while the state is unchanged. */
   private drawing: StabilizerGraph | null | undefined;
   private drawingError: string | undefined;
+  private drawingTooLarge = false;
 
   handle(req: Request): Response | null {
     const { id, method, args } = req;
@@ -151,15 +154,18 @@ export class SessionHost {
     if (changed) this.drawing = undefined;
     if (this.drawn && this.drawing === undefined) {
       this.drawingError = undefined;
+      this.drawingTooLarge = false;
       try {
         this.drawing = stabilizerGraph(st, this.maxDrawnEdges);
         const m = this.drawing.edges.length;
         if (m > this.maxDrawnEdges) {
           this.drawing = null;
+          this.drawingTooLarge = true;
           this.drawingError = `the stabilizer graph has ${m.toLocaleString("en-US")} edges, too many to draw`;
         }
       } catch (e) {
         this.drawing = null;
+        this.drawingTooLarge = e instanceof DrawingTooLargeError;
         this.drawingError =
           e instanceof DrawingTooLargeError
             ? `the stabilizer graph has over ${this.maxDrawnEdges.toLocaleString("en-US")} edges, too many to draw`
@@ -172,6 +178,7 @@ export class SessionHost {
       stabilizers: st.numNodes <= STATE_TABLE_LIMIT ? st.stabilizers : null,
       drawing: this.drawn ? this.drawing : undefined,
       drawingError: this.drawn ? this.drawingError : undefined,
+      drawingTooLarge: this.drawn && this.drawingTooLarge,
     };
   }
 

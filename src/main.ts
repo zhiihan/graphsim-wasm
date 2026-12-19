@@ -104,7 +104,13 @@ async function main() {
   // Filled in with the Styles tab controls below.
   let renderStyles = () => {};
 
+  // Filled in with the Notation tab controls below.
+  let switchToVopMode = (_reason: string) => {};
+
   const refresh = (keep: number[] = view.selectedQubits) => {
+    // A stabilizer graph too large to draw: switch to VOP mode rather than
+    // computing it again after every edit (it redraws once the worker answers).
+    if (view.nodeStyle === "stabilizer" && session.drawingTooLarge) return switchToVopMode(session.drawingError ?? "");
     menu.close();
     view.render(keep);
     renderStyles();
@@ -438,8 +444,11 @@ async function main() {
   });
   const NODE_STYLE_KEY = "graphsim-wasm.nodeStyle";
   const nodeStyle = $<HTMLSelectElement>("#node-style");
-  /** Resolves once the worker sends the drawing for this style. */
-  const setNodeStyle = (style: NodeStyle): Promise<void> => {
+  /**
+   * Resolves once the worker sends the drawing for this style. `remember`:
+   * keep the choice for the next visit (not for an automatic switch).
+   */
+  const setNodeStyle = (style: NodeStyle, remember = true): Promise<void> => {
     view.nodeStyle = style;
     nodeStyle.value = style;
     $("#node-style-hint").hidden = style !== "stabilizer";
@@ -465,12 +474,21 @@ async function main() {
       labelSelect.value = fallback[labelSelect.value];
       view.labelMode = labelSelect.value as LabelMode;
     }
-    try {
-      localStorage.setItem(NODE_STYLE_KEY, style);
-    } catch {
-      // Storage unavailable: the choice lasts for this page only.
+    if (remember) {
+      try {
+        localStorage.setItem(NODE_STYLE_KEY, style);
+      } catch {
+        // Storage unavailable: the choice lasts for this page only.
+      }
     }
     return session.setDrawn(stab);
+  };
+  switchToVopMode = (reason) => {
+    const before = status.textContent ?? "";
+    void setNodeStyle("vop", false).then(() => {
+      refresh();
+      show({ ok: true, message: `${before ? `${before}. ` : ""}Switched to VOP mode: ${reason}` });
+    });
   };
   nodeStyle.addEventListener("change", async () => {
     await setNodeStyle(nodeStyle.value as NodeStyle);

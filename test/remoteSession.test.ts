@@ -176,6 +176,7 @@ describe("SessionHost", () => {
     const res = host.handle({ id: 2, method: "loadText", args: [complete(20)] })!;
     expect(res.state!.drawing!.edges).toHaveLength(190);
     expect(res.state!.drawingError).toBeUndefined();
+    expect(res.state!.drawingTooLarge).toBe(false);
   });
 
   it("does not send a stabilizer graph too large to draw", () => {
@@ -184,6 +185,7 @@ describe("SessionHost", () => {
     const res = host.handle({ id: 2, method: "loadText", args: [complete(20)] })!;
     expect(res.state!.drawing).toBeNull();
     expect(res.state!.drawingError).toBe("the stabilizer graph has 190 edges, too many to draw");
+    expect(res.state!.drawingTooLarge).toBe(true);
     // The state itself is still sent, to draw with VOP colours.
     expect(res.state!.adjacency[0]).toHaveLength(19);
   });
@@ -210,6 +212,7 @@ describe("SessionHost", () => {
     const res = host.handle({ id: 2, method: "loadText", args: [script] })!;
     expect(res.state!.drawing).toBeNull();
     expect(res.state!.drawingError).toBe("the stabilizer graph has over 5,000 edges, too many to draw");
+    expect(res.state!.drawingTooLarge).toBe(true);
 
     // Without a limit the same state does draw, with many more edges.
     const s = new Session();
