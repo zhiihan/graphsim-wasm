@@ -117,11 +117,11 @@
         <main id="canvas" class="canvas" aria-label="Graph state"></main>
         <div id="stepper" class="stepper bg-body border rounded shadow-sm" role="group" aria-label="Circuit steps" hidden>
           <div class="btn-group btn-group-sm" role="group">
-            <button type="button" class="btn btn-sm btn-outline-primary" id="step-first" title="Back to the start (Home)" aria-label="First step"><i class="bi bi-skip-start-fill" aria-hidden="true"></i></button>
-            <button type="button" class="btn btn-sm btn-outline-primary" id="step-prev" title="Previous step ([)" aria-label="Previous step"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="step-first" title="Back to the start (Home)" aria-label="First step"><i class="bi bi-skip-backward-fill" aria-hidden="true"></i></button>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="step-prev" title="Previous step ([)" aria-label="Previous step"><i class="bi bi-skip-start-fill" aria-hidden="true"></i></button>
             <button type="button" class="btn btn-sm btn-outline-primary" id="step-play" title="Play (Space)" aria-label="Play"><i class="bi bi-play-fill" aria-hidden="true"></i></button>
-            <button type="button" class="btn btn-sm btn-outline-primary" id="step-next" title="Next step (])" aria-label="Next step"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
-            <button type="button" class="btn btn-sm btn-outline-primary" id="step-last" title="To the end (End)" aria-label="Last step"><i class="bi bi-skip-end-fill" aria-hidden="true"></i></button>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="step-next" title="Next step (])" aria-label="Next step"><i class="bi bi-skip-end-fill" aria-hidden="true"></i></button>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="step-last" title="To the end (End)" aria-label="Last step"><i class="bi bi-skip-forward-fill" aria-hidden="true"></i></button>
           </div>
           <input type="range" class="form-range" id="step-slider" min="0" max="0" value="0" aria-label="Step" />
           <output id="step-label" class="step-label font-monospace"></output>
