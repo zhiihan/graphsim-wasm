@@ -82,6 +82,15 @@ async function main() {
   const view = new GraphView($("#canvas"), () => session);
   let clipboard: number[] = [];
 
+  // Edits made while the worker is still on the last one wait their turn, so
+  // pressing N twice quickly adds two qubits. Each runs only once the one
+  // before it has been drawn, so it reads the selection as it is by then.
+  const queued: (() => void)[] = [];
+  const whenFree = (fn: () => void) => {
+    if (!session.busy && !queued.length) fn();
+    else if (queued.length < 100) queued.push(fn);
+  };
+
   // While the worker runs an operation: after a moment show "Working…" with a
   // Cancel button, and stop nodes being dragged (the result redraws them).
   const busyBox = $("#busy");
@@ -91,9 +100,18 @@ async function main() {
     view.cy.autoungrabify(busy);
     $("#canvas").setAttribute("aria-busy", String(busy));
     if (busy) busyTimer = setTimeout(() => (busyBox.hidden = false), 300);
-    else busyBox.hidden = true;
+    else {
+      busyBox.hidden = true;
+      // Start the next queued edit once the last result has been drawn.
+      setTimeout(() => {
+        if (queued.length && !session.busy) queued.shift()!();
+      });
+    }
   };
-  $("#busy-cancel").addEventListener("click", () => void run(session.cancel()));
+  $("#busy-cancel").addEventListener("click", () => {
+    queued.length = 0;
+    void run(session.cancel());
+  });
 
   // Cytoscape only notices window resizes; the canvas also changes size with the panel.
   new ResizeObserver(() => view.cy.resize()).observe($("#canvas"));
@@ -205,10 +223,14 @@ async function main() {
     // In the stabilizer graph, edge tools and rewrites act on the graph as drawn.
     if (view.nodeStyle === "stabilizer" && (op.kind === "edges" || op.kind === "addNode" || op.kind === "pivot" || (op.kind === "single" && op.gate === "LCR")))
       op = { ...op, drawn: true };
-    const sel = view.selectedQubits;
-    // Keep the selection unless qubits were removed (indices shift).
-    void run(session.apply(op, sel, view.selectedEdges), op.kind === "removeNodes" ? [] : sel);
+    whenFree(() => {
+      const sel = view.selectedQubits;
+      // Keep the selection unless qubits were removed (indices shift).
+      void run(session.apply(op, sel, view.selectedEdges), op.kind === "removeNodes" ? [] : sel);
+    });
   };
+  const undo = () => whenFree(() => void run(session.undo()));
+  const redo = () => whenFree(() => void run(session.redo()));
 
   // ------------------------------------------------------------ toolbar
 
@@ -219,8 +241,8 @@ async function main() {
     });
   });
 
-  $("#undo").addEventListener("click", () => run(session.undo()));
-  $("#redo").addEventListener("click", () => run(session.redo()));
+  $("#undo").addEventListener("click", undo);
+  $("#redo").addEventListener("click", redo);
 
   // ------------------------------------------------------------ format panel
 
@@ -1089,8 +1111,8 @@ async function main() {
     edit: () => {
       const sel = view.selectedQubits.length > 0;
       return [
-        { label: "Undo", shortcut: `${mod}Z`, disabled: !session.canUndo, run: () => run(session.undo()) },
-        { label: "Redo", shortcut: mac ? "⌘⇧Z" : "Ctrl+Y", disabled: !session.canRedo, run: () => run(session.redo()) },
+        { label: "Undo", shortcut: `${mod}Z`, disabled: !session.canUndo, run: undo },
+        { label: "Redo", shortcut: mac ? "⌘⇧Z" : "Ctrl+Y", disabled: !session.canRedo, run: redo },
         { kind: "separator" },
         { label: "Copy qubits", shortcut: `${mod}C`, disabled: !sel, run: copyQubits },
         { label: "Paste qubits", shortcut: `${mod}V`, disabled: !clipboard.length, run: pasteQubits },
@@ -1316,8 +1338,8 @@ async function main() {
     const handled = () => e.preventDefault();
 
     if (mod && e.shiftKey && key === "p") return handled(), togglePanel();
-    if (mod && key === "z" && !e.shiftKey) return handled(), run(session.undo());
-    if (mod && (key === "y" || (key === "z" && e.shiftKey))) return handled(), run(session.redo());
+    if (mod && key === "z" && !e.shiftKey) return handled(), undo();
+    if (mod && (key === "y" || (key === "z" && e.shiftKey))) return handled(), redo();
     if (mod && key === "c") return handled(), copyQubits();
     if (mod && key === "v") return handled(), pasteQubits();
     if (mod && key === "a") return handled(), view.selectAll();
