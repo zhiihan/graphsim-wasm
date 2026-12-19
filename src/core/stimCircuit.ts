@@ -14,6 +14,12 @@
 
 import { graphsim } from "./graphsim";
 import { ClusterState, MAX_QUBITS } from "./clusterState";
+import repetitionMemory from "../examples/stim/repetition_code-memory.stim?raw";
+import rotatedMemoryX from "../examples/stim/surface_code-rotated_memory_x.stim?raw";
+import rotatedMemoryZ from "../examples/stim/surface_code-rotated_memory_z.stim?raw";
+import unrotatedMemoryX from "../examples/stim/surface_code-unrotated_memory_x.stim?raw";
+import unrotatedMemoryZ from "../examples/stim/surface_code-unrotated_memory_z.stim?raw";
+import colorMemoryXYZ from "../examples/stim/color_code-memory_xyz.stim?raw";
 
 /** Most steps a circuit may unroll to, so a large REPEAT can't freeze the tab. */
 export const MAX_STEPS = 20000;
@@ -275,13 +281,16 @@ export function layerEnds(circuit: SteppedCircuit): number[] {
   return ends.filter((e, i) => i === 0 || e !== ends[i - 1]);
 }
 
-/** Small circuits for the import dialog. */
+/**
+ * Examples for the import dialog: Stim's own generated circuits
+ * (stim.Circuit.generated, distance 3, 3 rounds, noise 0.001), as written by
+ * Stim 1.16. Each file starts with the call that made it.
+ */
 export const STIM_EXAMPLES: Record<string, string> = {
-  "Bell pair": "H 0\nCX 0 1\nM 0 1",
-  "GHZ state (5)": "H 0\nCX 0 1 1 2 2 3 3 4\nTICK\nMX 0 1 2 3 4",
-  "Cluster state, measured (2×3)":
-    "QUBIT_COORDS(0, 0) 0\nQUBIT_COORDS(1, 0) 1\nQUBIT_COORDS(2, 0) 2\nQUBIT_COORDS(0, 1) 3\nQUBIT_COORDS(1, 1) 4\nQUBIT_COORDS(2, 1) 5\n" +
-    "RX 0 1 2 3 4 5\nTICK\nCZ 0 1 1 2 3 4 4 5\nTICK\nCZ 0 3 1 4 2 5\nTICK\nMX 0 3\nTICK\nMY 1\nMZ 4",
-  "Repetition code (3 rounds)":
-    "R 0 1 2 3 4\nTICK\nREPEAT 3 {\n    DEPOLARIZE1(0.05) 0 2 4\n    CX 0 1 2 3\n    TICK\n    CX 2 1 4 3\n    TICK\n    MR 1 3\n    DETECTOR rec[-2]\n    DETECTOR rec[-1]\n    TICK\n}\nM 0 2 4\nOBSERVABLE_INCLUDE(0) rec[-1]",
+  "Repetition code (memory)": repetitionMemory,
+  "Rotated surface code (memory X)": rotatedMemoryX,
+  "Rotated surface code (memory Z)": rotatedMemoryZ,
+  "Unrotated surface code (memory X)": unrotatedMemoryX,
+  "Unrotated surface code (memory Z)": unrotatedMemoryZ,
+  "Colour code (memory XYZ)": colorMemoryXYZ,
 };

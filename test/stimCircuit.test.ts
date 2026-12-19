@@ -43,8 +43,12 @@ describe("stepCircuit", () => {
     expect(() => stepCircuit("FOO 0")).toThrow(/not supported/);
   });
 
-  it("parses every example", () => {
-    for (const text of Object.values(STIM_EXAMPLES)) expect(stepCircuit(text).steps.length).toBeGreaterThan(0);
+  it("runs every example to the end", () => {
+    for (const text of Object.values(STIM_EXAMPLES)) {
+      const c = stepCircuit(text);
+      expect(c.steps.length).toBeGreaterThan(0);
+      expect(runSteps(c, c.steps.length, 1).measurements).toHaveLength(c.numMeasurements);
+    }
   });
 });
 
@@ -57,7 +61,7 @@ describe("runSteps", () => {
   });
 
   it("builds a Bell pair gate by gate", () => {
-    const c = stepCircuit(STIM_EXAMPLES["Bell pair"]);
+    const c = stepCircuit("H 0\nCX 0 1\nM 0 1");
     expect(runSteps(c, 1, 1).state.stabilizers).toEqual(["+XI", "+IZ"]);
     const bell = runSteps(c, 2, 1).state;
     expect(bell.edges()).toEqual([[0, 1]]);
