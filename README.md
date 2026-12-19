@@ -18,15 +18,15 @@ and Python and will be deprecated.
   what you want to do: *Apply* changes the state (every gate, measurement and
   fusion with its shortcut, local complementation, qubits and edges),
   *Rewrite* keeps the state and shows it another way (reduced and canonical
-  forms, LC and pivot rewrites, stabilizer or VOP form, ZX mode, phases), and *View*
+  forms, LC and pivot rewrites, stabilizer or VOP mode, ZX mode, phases), and *View*
   is the interface (panels, labels, layout, zoom). The move log, script loader
   and help open as dialogs from the menus.
 - **Two ways to show a state** (Notation tab or the Rewrite menu):
-  - *VOP form* (coloured by vertex operator): each qubit is filled with the colour of its
+  - *VOP mode* (coloured by vertex operator): each qubit is filled with the colour of its
     vertex operator (VOP). VOP names follow S. Anders, *Classical Simulation of
     Quantum Systems*, PhD thesis, University of Innsbruck (2007), Section 2.2
     and Table 2.1.
-  - *Stabilizer form* (stabilizer graph): the notation of Elliott, Eastin and Caves
+  - *Stabilizer mode* (stabilizer graph): the notation of Elliott, Eastin and Caves
     ([quant-ph/0703278](https://arxiv.org/abs/quant-ph/0703278)), where a
     hollow node is H, a loop is S and a minus sign is Z. VOPs with permutation
     D or F have no such drawing, so the graph is redrawn with local

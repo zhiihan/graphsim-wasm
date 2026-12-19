@@ -1136,7 +1136,7 @@ async function main() {
         ...optionsOf("#node-style", view.nodeStyle, (v) => setControl("#node-style", v)),
         {
           label: "ZX mode",
-          hint: "Stabilizer form only: draw it as a ZX diagram, with green Z spiders, red X spiders, phases for loops and signs, blue Hadamard edges between spiders of the same colour and plain wires between green and red",
+          hint: "Stabilizer mode only: draw it as a ZX diagram, with green Z spiders, red X spiders, phases for loops and signs, blue Hadamard edges between spiders of the same colour and plain wires between green and red",
           checked: view.zxColors,
           disabled: view.nodeStyle !== "stabilizer",
           run: () => setControl("#zx-colors", !view.zxColors),
@@ -1145,7 +1145,7 @@ async function main() {
           label: "Show phases",
           hint: view.zxColors
             ? "Always on in ZX mode"
-            : "Stabilizer form only: write a loop as π/2, a minus sign as π and both as 3π/2, instead of loops and signs",
+            : "Stabilizer mode only: write a loop as π/2, a minus sign as π and both as 3π/2, instead of loops and signs",
           checked: view.phases,
           disabled: view.nodeStyle !== "stabilizer" || view.zxColors,
           run: () => setControl("#show-phases", !view.showPhases),
