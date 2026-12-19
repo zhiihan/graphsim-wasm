@@ -40,7 +40,7 @@ and Python and will be deprecated.
     edges between a green and a red spider are plain wires: the colour change
     that turns a hollow node into an X spider cancels the H on those edges.
     With ZX mode off it is the Elliott–Eastin–Caves drawing in the GraphSim
-    logo's colours (solid nodes violet, hollow nodes pale teal), with loops
+    logo's colours (solid nodes violet, hollow nodes pale amber), with loops
     and minus signs, or with *Show phases* the same phases as ZX
     mode in place of loops and signs (ZX mode always shows phases).
     While the stabilizer graph is shown, Add qubit and the edge tools edit
@@ -91,8 +91,8 @@ and Python and will be deprecated.
   state.
 - **Colour palettes**: the default, *By stabilizer drawing*, colours each VOP
   by how its qubit is drawn in stabilizer mode, in the GraphSim logo's
-  colours: violet for a plain node (A, B), teal for a hollow node (C, E) and
-  amber when the qubit needs a local complementation first (D, F). The shade
+  colours: violet for a plain node (A, B), amber for a hollow node (C, E) and
+  emerald when the qubit needs a local complementation first (D, F). The shade
   darkens with the node's phase (loop π/2, sign π). There are also *By
   stabilizer drawing (dark)* and *Greyscale (print)*. Every colour can be
   changed, and a palette can be saved to and loaded from a JSON file. The palette and the
