@@ -22,7 +22,12 @@
 // leaves mostly small, repeated numbers, which deflate packs tightly.
 
 import { CLIFFORDS } from "../core/clifford";
-import type { Session } from "./session";
+import type { NodeLinkJSON } from "../core/clusterState";
+
+/** Anything that writes node-link JSON with positions and extras, like Session. */
+interface Drawing {
+  toJSON(): NodeLinkJSON;
+}
 
 export const SHARE_KEY = "graph";
 const VERSION = 2;
@@ -78,7 +83,7 @@ const COLUMNS = [
   ["go", "group"],
 ] as const;
 
-function encode(session: Session): Uint8Array {
+function encode(session: Drawing): Uint8Array {
   const json = session.toJSON();
   const nodes = json.nodes.map((n) => (n.data ?? {}) as Record<string, any>);
   const n = nodes.length;
@@ -199,7 +204,7 @@ function fromBase64Url(text: string): Uint8Array {
 }
 
 /** The hash for a link that rebuilds the session's drawing, without the "#". */
-export async function encodeShareHash(session: Session): Promise<string> {
+export async function encodeShareHash(session: Drawing): Promise<string> {
   return `${SHARE_KEY}=${toBase64Url(await pipe(encode(session), new CompressionStream("deflate-raw")))}`;
 }
 
