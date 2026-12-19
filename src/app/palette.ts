@@ -157,16 +157,14 @@ function byDrawing(families: Record<"plain" | "hollow" | "lc", [number, number, 
 }
 
 /**
- * Three hues spaced around the colour wheel, led by the GraphSim logo, as
- * [hue, chroma, darkest lightness]. Solid and hollow nodes are opposites:
- * the logo's violet (#7c3aed) and amber (#f59e0b). Qubits that need a local
- * complementation sit between them in emerald. Amber stops lighter so it
- * does not turn brown.
+ * The GraphSim logo's colours as [hue, chroma, darkest lightness]: blue
+ * (#366eca) and teal (#0891b2) from the ring, amber (#f59e0b) from the centre
+ * node. Amber stops lighter so it does not turn brown.
  */
 const LOGO = {
-  plain: [293, 0.247, 0.5],
-  hollow: [72, 0.165, 0.7],
-  lc: [170, 0.13, 0.55],
+  plain: [260, 0.155, 0.5],
+  hollow: [222, 0.111, 0.52],
+  lc: [70, 0.165, 0.7],
 } satisfies Record<string, [number, number, number]>;
 
 // ------------------------------------------------------------ presets
@@ -181,11 +179,11 @@ export const ZX_COLORS = { z: "#d8f8d8", x: "#e8a5a5", edge: "#0088ff" } as cons
 
 /**
  * The stabilizer graph with ZX mode off, in the GraphSim logo's colours: a
- * solid node violet (#7c3aed, the logo's ring), a hollow node pale amber (the
- * logo's centre node, its opposite, light so it still reads as hollow). Fixed, like the ZX
+ * solid node blue (#366eca, from the logo's ring), a hollow node pale teal
+ * (the ring's teal end, light so it still reads as hollow). Fixed, like the ZX
  * colours, and readable on light and dark canvases alike.
  */
-export const STABILIZER_COLORS = { solid: "#7c3aed", hollow: "#ffe0ad" } as const;
+export const STABILIZER_COLORS = { solid: "#366eca", hollow: "#beeeff" } as const;
 
 /**
  * Noise in a circuit shot: an amber halo on a qubit that carries Pauli noise,
@@ -203,8 +201,8 @@ export const PRESETS: Record<string, Preset> = {
   stabilizer: {
     name: "By stabilizer drawing",
     // Hue by how the qubit is drawn in the stabilizer graph, shade by its
-    // phase: see drawingOf. Plain nodes violet, hollow nodes amber (both from
-    // the GraphSim logo), and qubits that need a local complementation emerald.
+    // phase: see drawingOf. Plain nodes blue, hollow nodes teal, and qubits
+    // that need a local complementation amber, all from the GraphSim logo.
     theme: {
       vop: byDrawing(LOGO),
       edge: "#94a3b8",
@@ -219,9 +217,9 @@ export const PRESETS: Record<string, Preset> = {
     // stay clear of the background.
     theme: {
       vop: byDrawing({
-        plain: [293, 0.247, 0.58],
-        hollow: [72, 0.165, 0.74],
-        lc: [170, 0.13, 0.62],
+        plain: [260, 0.155, 0.6],
+        hollow: [222, 0.111, 0.6],
+        lc: [70, 0.165, 0.74],
       }),
       edge: "#64748b",
       border: "#e2e8f0",
