@@ -1,7 +1,7 @@
 // Cytoscape.js view of a Session: draws qubits and edges, tracks the
 // selection in click order, and writes dragged positions back.
 
-import cytoscape, { type Core, type NodeSingular } from "cytoscape";
+import cytoscape, { type Core, type ElementDefinition, type NodeSingular } from "cytoscape";
 import type { Position } from "./sessionData";
 import type { RemoteSession } from "./remoteSession";
 import { layout, type LayoutName } from "./layouts";
@@ -51,6 +51,38 @@ const GROUPS = "node:parent";
 const GROUP_PAD = 14;
 /** Cytoscape id of a group's box: not a number, so it can't be taken for a qubit. */
 const groupNodeId = (id: string) => `group:${id}`;
+
+/** An element as render wants it; see GraphView.syncElements. */
+interface Spec {
+  id: string;
+  data?: Record<string, unknown>;
+  /** Nodes: the group box it sits in, or null. */
+  parent?: string | null;
+  classes?: string;
+  position?: Position;
+  selectable?: boolean;
+  /** Edges: the qubits it joins. */
+  source?: string;
+  target?: string;
+}
+
+/** Set the fields of `data` that differ, and drop fields no longer present (undefined counts as absent). */
+function updateData(e: cytoscape.SingularElementArgument, data: Record<string, unknown>) {
+  const old = e.data() as Record<string, unknown>;
+  const changed: Record<string, unknown> = {};
+  let any = false;
+  for (const [k, v] of Object.entries(data)) {
+    if (v !== undefined && old[k] !== v) {
+      changed[k] = v;
+      any = true;
+    }
+  }
+  if (any) e.data(changed);
+  const gone = Object.keys(old).filter((k) => k !== "id" && k !== "parent" && old[k] !== undefined && data[k] === undefined);
+  if (gone.length) e.removeData(gone.join(" "));
+}
+
+const classesOf = (e: cytoscape.SingularElementArgument) => (e.classes() as unknown as string[]).join(" ");
 
 /**
  * Grid step in graph units: a minor line every 20 units, so a node is about
@@ -674,46 +706,107 @@ export class GraphView {
     const zx = this.zxColors && this.nodeStyle === "stabilizer";
     const plainWire = (a: NodeData, b: NodeData) => zx && a.hollow !== undefined && b.hollow !== undefined && a.hollow !== b.hollow;
 
-    // The edge colour depends on the drawing when ZX colours are on.
+    // Only what changed is touched: on a large graph, rebuilding every element
+    // costs most of a second on the page's thread even when one VOP changed.
+    const groupSpecs: Spec[] = s.groups.map((g) => ({
+      id: groupNodeId(g.id),
+      data: { label: g.name, color: g.color },
+    }));
+    const nodeSpecs: Spec[] = nodes.map((d, i) => ({
+      id: String(i),
+      data: { ...d, ...this.paint(i, d) },
+      parent: s.groupOf[i] ? groupNodeId(s.groupOf[i]!) : null,
+      classes: d.hollow === undefined ? "" : "stabilizer",
+      position: s.positions[i],
+    }));
+    const edgeSpecs: Spec[] = [
+      ...edges.map(([u, v]) => ({
+        id: `e${u}-${v}`,
+        source: String(u),
+        target: String(v),
+        // In ZX colours, an edge between a green and a red spider is a plain wire:
+        // the colour change that makes a hollow node an X spider cancels the edge's H.
+        classes: plainWire(nodes[u], nodes[v]) ? "plain" : "",
+        selectable: edgesSelectable,
+      })),
+      ...loops.map((i) => ({ id: `l${i}`, source: String(i), target: String(i), classes: "loop", selectable: false })),
+    ];
 
-    this.order = [];
-    this.selected.clear();
-    this.orderStale = false;
+    const want = keep.filter((q) => q < vops.length);
     this.cy.batch(() => {
-      this.cy.elements().remove();
-      this.cy.add([
-        ...s.groups.map((g) => ({
-          group: "nodes" as const,
-          data: { id: groupNodeId(g.id), label: g.name, color: g.color },
-          selectable: false,
-        })),
-        ...nodes.map((d, i) => ({
-          group: "nodes" as const,
-          data: { id: String(i), ...d, ...this.paint(i, d), ...(s.groupOf[i] ? { parent: groupNodeId(s.groupOf[i]!) } : {}) },
-          classes: d.hollow === undefined ? "" : "stabilizer",
-          position: { ...s.positions[i] },
-        })),
-        ...edges.map(([u, v]) => ({
-          group: "edges" as const,
-          data: { id: `e${u}-${v}`, source: String(u), target: String(v) },
-          // In ZX colours, an edge between a green and a red spider is a plain wire:
-          // the colour change that makes a hollow node an X spider cancels the edge's H.
-          classes: plainWire(nodes[u], nodes[v]) ? "plain" : "",
-          selectable: edgesSelectable,
-        })),
-        ...loops.map((i) => ({
-          group: "edges" as const,
-          data: { id: `l${i}`, source: String(i), target: String(i) },
-          classes: "loop",
-          selectable: false,
-        })),
-      ]);
+      this.syncElements(groupSpecs, nodeSpecs, edgeSpecs);
+      // Restore the selection in `keep`'s order, selecting only what isn't already.
+      const wanted = new Set(want.map(String));
+      this.cy.$(":selected").forEach((e) => {
+        if (!wanted.has(e.id())) e.unselect();
+      });
+      this.order = [...want];
+      this.selected = new Set(want);
+      this.orderStale = false;
+      for (const q of want) {
+        const n = this.cy.getElementById(String(q));
+        if (!n.selected()) n.select();
+      }
     });
-    for (const q of keep) {
-      if (q < vops.length) this.cy.getElementById(String(q)).select();
-    }
     if (firstDraw && vops.length) this.fit();
     this.onSelectionChange();
+  }
+
+  /**
+   * Make the graph's elements match the specs: add what is new, remove what
+   * is gone, and update data, parent, classes, position and selectability
+   * only where they differ.
+   */
+  private syncElements(groups: Spec[], nodes: Spec[], edges: Spec[]) {
+    const cy = this.cy;
+    const ids = new Set([...groups, ...nodes, ...edges].map((x) => x.id));
+    const adds: ElementDefinition[] = [];
+    const node = (x: Spec): ElementDefinition => ({
+      group: "nodes",
+      data: { id: x.id, ...x.data, ...(x.parent ? { parent: x.parent } : {}) },
+      classes: x.classes,
+      position: x.position && { ...x.position },
+      selectable: x.selectable,
+    });
+
+    // Group boxes first, so qubits can move into new ones.
+    for (const x of groups) {
+      const e = cy.getElementById(x.id);
+      if (e.empty()) adds.push({ ...node(x), selectable: false });
+      else updateData(e, x.data!);
+    }
+    cy.add(adds.splice(0));
+
+    for (const x of nodes) {
+      let e = cy.getElementById(x.id) as NodeSingular;
+      if (e.empty()) {
+        adds.push(node(x));
+        continue;
+      }
+      const parent = (e.data("parent") as string | undefined) ?? null;
+      if (parent !== x.parent) e = e.move({ parent: x.parent ?? null }) as unknown as NodeSingular;
+      updateData(e, x.data!);
+      if (classesOf(e) !== x.classes) e.classes(x.classes!);
+      const p = e.position();
+      if (p.x !== x.position!.x || p.y !== x.position!.y) e.position({ ...x.position! });
+    }
+    // Qubits have left any group box that is gone, so removing it takes nothing else.
+    cy.elements().filter((e) => !ids.has(e.id())).remove();
+    cy.add(adds.splice(0));
+
+    for (const x of edges) {
+      const e = cy.getElementById(x.id);
+      if (e.empty()) {
+        adds.push({ group: "edges", data: { id: x.id, source: x.source!, target: x.target! }, classes: x.classes, selectable: x.selectable });
+        continue;
+      }
+      if (classesOf(e) !== x.classes) e.classes(x.classes!);
+      if (e.selectable() !== x.selectable) {
+        if (x.selectable) e.selectify();
+        else e.unselectify();
+      }
+    }
+    cy.add(adds);
   }
 
   /** A node's role channels: its style, then its own label on top. */
