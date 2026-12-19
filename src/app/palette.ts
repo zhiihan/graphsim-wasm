@@ -142,6 +142,13 @@ function byPermutation(hues: [number, number][], light = 0.92, dark = 0.5): Reco
  */
 export const ZX_COLORS = { z: "#d8f8d8", x: "#e8a5a5", edge: "#0088ff" } as const;
 
+/**
+ * Noise in a circuit shot: an amber halo on a qubit that carries Pauli noise,
+ * and grey for a lost qubit. Fixed, so they read the same in every theme and
+ * stay apart from the selection colour.
+ */
+export const NOISE_COLORS = { error: "#f59e0b", lost: "#9ca3af" } as const;
+
 export interface Preset {
   name: string;
   theme: Theme;

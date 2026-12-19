@@ -14,9 +14,9 @@
 
 import { graphsim } from "./graphsim";
 import { ClusterState, MAX_QUBITS } from "./clusterState";
-import type { CircuitOptions, CircuitStep, SteppedCircuit } from "./stimData";
+import type { CircuitOptions, CircuitStep, ShotNoise, SteppedCircuit, StepNoise } from "./stimData";
 
-export { STIM_EXAMPLES, layerEnds, type CircuitOptions, type CircuitStep, type SteppedCircuit } from "./stimData";
+export { STIM_EXAMPLES, layerEnds, type CircuitOptions, type CircuitStep, type ShotNoise, type SteppedCircuit, type StepNoise } from "./stimData";
 
 /** Most steps a circuit may unroll to, so a large REPEAT can't freeze the tab. */
 export const MAX_STEPS = 20000;
@@ -206,15 +206,67 @@ export function prefixText(circuit: SteppedCircuit, count: number): string {
   return parts.join("\n");
 }
 
-export interface StepResult {
+export interface StepResult extends ShotNoise {
   state: ClusterState;
   /** Measurement results recorded so far, in order. */
   measurements: number[];
 }
 
+/** Instruction name of a step's text, e.g. "MPP" for "MPP(0.01) X0*X1". */
+const stepGate = (text: string) => /^[A-Z_0-9]+/.exec(text)?.[0] ?? "";
+const RESETS = new Set(["R", "RX", "RY", "MR", "MRX", "MRY"]);
+
+interface NoiseEventJS {
+  gate: string;
+  qubits: number[];
+  paulis: string;
+  measurement: number | null;
+}
+
+/**
+ * Place each noise event on its step. Events come in program order, and each
+ * step fires at most one, so each event goes to the next step with the same
+ * gate whose qubits include the event's.
+ */
+export function placeNoise(circuit: SteppedCircuit, count: number, events: NoiseEventJS[]): StepNoise[] {
+  const out: StepNoise[] = [];
+  let i = 0;
+  for (const e of events) {
+    while (i < count && !(stepGate(circuit.steps[i].text) === e.gate && e.qubits.every((q) => circuit.steps[i].qubits.includes(q)))) i++;
+    if (i >= count) break;
+    out.push({ step: i, gate: e.gate, qubits: [...e.qubits], paulis: e.paulis, measurement: e.measurement });
+    i++;
+  }
+  return out;
+}
+
+/** Qubits lost after `count` steps: lost by a HERALDED_ERASE, not reset since. SWAP moves a lost photon. */
+export function lostQubits(circuit: SteppedCircuit, count: number, noise: StepNoise[]): number[] {
+  const lost = new Set<number>();
+  const losses = new Map<number, number[]>();
+  for (const n of noise) if (n.gate === "HERALDED_ERASE") losses.set(n.step, n.qubits);
+  for (let i = 0; i < count; i++) {
+    const step = circuit.steps[i];
+    const gate = stepGate(step.text);
+    for (const q of losses.get(i) ?? []) lost.add(q);
+    if (RESETS.has(gate)) for (const q of step.qubits) lost.delete(q);
+    if (gate === "SWAP" && step.qubits.length === 2) {
+      const [a, b] = step.qubits;
+      const la = lost.has(a), lb = lost.has(b);
+      lost.delete(a);
+      lost.delete(b);
+      if (la) lost.add(b);
+      if (lb) lost.add(a);
+    }
+  }
+  return [...lost].sort((a, b) => a - b);
+}
+
+const bits = (xs: unknown) => Array.from(xs as ArrayLike<number>, Number);
+
 /**
  * Run one shot of the circuit cut after `count` steps (0 = the start, every
- * qubit in |0>), and return the graph state it leaves.
+ * qubit in |0>), and return the graph state it leaves and the shot's noise.
  */
 export function runSteps(circuit: SteppedCircuit, count: number, seed: number): StepResult {
   count = Math.max(0, Math.min(circuit.steps.length, Math.floor(count)));
@@ -225,7 +277,16 @@ export function runSteps(circuit: SteppedCircuit, count: number, seed: number): 
     try {
       const reg = shot.register();
       if (!reg) throw new Error("GraphSim did not return a register");
-      return { state: ClusterState.fromRegister(reg), measurements: Array.from(shot.measurements as ArrayLike<number>, Number) };
+      const noise = placeNoise(circuit, count, shot.errors as NoiseEventJS[]);
+      return {
+        state: ClusterState.fromRegister(reg),
+        measurements: bits(shot.measurements),
+        erased: bits(shot.erased),
+        flipped: bits(shot.flipped),
+        frame: String(shot.frame),
+        lost: lostQubits(circuit, count, noise),
+        noise,
+      };
     } finally {
       shot.delete();
     }
@@ -233,5 +294,3 @@ export function runSteps(circuit: SteppedCircuit, count: number, seed: number): 
     c.delete();
   }
 }
-
-

@@ -125,3 +125,44 @@ describe("Session.circuitStep", () => {
     expect(new Session().circuitStep("FOO 0", true, 0, 1, "import").message).toMatch(/not supported/);
   });
 });
+
+describe("noise in a shot", () => {
+  it("marks lost qubits, erased results and where each noise fired", () => {
+    const c = stepCircuit("H 0 1 2\nCZ 0 1 1 2\nHERALDED_ERASE(1) 1\nX_ERROR(1) 0\nMPP X1*X2 Z1*Z2\nM 0");
+    const r = runSteps(c, c.steps.length, 3);
+    expect(r.lost).toEqual([1]);
+    expect(r.erased).toEqual([0, 1, 1, 0]);
+    expect(r.flipped).toEqual([0, 0, 0, 1]);
+    expect(r.noise.map((n) => [n.step, n.gate, n.qubits])).toEqual([
+      [5, "HERALDED_ERASE", [1]],
+      [6, "X_ERROR", [0]],
+    ]);
+    // Right after the loss, the lost qubit is cut out of the graph.
+    expect(runSteps(c, 6, 3).state.adjacencyList).toEqual([[], [], []]);
+  });
+
+  it("carries the Pauli frame to the step shown", () => {
+    const c = stepCircuit("X_ERROR(1) 0\nCX 0 1\nM 1");
+    expect(runSteps(c, 1, 1).frame).toBe("XI");
+    expect(runSteps(c, 2, 1).frame).toBe("XX");
+    expect(runSteps(c, 3, 1).flipped).toEqual([1]);
+  });
+
+  it("clears a loss on reset and moves it with SWAP", () => {
+    const c = stepCircuit("HERALDED_ERASE(1) 0 1\nSWAP 1 2\nR 0");
+    expect(runSteps(c, 2, 1).lost).toEqual([0, 1]);
+    expect(runSteps(c, 3, 1).lost).toEqual([0, 2]);
+    expect(runSteps(c, 4, 1).lost).toEqual([2]);
+  });
+
+  it("places measurement flips and correlated errors on their steps", () => {
+    const c = stepCircuit("H 0\nE(1) X0 Z1\nM(1) 0 1\nMPP(1) X0*X1");
+    const r = runSteps(c, c.steps.length, 1);
+    expect(r.noise.map((n) => [n.step, n.gate, n.paulis, n.measurement])).toEqual([
+      [1, "E", "XZ", null],
+      [2, "M", "", 0],
+      [3, "M", "", 1],
+      [4, "MPP", "", 2],
+    ]);
+  });
+});
