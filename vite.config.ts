@@ -27,5 +27,7 @@ const buildInfo = {
 export default defineConfig({
   base: "./",
   build: { target: "es2022" },
+  // The simulator runs in a module worker (src/app/session.worker.ts).
+  worker: { format: "es" },
   define: { __BUILD_INFO__: JSON.stringify(buildInfo) },
 });

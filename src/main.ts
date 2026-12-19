@@ -1,10 +1,10 @@
 import "bootstrap/dist/css/bootstrap.min.css";
 import "./style.css";
-import { initGraphSim } from "./core/graphsim";
-import { ClusterState, type Basis, type Force, type FusionForce, type FusionMode, type FusionType } from "./core/clusterState";
-import { SINGLE_GATES, Session, type Operation, type Result, type SingleGate } from "./app/session";
+import type { Basis, Force, FusionForce, FusionMode, FusionType } from "./core/clusterState";
+import { SINGLE_GATES, type Operation, type Result, type SingleGate } from "./app/sessionData";
+import { RemoteSession } from "./app/remoteSession";
 import { CLIFFORD_ALIASES, CLIFFORDS } from "./core/clifford";
-import { describeVop, stabilizerGraph } from "./core/stabilizerGraph";
+import { describeVop } from "./core/stabilizerGraph";
 import { toPyzxJSON, toTikz, zxDiagram, type ZXDiagram } from "./core/zxExport";
 import { GraphView, type LabelMode, type NodeStyle } from "./app/graphView";
 import {
@@ -71,16 +71,47 @@ async function main() {
     status.className = `status ${r.ok ? "ok" : "error"}`;
   };
 
+  // The simulator runs in a Web Worker, so the page stays responsive on large graphs.
+  let session: RemoteSession;
   try {
-    await initGraphSim();
+    session = await RemoteSession.start();
   } catch (e) {
-    show({ ok: false, message: `Error: could not load the simulator (${e})` });
+    show({ ok: false, message: `Error: could not load the simulator (${e instanceof Error ? e.message : e})` });
     return;
   }
-
-  let session = new Session();
   const view = new GraphView($("#canvas"), () => session);
   let clipboard: number[] = [];
+
+  // Edits made while the worker is still on the last one wait their turn, so
+  // pressing N twice quickly adds two qubits. Each runs only once the one
+  // before it has been drawn, so it reads the selection as it is by then.
+  const queued: (() => void)[] = [];
+  const whenFree = (fn: () => void) => {
+    if (!session.busy && !queued.length) fn();
+    else if (queued.length < 100) queued.push(fn);
+  };
+
+  // While the worker runs an operation: after a moment show "Working…" with a
+  // Cancel button, and stop nodes being dragged (the result redraws them).
+  const busyBox = $("#busy");
+  let busyTimer: ReturnType<typeof setTimeout> | undefined;
+  session.onBusyChange = (busy) => {
+    clearTimeout(busyTimer);
+    view.cy.autoungrabify(busy);
+    $("#canvas").setAttribute("aria-busy", String(busy));
+    if (busy) busyTimer = setTimeout(() => (busyBox.hidden = false), 300);
+    else {
+      busyBox.hidden = true;
+      // Start the next queued edit once the last result has been drawn.
+      setTimeout(() => {
+        if (queued.length && !session.busy) queued.shift()!();
+      });
+    }
+  };
+  $("#busy-cancel").addEventListener("click", () => {
+    queued.length = 0;
+    void run(session.cancel());
+  });
 
   // Cytoscape only notices window resizes; the canvas also changes size with the panel.
   new ResizeObserver(() => view.cy.resize()).observe($("#canvas"));
@@ -91,7 +122,13 @@ async function main() {
   // Filled in with the Styles tab controls below.
   let renderStyles = () => {};
 
+  // Filled in with the Notation tab controls below.
+  let switchToVopMode = (_reason: string) => {};
+
   const refresh = (keep: number[] = view.selectedQubits) => {
+    // A stabilizer graph too large to draw: switch to VOP mode rather than
+    // computing it again after every edit (it redraws once the worker answers).
+    if (view.nodeStyle === "stabilizer" && session.drawingTooLarge) return switchToVopMode(session.drawingError ?? "");
     menu.close();
     view.render(keep);
     renderStyles();
@@ -121,7 +158,9 @@ async function main() {
   function scheduleShareLink() {
     if (!shareReady) return;
     clearTimeout(shareTimer);
-    shareTimer = setTimeout(() => void updateShareLink(), 250);
+    // Encoding a large graph takes a while, so wait for a pause in the editing.
+    const large = session.state.numNodes + session.state.edges().length > 5000;
+    shareTimer = setTimeout(() => void updateShareLink(), large ? 2000 : 250);
   }
   view.onPositionsChange = scheduleShareLink;
 
@@ -136,7 +175,7 @@ async function main() {
       const edges = q ? view.edgesInSelection : e;
       parts.push(`Selected ${plural(q, "qubit")} and ${plural(edges, "edge")}`);
     } else parts.push(`${session.state.numNodes} qubits · click to select, Ctrl/⌘-click to add`);
-    if (view.rewrites === null) parts.push("could not draw the stabilizer graph, showing VOPs");
+    if (view.rewrites === null) parts.push(`${session.drawingError ?? "could not draw the stabilizer graph"}, showing VOPs`);
     else if (view.rewrites.length) parts.push(`drawn after ${plural(view.rewrites.length, "local complementation")}`);
     $("#selection").textContent = parts.join(" · ");
   };
@@ -156,7 +195,7 @@ async function main() {
     $("#state-summary").textContent = `${n} qubit${n === 1 ? "" : "s"}, ${s.edges().length} edges.${n > limit ? ` Showing the first ${limit}.` : ""}`;
     const vops = s.vertexOperators;
     const adj = s.adjacencyList;
-    const stabs = n <= limit ? s.stabilizers : [];
+    const stabs = (n <= limit && s.stabilizers) || [];
     const body = $("#state-table tbody");
     body.replaceChildren(
       ...vops.slice(0, limit).map((vop, i) => {
@@ -171,9 +210,12 @@ async function main() {
     );
   };
 
-  const run = (r: Result, keep?: number[]) => {
+  /** Show an operation's result and redraw if it changed anything. */
+  const run = async (pending: Result | Promise<Result>, keep?: number[]): Promise<Result> => {
+    const r = await pending;
     show(r);
     if (r.ok) refresh(keep);
+    return r;
   };
 
   const apply = (op: Operation) => {
@@ -181,11 +223,14 @@ async function main() {
     // In the stabilizer graph, edge tools and rewrites act on the graph as drawn.
     if (view.nodeStyle === "stabilizer" && (op.kind === "edges" || op.kind === "addNode" || op.kind === "pivot" || (op.kind === "single" && op.gate === "LCR")))
       op = { ...op, drawn: true };
-    const sel = view.selectedQubits;
-    const r = session.apply(op, sel, view.selectedEdges);
-    // Keep the selection unless qubits were removed (indices shift).
-    run(r, op.kind === "removeNodes" ? [] : sel);
+    whenFree(() => {
+      const sel = view.selectedQubits;
+      // Keep the selection unless qubits were removed (indices shift).
+      void run(session.apply(op, sel, view.selectedEdges), op.kind === "removeNodes" ? [] : sel);
+    });
   };
+  const undo = () => whenFree(() => void run(session.undo()));
+  const redo = () => whenFree(() => void run(session.redo()));
 
   // ------------------------------------------------------------ toolbar
 
@@ -196,8 +241,8 @@ async function main() {
     });
   });
 
-  $("#undo").addEventListener("click", () => run(session.undo()));
-  $("#redo").addEventListener("click", () => run(session.redo()));
+  $("#undo").addEventListener("click", undo);
+  $("#redo").addEventListener("click", redo);
 
   // ------------------------------------------------------------ format panel
 
@@ -308,8 +353,8 @@ async function main() {
   });
 
   // Load
-  const loadText = (text: string, layout = true) => {
-    const r = session.loadText(text);
+  const loadText = async (text: string, layout = true) => {
+    const r = await session.loadText(text);
     show(r);
     if (!r.ok) return false;
     const dialog = $<HTMLDialogElement>("#dialog-load");
@@ -322,26 +367,26 @@ async function main() {
     return true;
   };
 
-  $("#load-button").addEventListener("click", () => loadText($<HTMLTextAreaElement>("#load-input").value));
+  $("#load-button").addEventListener("click", () => void loadText($<HTMLTextAreaElement>("#load-input").value));
   const resetGraph = () => {
     if (session.state.numNodes > 0 && !confirm("Clear the graph? You can undo this.")) return;
     run(session.reset(), []);
   };
   const loadExample = (script: string) => {
     $<HTMLTextAreaElement>("#load-input").value = script;
-    loadText(script);
+    void loadText(script);
   };
 
   const readFile = async (file: File) => {
     if (file.size > 20 * 1024 * 1024) return show({ ok: false, message: "Error: file is larger than 20 MB" });
-    loadText(await file.text());
+    await loadText(await file.text());
   };
   /** Add the graph in a JSON file to the current one (see Session.importJSON). */
   const importFile = async (file: File) => {
     if (file.size > 20 * 1024 * 1024) return show({ ok: false, message: "Error: file is larger than 20 MB" });
     const name = file.name.replace(/\.json$/i, "");
     const before = session.state.numNodes;
-    const r = session.importJSON(await file.text(), name);
+    const r = await session.importJSON(await file.text(), name);
     show(r);
     if (!r.ok) return;
     const dialog = $<HTMLDialogElement>("#dialog-load");
@@ -421,7 +466,11 @@ async function main() {
   });
   const NODE_STYLE_KEY = "graphsim-wasm.nodeStyle";
   const nodeStyle = $<HTMLSelectElement>("#node-style");
-  const setNodeStyle = (style: NodeStyle) => {
+  /**
+   * Resolves once the worker sends the drawing for this style. `remember`:
+   * keep the choice for the next visit (not for an automatic switch).
+   */
+  const setNodeStyle = (style: NodeStyle, remember = true): Promise<void> => {
     view.nodeStyle = style;
     nodeStyle.value = style;
     $("#node-style-hint").hidden = style !== "stabilizer";
@@ -447,14 +496,24 @@ async function main() {
       labelSelect.value = fallback[labelSelect.value];
       view.labelMode = labelSelect.value as LabelMode;
     }
-    try {
-      localStorage.setItem(NODE_STYLE_KEY, style);
-    } catch {
-      // Storage unavailable: the choice lasts for this page only.
+    if (remember) {
+      try {
+        localStorage.setItem(NODE_STYLE_KEY, style);
+      } catch {
+        // Storage unavailable: the choice lasts for this page only.
+      }
     }
+    return session.setDrawn(stab);
   };
-  nodeStyle.addEventListener("change", () => {
-    setNodeStyle(nodeStyle.value as NodeStyle);
+  switchToVopMode = (reason) => {
+    const before = status.textContent ?? "";
+    void setNodeStyle("vop", false).then(() => {
+      refresh();
+      show({ ok: true, message: `${before ? `${before}. ` : ""}Switched to VOP mode: ${reason}` });
+    });
+  };
+  nodeStyle.addEventListener("change", async () => {
+    await setNodeStyle(nodeStyle.value as NodeStyle);
     refresh();
     // The edge colour depends on the drawing when ZX colours are on.
     if (view.zxColors) view.setTheme(view.colors);
@@ -466,7 +525,7 @@ async function main() {
   } catch {
     // Ignore unreadable storage.
   }
-  setNodeStyle(storedStyle === "vop" ? "vop" : "stabilizer");
+  await setNodeStyle(storedStyle === "vop" ? "vop" : "stabilizer");
   // ZX mode for the stabilizer graph: on by default, and turning
   // them off is remembered like the drawing.
   const ZX_KEY = "graphsim-wasm.zxColors";
@@ -567,11 +626,11 @@ async function main() {
   $("#style-select-qubits").addEventListener("click", () => editing && selectStyle(editing));
   $("#style-add").addEventListener("click", () => addStyle());
 
-  const addStyle = (qubits: number[] = []) => {
-    const r = session.addStyle();
-    run(r);
+  const addStyle = async (qubits: number[] = []) => {
+    const r = await session.addStyle();
+    await run(r);
     if (!r.ok || !r.id) return;
-    if (qubits.length) run(session.assignStyle(qubits, r.id), qubits);
+    if (qubits.length) await run(session.assignStyle(qubits, r.id), qubits);
     editStyle(r.id);
   };
   const selectStyle = (id: string) => {
@@ -695,9 +754,9 @@ async function main() {
         name.maxLength = 24;
         name.spellcheck = false;
         name.setAttribute("aria-label", "Group name");
-        name.addEventListener("change", () => {
-          const r = session.updateGroup(g.id, { name: name.value });
-          if (r.ok) run(r);
+        name.addEventListener("change", async () => {
+          const r = await session.updateGroup(g.id, { name: name.value });
+          if (r.ok) void run(r);
           else name.value = g.name;
         });
         name.addEventListener("keydown", (e) => e.key === "Enter" && name.blur());
@@ -965,9 +1024,9 @@ async function main() {
     if (!data.startsWith("data:")) setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
   /** The current state as a ZX diagram (its stabilizer graph in ZX colours), at the drawn positions. */
-  const exportZX = (save: (d: ZXDiagram) => void) => {
+  const exportZX = async (save: (d: ZXDiagram) => void) => {
     try {
-      save(zxDiagram(stabilizerGraph(session.state), session.positions));
+      save(zxDiagram(await session.stabilizerGraph(), session.positions));
     } catch (e) {
       show({ ok: false, message: `Error: ${(e as Error).message}` });
     }
@@ -977,10 +1036,14 @@ async function main() {
     txt: () => download("clustersim.txt", session.log.join("\n") + "\n", "text/plain"),
     svg: () => download("clustersim.svg", view.svg(), "image/svg+xml"),
     png: () => download("clustersim.png", view.png(), "image/png"),
-    csv: () => download("clustersim.csv", session.toCSV(), "text/csv"),
+    csv: () =>
+      void session.toCSV().then(
+        (csv) => download("clustersim.csv", csv, "text/csv"),
+        (e) => show({ ok: false, message: `Error: ${e instanceof Error ? e.message : e}` }),
+      ),
     py: () => download("clustersim.py", session.toPython(), "text/x-python"),
-    pyzx: () => exportZX((d) => download("clustersim.zxg", toPyzxJSON(d), "application/json")),
-    tikz: () => exportZX((d) => download("clustersim.tex", toTikz(d), "application/x-tex")),
+    pyzx: () => void exportZX((d) => download("clustersim.zxg", toPyzxJSON(d), "application/json")),
+    tikz: () => void exportZX((d) => download("clustersim.tex", toTikz(d), "application/x-tex")),
   };
   $("#state-csv").addEventListener("click", exporters.csv);
   $("#state-python").addEventListener("click", () => void copyText(session.toPython(), "a Python script that builds this state"));
@@ -1048,8 +1111,8 @@ async function main() {
     edit: () => {
       const sel = view.selectedQubits.length > 0;
       return [
-        { label: "Undo", shortcut: `${mod}Z`, disabled: !session.canUndo, run: () => run(session.undo()) },
-        { label: "Redo", shortcut: mac ? "⌘⇧Z" : "Ctrl+Y", disabled: !session.canRedo, run: () => run(session.redo()) },
+        { label: "Undo", shortcut: `${mod}Z`, disabled: !session.canUndo, run: undo },
+        { label: "Redo", shortcut: mac ? "⌘⇧Z" : "Ctrl+Y", disabled: !session.canRedo, run: redo },
         { kind: "separator" },
         { label: "Copy qubits", shortcut: `${mod}C`, disabled: !sel, run: copyQubits },
         { label: "Paste qubits", shortcut: `${mod}V`, disabled: !clipboard.length, run: pasteQubits },
@@ -1084,7 +1147,7 @@ async function main() {
         {
           kind: "submenu",
           label: "Layout",
-          items: LAYOUT_NAMES.map(([name, label]) => ({ label, run: () => view.runLayout(name) })),
+          items: LAYOUT_NAMES.map(([name, label]) => ({ label, disabled: session.busy, run: () => view.runLayout(name) })),
         },
         { label: "Snap to grid", checked: view.snapToGrid, run: () => (view.snapToGrid = !view.snapToGrid) },
         { label: "Fit to screen", run: () => view.fit() },
@@ -1275,8 +1338,8 @@ async function main() {
     const handled = () => e.preventDefault();
 
     if (mod && e.shiftKey && key === "p") return handled(), togglePanel();
-    if (mod && key === "z" && !e.shiftKey) return handled(), run(session.undo());
-    if (mod && (key === "y" || (key === "z" && e.shiftKey))) return handled(), run(session.redo());
+    if (mod && key === "z" && !e.shiftKey) return handled(), undo();
+    if (mod && (key === "y" || (key === "z" && e.shiftKey))) return handled(), redo();
     if (mod && key === "c") return handled(), copyQubits();
     if (mod && key === "v") return handled(), pasteQubits();
     if (mod && key === "a") return handled(), view.selectAll();
@@ -1315,7 +1378,7 @@ async function main() {
     if (!data) return false;
     let r: Result;
     try {
-      r = session.loadJSON(await decodeShareData(data), [], "Loaded link");
+      r = await session.loadJSON(await decodeShareData(data), [], "Loaded link");
     } catch (e) {
       r = { ok: false, message: `Error: could not read the link (${e instanceof Error ? e.message : String(e)})` };
     }

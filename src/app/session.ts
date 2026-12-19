@@ -20,39 +20,10 @@ import {
   type QubitStyle,
 } from "./qubitStyles";
 import { DECORATIONS, stabilizerGraph } from "../core/stabilizerGraph";
+import { csvTable, pythonScript, sessionJSON, type Operation, type Position, type Result } from "./sessionData";
+
+export { SINGLE_GATES, type Operation, type Position, type Result, type SingleGate } from "./sessionData";
 import { cleanGroupName, cloneGroups, newGroupId, newGroupName, nextGroupColor, parseGroups, type QubitGroup } from "./qubitGroups";
-
-export interface Position {
-  x: number;
-  y: number;
-}
-
-export type Operation =
-  | { kind: "measure"; basis: Basis; force: Force }
-  | { kind: "fusion"; type: FusionType; mode: FusionMode; force: FusionForce }
-  /** `drawn`: for LCR, rewrite the stabilizer graph as drawn (see drawnRewrite). */
-  | { kind: "single"; gate: SingleGate; drawn?: boolean }
-  /**
-   * Pivot rewrite on an edge: local complementation rewrites at its ends a, b,
-   * then a again. Same state, new graph. `drawn`: on the stabilizer graph as drawn.
-   */
-  | { kind: "pivot"; drawn?: boolean }
-  | { kind: "pair"; gate: "CX" | "CZ" }
-  /**
-   * `drawn`: act on the stabilizer graph as drawn (keeping every node's loop,
-   * sign and colour) rather than on GraphSim's stored graph under the VOPs.
-   */
-  | { kind: "edges"; action: "add" | "remove" | "toggle"; drawn?: boolean }
-  | { kind: "addNode"; drawn?: boolean }
-  | { kind: "removeNodes" }
-  | { kind: "duplicate" }
-  /** Rewrite the whole graph into reduced or canonical form; the state is unchanged. */
-  | { kind: "transform"; form: "reduced" | "canonical" };
-
-export interface Result {
-  ok: boolean;
-  message: string;
-}
 
 interface Snapshot {
   state: ClusterState;
@@ -77,9 +48,6 @@ interface Extras {
 
 const MAX_HISTORY = 100;
 const OFFSET = 50;
-
-export const SINGLE_GATES = ["X", "Y", "Z", "H", "S", "S_DAG", "SQRT_X", "SQRT_X_DAG", "SQRT_Y", "SQRT_Y_DAG", "LC", "LCR"] as const;
-export type SingleGate = (typeof SINGLE_GATES)[number];
 
 const SINGLE_NAMES = {
   LC: "local complementation",
@@ -169,6 +137,12 @@ export class Session {
       this.restore(before);
       return { ok: false, message: `Error: ${e instanceof Error ? e.message : String(e)}` };
     }
+  }
+
+  /** Forget the undo and redo steps (after restoring a state that has none). */
+  clearHistory() {
+    Session.drop(this.undoStack);
+    Session.drop(this.redoStack);
   }
 
   undo(): Result {
@@ -341,20 +315,7 @@ export class Session {
    * definitions in the graph attrs.
    */
   toJSON() {
-    const json = this.state.toJSON();
-    json.nodes.forEach((n, i) => {
-      const d = n.data as Record<string, unknown>;
-      d.position = this.positions[i];
-      if (this.styleOf[i] != null) d.style = this.styleOf[i];
-      if (this.labelOf[i] != null) d.label = this.labelOf[i];
-      if (this.groupOf[i] != null) d.group = this.groupOf[i];
-    });
-    const attrs: { styles?: QubitStyle[]; groups?: QubitGroup[] } = {};
-    const used = this.styleOf.some((s) => s != null) || this.labelOf.some((l) => l != null);
-    if (used || !sameStyles(this.styles, starterStyles())) attrs.styles = cloneStyles(this.styles);
-    if (this.groups.length) attrs.groups = cloneGroups(this.groups);
-    if (Object.keys(attrs).length) (json as { attrs: unknown }).attrs = attrs;
-    return json;
+    return sessionJSON({ ...this, vops: this.state.vertexOperators, edges: this.state.edges() });
   }
 
   /**
@@ -363,13 +324,7 @@ export class Session {
    * every qubit is written.
    */
   toCSV() {
-    const s = this.state;
-    const adj = s.adjacencyList;
-    const stabs = s.stabilizers;
-    const cell = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-    const rows = [["Qubit", "VOP", "Neighbors", "Stabilizer"]];
-    s.vertexOperators.forEach((vop, i) => rows.push([String(i), vop, adj[i].join(" "), stabs[i] ?? ""]));
-    return rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+    return csvTable(this.state.vertexOperators, this.state.adjacencyList, this.state.stabilizers);
   }
 
   /**
@@ -380,57 +335,7 @@ export class Session {
    * applied, so `vop_list()` and `adjacency_list()` match this app exactly.
    */
   toPython() {
-    const s = this.state;
-    const n = s.numNodes;
-    const wrap = (items: string[], open: string, close: string) => {
-      if (!items.length) return open + close;
-      const lines: string[] = [];
-      let line = "";
-      for (const item of items) {
-        if (line && line.length + item.length + 2 > 76) {
-          lines.push(line + ",");
-          line = item;
-        } else line = line ? `${line}, ${item}` : item;
-      }
-      lines.push(line + ",");
-      return `${open}\n${lines.map((l) => "    " + l).join("\n")}\n${close}`;
-    };
-    const edges = wrap(
-      s.edges().map(([u, v]) => `(${u}, ${v})`),
-      "[",
-      "]",
-    );
-    const vops = wrap(
-      s.vertexOperators.flatMap((vop, q) => (vop === "IA" ? [] : [`${q}: "${vop}"`])),
-      "{",
-      "}",
-    );
-    return [
-      "# Graph state exported from graphsim-wasm.",
-      "# Needs the graphsim Python package: pip install graphstatesim",
-      "import graphsim",
-      "",
-      `gr = graphsim.GraphRegister(${n})`,
-      "",
-      "# Put every qubit in |+> (vertex operator IA), then add the edges.",
-      `for q in range(${n}):`,
-      "    gr.H(q)",
-      `edges = ${edges}`,
-      "for u, v in edges:",
-      "    gr.add_edge(u, v)",
-      "",
-      "# Vertex operators that are not the identity (IA).",
-      `vops = ${vops}`,
-      "for q, vop in vops.items():",
-      "    gr.VOP(q, graphsim.LocCliffOp(vop))",
-      "",
-      'print("VOPs:", gr.vop_list())',
-      'print("Adjacency list:", [sorted(nbrs) for nbrs in gr.adjacency_list()])',
-      'print("Stabilizers:")',
-      "for row in gr.stabilizer_list():",
-      "    print(row)",
-      "",
-    ].join("\n");
+    return pythonScript(this.state.vertexOperators, this.state.edges());
   }
 
   // ------------------------------------------------------------ styles and labels
@@ -656,49 +561,61 @@ export class Session {
   }
 
   /**
-   * Add, remove or toggle the edge a–b in the stabilizer graph as drawn, so
-   * every node keeps its loop, sign and colour. The drawing stands for
-   * (⊗ H^h S^l Z^z) CZ(edges) |+...+>, so this is CZ conjugated by the two
-   * decorations: undo them on a and b, apply CZ, redo them. Those gates go in
-   * the move log, so it still rebuilds the state.
+   * Add, remove or toggle the edges a–b in the stabilizer graph as drawn, in
+   * order, so every node keeps its loop, sign and colour. The drawing stands
+   * for (⊗ H^h S^l Z^z) CZ(edges) |+...+>, so each edge is CZ conjugated by
+   * the two decorations: undo them on a and b, apply CZ, redo them. Those
+   * gates go in the move log, so it still rebuilds the state.
+   *
+   * The drawing is computed once: editing edges leaves every node's
+   * decoration as it was, so it is the same for each pair.
    */
-  private drawnEdge(a: number, b: number, action: "add" | "remove" | "toggle") {
+  private drawnEdges(pairs: [number, number][], action: "add" | "remove" | "toggle") {
     const s = this.state;
     let g;
     try {
       g = stabilizerGraph(s);
     } catch {
       // No drawing for this state: fall back to the stored graph.
-      s[edgeMethod(action)](a, b);
-      this.log.push(`${edgeLogName(action)} ${a} ${b}`);
+      for (const [a, b] of pairs) {
+        s[edgeMethod(action)](a, b);
+        this.log.push(`${edgeLogName(action)} ${a} ${b}`);
+      }
       return;
     }
-    const has = g.edges.some(([u, v]) => (u === a && v === b) || (u === b && v === a));
-    if ((action === "add" && has) || (action === "remove" && !has)) return;
-    const undo: [string, number][] = [];
-    const redo: [string, number][] = [];
-    for (const q of [a, b]) {
-      const n = g.nodes[q];
-      // C = H^h S^l Z^z (Z first). C† applies H, then S†, then Z.
-      if (n.hollow) undo.push(["H", q]);
-      if (n.loop) undo.push(["S_DAG", q]);
-      if (n.negative) undo.push(["Z", q]);
-      if (n.negative) redo.push(["Z", q]);
-      if (n.loop) redo.push(["S", q]);
-      if (n.hollow) redo.push(["H", q]);
+    const key = (u: number, v: number) => (u < v ? `${u} ${v}` : `${v} ${u}`);
+    const edges = new Map(g.edges.map(([u, v]) => [key(u, v), [u, v] as [number, number]]));
+    let changed = false;
+    for (const [a, b] of pairs) {
+      const k = key(a, b);
+      const has = edges.has(k);
+      if ((action === "add" && has) || (action === "remove" && !has)) continue;
+      if (has) edges.delete(k);
+      else edges.set(k, [a, b]);
+      changed = true;
+      const undo: [string, number][] = [];
+      const redo: [string, number][] = [];
+      for (const q of [a, b]) {
+        const n = g.nodes[q];
+        // C = H^h S^l Z^z (Z first). C† applies H, then S†, then Z.
+        if (n.hollow) undo.push(["H", q]);
+        if (n.loop) undo.push(["S_DAG", q]);
+        if (n.negative) undo.push(["Z", q]);
+        if (n.negative) redo.push(["Z", q]);
+        if (n.loop) redo.push(["S", q]);
+        if (n.hollow) redo.push(["H", q]);
+      }
+      for (const [gate, q] of undo) this.log.push(`${gate} ${q}`);
+      this.log.push(`CZ ${a} ${b}`);
+      for (const [gate, q] of redo) this.log.push(`${gate} ${q}`);
     }
-    // Store the drawing itself, edge toggled, so the stored graph is the drawn
+    if (!changed) return;
+    // Store the drawing itself, edges edited, so the stored graph is the drawn
     // one from here on. Otherwise a state that needs local complementations
     // to draw could be redrawn as another (equivalent) graph after the edit.
-    // Same state as applying the logged gates below, up to a global phase.
-    const edges = g.edges.filter(([u, v]) => !((u === a && v === b) || (u === b && v === a)));
-    if (!has) edges.push([a, b]);
-    const vops = drawnVops(g.nodes);
-    this.state = ClusterState.fromGraph(s.numNodes, edges, vops);
+    // Same state as applying the logged gates, up to a global phase.
+    this.state = ClusterState.fromGraph(s.numNodes, edges.values(), drawnVops(g.nodes));
     s.dispose();
-    for (const [gate, q] of undo) this.log.push(`${gate} ${q}`);
-    this.log.push(`CZ ${a} ${b}`);
-    for (const [gate, q] of redo) this.log.push(`${gate} ${q}`);
   }
 
   /**
@@ -715,13 +632,12 @@ export class Session {
     if (op.kind === "edges" && sel.length === 0 && selectedEdges.length > 0) {
       return this.transaction(() => {
         const method = edgeMethod(op.action);
-        for (const [a, b] of selectedEdges) {
-          if (op.drawn) this.drawnEdge(a, b, op.action);
-          else {
+        if (op.drawn) this.drawnEdges(selectedEdges, op.action);
+        else
+          for (const [a, b] of selectedEdges) {
             this.state[method](a, b);
             this.log.push(`${edgeLogName(op.action)} ${a} ${b}`);
           }
-        }
         return `${edgeVerb(op.action)} ${selectedEdges.length} edge${selectedEdges.length > 1 ? "s" : ""}`;
       });
     }
@@ -778,7 +694,9 @@ export class Session {
           if (sel.length < 2) throw new Error("Select at least two qubits");
           const method = edgeMethod(op.action);
           if (op.drawn) {
-            for (let i = 0; i < sel.length; i++) for (let j = i + 1; j < sel.length; j++) this.drawnEdge(sel[i], sel[j], op.action);
+            const pairs: [number, number][] = [];
+            for (let i = 0; i < sel.length; i++) for (let j = i + 1; j < sel.length; j++) pairs.push([sel[i], sel[j]]);
+            this.drawnEdges(pairs, op.action);
           } else {
             for (let i = 0; i < sel.length; i++) for (let j = i + 1; j < sel.length; j++) s[method](sel[i], sel[j]);
             this.log.push(`${edgeLogName(op.action)} ${list}`);
@@ -795,7 +713,7 @@ export class Session {
           this.labelOf.push(null);
           this.groupOf.push(null);
           this.log.push(`ADD_NODE ${idx}`);
-          if (op.drawn) for (const q of sel) this.drawnEdge(idx, q, "add");
+          if (op.drawn) this.drawnEdges(sel.map((q) => [idx, q]), "add");
           else for (const q of sel) this.log.push(`ADD_EDGE ${idx} ${q}`);
           return sel.length ? `Added node ${idx} connected to ${fmt(sel)}` : `Added node ${idx}`;
         });
