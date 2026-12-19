@@ -4,12 +4,12 @@ import {
   PRESETS,
   VOP_NAMES,
   cloneTheme,
-  drawingOf,
   isHex,
   luminance,
   matchPreset,
   oklch,
   parseTheme,
+  stabilizerColors,
   textColorOn,
 } from "../src/app/palette";
 
@@ -32,31 +32,34 @@ describe("palette", () => {
     }
   });
 
-  it("drawing presets: one hue per drawing family, darker by rank", () => {
-    const families = { plain: [] as string[], hollow: [] as string[], lc: [] as string[] };
-    for (const v of VOP_NAMES) families[drawingOf(v).family].push(v);
-    expect(families.plain.map((v) => v[1]).sort().join("")).toBe("AAAABBBB");
-    expect(families.hollow.map((v) => v[1]).sort().join("")).toBe("CCCCEEEE");
-    expect(families.lc.map((v) => v[1]).sort().join("")).toBe("DDDDFFFF");
-    for (const key of ["stabilizer", "dark"]) {
+  it("logo presets: same hue per permutation, darker per sign symbol", () => {
+    for (const key of ["structure", "dark"]) {
       const { vop } = PRESETS[key].theme;
-      for (const members of Object.values(families)) {
-        const byRank = [...members].sort((a, b) => drawingOf(a).rank - drawingOf(b).rank);
-        expect(byRank.map((v) => drawingOf(v).rank)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
-        const l = byRank.map((v) => luminance(vop[v]));
-        for (let i = 1; i < l.length; i++) expect(l[i], `${key} ${byRank[i]}`).toBeLessThan(l[i - 1]);
+      for (const p of "ABCDEF") {
+        const l = ["I", "X", "Y", "Z"].map((f) => luminance(vop[f + p]));
+        for (let i = 1; i < l.length; i++) expect(l[i], `${key} ${p}`).toBeLessThan(l[i - 1]);
       }
       expect(new Set(VOP_NAMES.map((v) => vop[v])).size, key).toBe(24);
     }
   });
 
-  it("drawing ranks follow the phase: IA plain with no phase, YB plain with a loop", () => {
-    expect(drawingOf("IA")).toEqual({ family: "plain", rank: 0 });
-    expect(drawingOf("YB")).toEqual({ family: "plain", rank: 2 });
-    expect(drawingOf("YC")).toEqual({ family: "hollow", rank: 0 });
-    expect(drawingOf("ZD")).toEqual({ family: "lc", rank: 0 });
-    expect(drawingOf("IF")).toEqual({ family: "lc", rank: 4 });
-    expect(drawingOf("ZF")).toEqual({ family: "lc", rank: 7 });
+  it("logo presets: darkest shades match the logo's node colours", () => {
+    const { vop } = PRESETS.structure.theme;
+    // Logo: amber centre #f59e0b, ring from violet #7c3aed to emerald #059669.
+    const near = (a: string, b: string) => Math.abs(luminance(a) - luminance(b)) < 0.06;
+    expect(near(vop.ZA, "#f59e0b")).toBe(true);
+    expect(near(vop.ZB, "#7c3aed")).toBe(true);
+    expect(near(vop.ZF, "#059669")).toBe(true);
+  });
+
+  it("stabilizer colours are VOP colours of the same theme", () => {
+    for (const { theme } of Object.values(PRESETS)) {
+      const { solid, hollow } = stabilizerColors(theme);
+      const vops = Object.values(theme.vop);
+      expect(vops).toContain(solid);
+      expect(vops).toContain(hollow);
+      expect(luminance(hollow)).toBeGreaterThan(luminance(solid));
+    }
   });
 
   it("all 24 default colours are distinct", () => {

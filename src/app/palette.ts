@@ -2,8 +2,6 @@
 // edge, node outline, selection and canvas colours. Pure data and colour maths,
 // no DOM, so it can be tested.
 
-import { DECORATIONS, LC_RESULT } from "../core/stabilizerGraph";
-
 /** The 24 VOP names, grouped by family (I, X, Y, Z) and shade (A–F). */
 export const VOP_FAMILIES = ["I", "X", "Y", "Z"] as const;
 export const VOP_SHADES = ["A", "B", "C", "D", "E", "F"] as const;
@@ -117,55 +115,39 @@ function fromRamps(ramps: Record<(typeof VOP_FAMILIES)[number], string[]>): Reco
 }
 
 /**
- * Where a VOP's colour comes from in the stabilizer drawing: the family is
- * how its qubit is drawn, and the rank (0 lightest to 7 darkest) its phase.
- *
- * - "plain": a filled node (permutations A and B, no H).
- * - "hollow": a hollow node (C and E, H applied).
- * - "lc": the qubit needs a local complementation before it can be drawn (D
- *   and F). After it, a D qubit is plain and an F qubit hollow.
- *
- * Rank: the node's phase in quarter turns (sign π, loop π/2), times two, plus
- * one when the neighbours' signs flip, so each family has eight shades. For
- * "lc", D takes the light half and F the dark half, each ordered by the
- * sign and neighbour sign flip the qubit has after the local complementation.
+ * Colour by the Clifford structure of Anders' thesis (Table 2.1): the
+ * permutation symbol (A–F, how X, Y, Z are permuted) picks the hue, and the
+ * sign symbol (I, X, Y, Z, which signs flip) picks the shade, I lightest.
+ * `hues` is [hue, chroma] per permutation A–F, with an optional third entry
+ * that overrides `dark` for that hue (amber turns brown if taken too dark).
  */
-export function drawingOf(vop: string): { family: "plain" | "hollow" | "lc"; rank: number } {
-  const dec = DECORATIONS[vop];
-  if (dec) {
-    const quarters = (dec.z ? 2 : 0) + (dec.loop ? 1 : 0);
-    return { family: dec.hollow ? "hollow" : "plain", rank: quarters * 2 + (dec.x ? 1 : 0) };
-  }
-  const after = DECORATIONS[LC_RESULT[vop]];
-  return { family: "lc", rank: (vop[1] === "F" ? 4 : 0) + (after.z ? 2 : 0) + (after.x ? 1 : 0) };
-}
-
-/**
- * Colour by the stabilizer drawing (see drawingOf): one hue per family,
- * shades by rank. Each family is [hue, chroma, lightness of the darkest
- * shade] in OKLCH.
- */
-function byDrawing(families: Record<"plain" | "hollow" | "lc", [number, number, number]>, light = 0.95): Record<string, string> {
+function byPermutation(hues: [number, number, number?][], light = 0.92, dark = 0.5): Record<string, string> {
   const vop: Record<string, string> = {};
-  for (const v of VOP_NAMES) {
-    const { family, rank } = drawingOf(v);
-    const [h, c, dark] = families[family];
-    const t = rank / 7;
-    vop[v] = oklch(light + (dark - light) * t, c * (0.6 + 0.4 * t), h);
-  }
+  VOP_FAMILIES.forEach((f, row) => {
+    const t = row / (VOP_FAMILIES.length - 1);
+    VOP_SHADES.forEach((s, col) => {
+      const [h, c, d = dark] = hues[col];
+      vop[f + s] = oklch(light + (d - light) * t, c * (0.6 + 0.4 * t), h);
+    });
+  });
   return vop;
 }
 
 /**
- * The GraphSim logo's colours as [hue, chroma, darkest lightness]: blue
- * (#366eca) and teal (#0891b2) from the ring, amber (#f59e0b) from the centre
- * node. Amber stops lighter so it does not turn brown.
+ * The node colours of the GraphSim logo, as OKLCH [hue, chroma, lightness of
+ * the darkest shade]. A, the permutation that leaves X, Y and Z in place, takes
+ * the amber of the logo's centre node (#f59e0b); B–F run evenly along the
+ * logo's ring, from violet (#7c3aed) through blue and teal to emerald
+ * (#059669). The darkest shade (Z) is close to the logo's own colours.
  */
-const LOGO = {
-  plain: [260, 0.155, 0.5],
-  hollow: [222, 0.111, 0.52],
-  lc: [70, 0.165, 0.7],
-} satisfies Record<string, [number, number, number]>;
+const LOGO_HUES: [number, number, number][] = [
+  [70, 0.165, 0.74],
+  [293, 0.247, 0.54],
+  [260.5, 0.217, 0.555],
+  [228, 0.187, 0.57],
+  [195.5, 0.157, 0.58],
+  [163, 0.127, 0.6],
+];
 
 // ------------------------------------------------------------ presets
 
@@ -178,12 +160,14 @@ const LOGO = {
 export const ZX_COLORS = { z: "#d8f8d8", x: "#e8a5a5", edge: "#0088ff" } as const;
 
 /**
- * The stabilizer graph with ZX mode off, in the GraphSim logo's colours: a
- * solid node blue (#366eca, from the logo's ring), a hollow node pale teal
- * (the ring's teal end, light so it still reads as hollow). Fixed, like the ZX
- * colours, and readable on light and dark canvases alike.
+ * The stabilizer graph with ZX mode off takes two of the theme's own VOP
+ * colours, so its colours are always a subset of VOP mode's: a solid node is
+ * ZB (the logo's violet in the default palette) and a hollow node YA (a light
+ * amber, so it still reads as hollow).
  */
-export const STABILIZER_COLORS = { solid: "#366eca", hollow: "#beeeff" } as const;
+export function stabilizerColors(t: Theme): { solid: string; hollow: string } {
+  return { solid: t.vop.ZB, hollow: t.vop.YA };
+}
 
 /**
  * Noise in a circuit shot: an amber halo on a qubit that carries Pauli noise,
@@ -198,13 +182,13 @@ export interface Preset {
 }
 
 export const PRESETS: Record<string, Preset> = {
-  stabilizer: {
-    name: "By stabilizer drawing",
-    // Hue by how the qubit is drawn in the stabilizer graph, shade by its
-    // phase: see drawingOf. Plain nodes blue, hollow nodes teal, and qubits
-    // that need a local complementation amber, all from the GraphSim logo.
+  structure: {
+    name: "GraphSim logo",
+    // Hue by permutation, shade by sign: see LOGO_HUES. A (Pauli only) is
+    // amber; B (X↔Y, S-like) violet, C (X↔Z, H-like) blue, D (Y↔Z, √X-like)
+    // cerulean, and the two 3-cycles E and F teal and emerald.
     theme: {
-      vop: byDrawing(LOGO),
+      vop: byPermutation(LOGO_HUES),
       edge: "#94a3b8",
       border: "#334155",
       selection: "#f43f5e",
@@ -212,15 +196,14 @@ export const PRESETS: Record<string, Preset> = {
     },
   },
   dark: {
-    name: "By stabilizer drawing (dark)",
-    // The same hues on the dark canvas, a step lighter so the darkest shades
-    // stay clear of the background.
+    name: "GraphSim logo (dark)",
+    // The same hues on the dark canvas, a step lighter so the darkest shade
+    // stays clear of the background.
     theme: {
-      vop: byDrawing({
-        plain: [260, 0.155, 0.6],
-        hollow: [222, 0.111, 0.6],
-        lc: [70, 0.165, 0.74],
-      }),
+      vop: byPermutation(
+        LOGO_HUES.map(([h, c, d]) => [h, c, d + 0.08]),
+        0.94,
+      ),
       edge: "#64748b",
       border: "#e2e8f0",
       selection: "#fb7185",
@@ -244,7 +227,7 @@ export const PRESETS: Record<string, Preset> = {
   },
 };
 
-export const DEFAULT_PRESET = "stabilizer";
+export const DEFAULT_PRESET = "structure";
 
 export function cloneTheme(t: Theme): Theme {
   return { ...t, vop: { ...t.vop } };
