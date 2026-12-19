@@ -224,6 +224,16 @@ export class Session {
     });
   }
 
+  /**
+   * Show another state on the same qubits, such as a step of a Stim circuit.
+   * Not an undo step: positions, styles, groups and the move log stay as they are.
+   */
+  showState(state: ClusterState): void {
+    if (state.numNodes !== this.state.numNodes) throw new Error(`Expected ${this.state.numNodes} qubits, got ${state.numNodes}`);
+    this.state.dispose();
+    this.state = state;
+  }
+
   /** Load a script or JSON document. */
   loadText(text: string): Result {
     const trimmed = text.trim();
