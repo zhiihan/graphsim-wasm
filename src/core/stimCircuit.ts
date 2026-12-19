@@ -20,6 +20,7 @@ import rotatedMemoryZ from "../examples/stim/surface_code-rotated_memory_z.stim?
 import unrotatedMemoryX from "../examples/stim/surface_code-unrotated_memory_x.stim?raw";
 import unrotatedMemoryZ from "../examples/stim/surface_code-unrotated_memory_z.stim?raw";
 import colorMemoryXYZ from "../examples/stim/color_code-memory_xyz.stim?raw";
+import steane from "../examples/stim/steane_code.stim?raw";
 
 /** Most steps a circuit may unroll to, so a large REPEAT can't freeze the tab. */
 export const MAX_STEPS = 20000;
@@ -284,7 +285,8 @@ export function layerEnds(circuit: SteppedCircuit): number[] {
 /**
  * Examples for the import dialog: Stim's own generated circuits
  * (stim.Circuit.generated, distance 3, 3 rounds, noise 0.001), as written by
- * Stim 1.16. Each file starts with the call that made it.
+ * Stim 1.16. Each file starts with the call that made it. The Steane code,
+ * which Stim doesn't generate, is written out by hand (checked with Stim).
  */
 export const STIM_EXAMPLES: Record<string, string> = {
   "Repetition code (memory)": repetitionMemory,
@@ -293,4 +295,5 @@ export const STIM_EXAMPLES: Record<string, string> = {
   "Unrotated surface code (memory X)": unrotatedMemoryX,
   "Unrotated surface code (memory Z)": unrotatedMemoryZ,
   "Colour code (memory XYZ)": colorMemoryXYZ,
+  "Steane code [[7,1,3]]": steane,
 };
