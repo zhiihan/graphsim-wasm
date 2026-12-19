@@ -1031,10 +1031,31 @@ async function main() {
   const goToStep = (count: number) => {
     if (!circuit) return;
     count = Math.max(0, Math.min(circuit.steps.length, count));
+    checkCircuit();
     let r;
+    let refit = false;
     try {
       r = runSteps(circuit, count, seed);
-      session.showState(r.state);
+      if (shown) session.showState(r.state);
+      else {
+        // The graph was edited, undone or replaced since the last step: bring
+        // the circuit back as one undoable load. Same qubits: keep the drawing
+        // (positions, styles, labels, groups); otherwise start from QUBIT_COORDS.
+        const same = session.state.numNodes === r.state.numNodes;
+        const extras = same
+          ? {
+              positions: session.positions.map((p) => ({ ...p })),
+              styles: session.styles,
+              styleOf: session.styleOf,
+              labelOf: session.labelOf,
+              groups: session.groups,
+              groupOf: session.groupOf,
+            }
+          : { positions: circuitPositions(circuit) };
+        const loaded = session.load(r.state, extras, [], "Back to the circuit");
+        if (!loaded.ok) throw new Error(loaded.message.replace(/^Error: /, ""));
+        refit = !same;
+      }
     } catch (e) {
       r?.state.dispose();
       stopPlaying();
@@ -1050,6 +1071,7 @@ async function main() {
     const from = stops[i] === count && i > 0 ? stops[i - 1] : count - 1;
     const touched = new Set(circuit.steps.slice(Math.max(0, from), count).flatMap((s) => s.qubits));
     refresh([...touched].filter((q) => q < session.state.numNodes));
+    if (refit) view.fit();
     const total = circuit.steps.length;
     slider.max = String(stops.length - 1);
     slider.value = String(stopIndex(count));
