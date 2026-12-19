@@ -115,6 +115,18 @@
 
       <div class="workspace">
         <main id="canvas" class="canvas" aria-label="Graph state"></main>
+        <div id="stepper" class="stepper bg-body border rounded shadow-sm" role="group" aria-label="Circuit steps" hidden>
+          <div class="btn-group btn-group-sm" role="group">
+            <button type="button" class="btn btn-sm btn-outline-primary" id="step-first" title="Back to the start (Home)" aria-label="First step">⏮</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="step-prev" title="Previous step ([)" aria-label="Previous step">◀</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="step-play" title="Play (Space)" aria-label="Play">▶︎</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="step-next" title="Next step (])" aria-label="Next step">▶</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="step-last" title="To the end (End)" aria-label="Last step">⏭</button>
+          </div>
+          <input type="range" class="form-range" id="step-slider" min="0" max="0" value="0" aria-label="Step" />
+          <output id="step-label" class="step-label font-monospace"></output>
+          <button type="button" class="btn-close" id="step-close" aria-label="Stop stepping" title="Stop stepping through the circuit (the graph stays as it is)"></button>
+        </div>
         <div id="drop-hint" class="drop-hint" hidden>Drop a JSON or text file to load it</div>
         <div id="panel-resizer" class="resizer" role="separator" aria-orientation="vertical" aria-controls="panel" aria-label="Resize the side panel" tabindex="0" title="Drag to resize, double-click to reset"></div>
         <aside id="panel" class="panel bg-body" aria-label="Side panel">
@@ -124,6 +136,7 @@
               <button type="button" class="nav-link" role="tab" data-tab="view" title="How the state is written: stabilizer or VOP mode, ZX mode, phases, labels and palette" aria-selected="false">Notation</button>
               <button type="button" class="nav-link" role="tab" data-tab="styles" id="styles-tab" title="Named node styles and labels" aria-selected="false">Styles</button>
               <button type="button" class="nav-link" role="tab" data-tab="groups" title="Groups of qubits that move together" aria-selected="false">Groups</button>
+              <button type="button" class="nav-link" role="tab" data-tab="circuit" title="The imported Stim circuit, gate by gate" aria-selected="false">Circuit</button>
             </nav>
             <button type="button" id="close-panel" class="btn-close" aria-label="Close the side panel" title="Close (Ctrl+Shift+P)"></button>
           </div>
@@ -209,6 +222,35 @@
             <div id="group-list" class="style-list"></div>
           </section>
 
+          <section class="tab" data-tab="circuit" hidden>
+            <p class="hint form-text" id="circuit-empty">No circuit yet. Use File &gt; Import Stim circuit… to paste one.</p>
+            <div id="circuit-body" hidden>
+              <p class="hint form-text" id="circuit-summary"></p>
+              <div class="inline-row circuit-controls">
+                <label class="inline">Step by
+                  <select class="form-select form-select-sm" id="circuit-step-by" title="Move the slider one gate at a time, or one layer (TICK) at a time">
+                    <option value="gate">Gate</option>
+                    <option value="tick">Layer (TICK)</option>
+                  </select>
+                </label>
+                <label class="inline">Seed
+                  <input type="number" class="form-control form-control-sm" id="circuit-seed" min="0" step="1" title="Random measurement outcomes and noise follow this seed" />
+                </label>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="circuit-reseed" title="Run another shot with a new seed">New shot</button>
+              </div>
+              <div class="form-check" id="circuit-noise-row"><input class="form-check-input" type="checkbox" id="circuit-noise" checked /><label class="form-check-label" for="circuit-noise" title="Untick to drop noise channels and measurement flips">Noise</label></div>
+              <div class="buttons">
+                <button type="button" class="btn btn-sm btn-outline-primary" id="circuit-resume" title="Show the slider again">Step through</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="circuit-edit" title="Edit the circuit text">Edit circuit…</button>
+              </div>
+              <h3 class="section-title">Measurements</h3>
+              <p class="hint form-text font-monospace" id="circuit-record"></p>
+              <h3 class="section-title">Steps</h3>
+              <p class="hint form-text">Click a step to show the state after it. Annotations such as TICK and DETECTOR are shown in grey.</p>
+              <div id="circuit-steps" class="circuit-steps font-monospace"></div>
+            </div>
+          </section>
+
           <section class="tab" data-tab="state">
             <p class="hint form-text" id="state-summary"></p>
             <div class="buttons">
@@ -238,6 +280,20 @@
         <textarea class="form-control font-monospace" id="load-input" rows="9" spellcheck="false" placeholder="ADD_NODE 0 1 2 3&#10;CZ 0 1 1 2 2 3&#10;MX[0] 1"></textarea>
         <div class="buttons">
           <button type="button" id="load-button" class="btn btn-sm btn-primary" title="Replace the graph with this script">Load</button>
+        </div>
+      </div>
+    </dialog>
+    <dialog id="dialog-stim" class="dialog modal-content shadow" aria-labelledby="dialog-stim-title">
+      <div class="modal-header"><h2 class="modal-title" id="dialog-stim-title">Import Stim circuit</h2><button type="button" class="btn-close" data-close aria-label="Close" title="Close (Esc)"></button></div>
+      <div class="modal-body">
+        <p class="hint form-text">Paste a circuit in <a href="https://github.com/quantumlib/Stim/blob/main/doc/file_format_stim_circuit.md" target="_blank" rel="noopener">Stim's format</a>. It runs in GraphSim's <code>graphsim.Circuit</code>, which reads the Clifford gates, measurements, resets, noise channels, MPP, detectors and REPEAT blocks. Every qubit starts in |0&gt;. A slider then steps through it one gate at a time. QUBIT_COORDS place the qubits.</p>
+        <label class="field form-label">Example
+          <select class="form-select form-select-sm" id="stim-example"><option value="">Choose an example…</option></select>
+        </label>
+        <textarea class="form-control font-monospace" id="stim-input" rows="12" spellcheck="false" placeholder="H 0&#10;CX 0 1&#10;M 0 1"></textarea>
+        <div class="buttons">
+          <button type="button" id="stim-load" class="btn btn-sm btn-primary" title="Replace the graph with this circuit's qubits and step through it">Import</button>
+          <label class="btn btn-sm btn-outline-primary" title="Read a .stim file">Open .stim file…<input id="stim-file" type="file" accept=".stim,.txt,text/plain" hidden /></label>
         </div>
       </div>
     </dialog>
@@ -283,6 +339,7 @@
             <tr><td><kbd>Shift</kbd>+<kbd>G</kbd></td><td>Ungroup the selected qubits</td></tr>
             <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>Select all</td></tr>
             <tr><td><kbd>Esc</kbd></td><td>Clear selection</td></tr>
+            <tr><td><kbd>[</kbd> / <kbd>]</kbd></td><td>Previous / next step of an imported Stim circuit (<kbd>Home</kbd>, <kbd>End</kbd> jump, <kbd>Space</kbd> plays)</td></tr>
           </tbody>
         </table>
         <details class="clifford">
