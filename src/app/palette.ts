@@ -178,6 +178,14 @@ const LOGO = {
 export const ZX_COLORS = { z: "#d8f8d8", x: "#e8a5a5", edge: "#0088ff" } as const;
 
 /**
+ * The stabilizer graph with ZX mode off, in the GraphSim logo's colours: a
+ * solid node violet (#7c3aed, the logo's ring), a hollow node pale teal (the
+ * ring's teal end, light so it still reads as hollow). Fixed, like the ZX
+ * colours, and readable on light and dark canvases alike.
+ */
+export const STABILIZER_COLORS = { solid: "#7c3aed", hollow: "#beeeff" } as const;
+
+/**
  * Noise in a circuit shot: an amber halo on a qubit that carries Pauli noise,
  * and grey for a lost qubit. Fixed, so they read the same in every theme and
  * stay apart from the selection colour.

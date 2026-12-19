@@ -39,8 +39,9 @@ and Python and will be deprecated.
     Edges between spiders of the same colour are blue Hadamard edges, and
     edges between a green and a red spider are plain wires: the colour change
     that turns a hollow node into an X spider cancels the H on those edges.
-    With ZX mode off it is the black and white Elliott–Eastin–Caves drawing,
-    with loops and minus signs, or with *Show phases* the same phases as ZX
+    With ZX mode off it is the Elliott–Eastin–Caves drawing in the GraphSim
+    logo's colours (solid nodes violet, hollow nodes pale teal), with loops
+    and minus signs, or with *Show phases* the same phases as ZX
     mode in place of loops and signs (ZX mode always shows phases).
     While the stabilizer graph is shown, Add qubit and the edge tools edit
     the graph as drawn: every node keeps its loop, sign and colour (the edge

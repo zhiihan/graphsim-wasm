@@ -5,7 +5,7 @@ import cytoscape, { type Core, type ElementDefinition, type NodeSingular } from 
 import type { Position } from "./sessionData";
 import type { RemoteSession } from "./remoteSession";
 import { layout, type LayoutName } from "./layouts";
-import { cloneTheme, DEFAULT_PRESET, NOISE_COLORS, PRESETS, textColorOn, ZX_COLORS, type Theme } from "./palette";
+import { cloneTheme, DEFAULT_PRESET, NOISE_COLORS, PRESETS, STABILIZER_COLORS, textColorOn, ZX_COLORS, type Theme } from "./palette";
 import { cytoscapeShape, expandLabel, outlineWidth, svgOutline, type Outline, type QubitStyle, type Shape } from "./qubitStyles";
 
 export type LabelMode = "vop" | "index" | "both" | "none";
@@ -637,8 +637,8 @@ export class GraphView {
             ? ZX_COLORS.x
             : ZX_COLORS.z
           : d.hollow
-            ? this.theme.background
-            : this.theme.border);
+            ? STABILIZER_COLORS.hollow
+            : STABILIZER_COLORS.solid);
     const outline = d.outline ?? "solid";
     const borderWidth = outlineWidth(outline);
     return {
