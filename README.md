@@ -168,6 +168,24 @@ circuits and check the H/S gate words of the 24 VOPs that `src/core/clifford.ts`
 uses, so a change there should come with a matching change to GraphSim's
 `tests/test_local_clifford_mapping.py`.
 
+## Known issues
+
+- **Safari: the first edit about a second after another can lag by up to
+  1 s.** Safari is slow to hand a message to the simulator's Web Worker for
+  about 1 s after the worker answers a request, while the worker has no
+  timers pending. The work itself is instant; the request waits to be picked
+  up. File > New, followed by N, hits this window reliably.
+  Measured in Safari 26.5.2 on macOS 26.5.2 (8 runs each, N pressed 300 ms
+  after File > New): 678 ms median with the confirm dialog, 673 ms with
+  the dialog skipped, 13 ms when N is pressed 3 s later, and 5 ms for N with
+  no File > New. A no-op round trip to the worker waited 983 ms right after
+  the previous request, 677 ms after 300 ms, 367 ms after 600 ms, and 0–1 ms
+  after 1 s or more. Chrome doesn't show this.
+  A repeating timer in the worker (even `setInterval(() => {}, 1000)`)
+  removes the delay, but the app doesn't use one, because why it works isn't
+  understood. Key presses made while a request waits are queued, not
+  dropped, so pressing N twice still adds two qubits.
+
 ## Differences from the Dash app
 
 - No compound groups, per-node styling or shapes yet.
