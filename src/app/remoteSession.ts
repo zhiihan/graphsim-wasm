@@ -179,6 +179,14 @@ export class RemoteSession {
     return r.value as string;
   }
 
+  /** The stabilizer graph, drawn or not (for the ZX exports). Computed in the worker. */
+  async stabilizerGraph(): Promise<StabilizerGraph> {
+    if (this.drawing) return this.drawing;
+    const r = await this.send("stabilizerGraph", [], false);
+    if (r.error) throw new Error(r.error);
+    return r.value as StabilizerGraph;
+  }
+
   // ------------------------------------------------------------ writes
 
   /** Moving nodes is not an undo step. Sent to the worker in batches. */

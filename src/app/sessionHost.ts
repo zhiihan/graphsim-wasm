@@ -128,6 +128,8 @@ export class SessionHost {
         this.drawn = on;
         return { state: this.stateView(false) };
       }
+      case "stabilizerGraph":
+        return { value: this.drawing ?? stabilizerGraph(this.session.state) };
       case "toCSV":
         return { value: this.session.toCSV() };
       case "restore": {

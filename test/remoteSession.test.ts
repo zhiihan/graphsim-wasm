@@ -90,6 +90,8 @@ describe("RemoteSession", () => {
     expect(remote.adjacent(0, 1, true)).toBe(true);
     await remote.setDrawn(false);
     expect(remote.drawing).toBeUndefined();
+    // The ZX exports still get it from the worker.
+    expect(await remote.stabilizerGraph()).toEqual(stabilizerGraph(host.state));
   });
 
   it("sends moved positions to the worker in one batch", async () => {

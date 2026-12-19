@@ -5,6 +5,7 @@ import { SINGLE_GATES, type Operation, type Result, type SingleGate } from "./ap
 import { RemoteSession } from "./app/remoteSession";
 import { CLIFFORD_ALIASES, CLIFFORDS } from "./core/clifford";
 import { describeVop } from "./core/stabilizerGraph";
+import { toPyzxJSON, toTikz, zxDiagram, type ZXDiagram } from "./core/zxExport";
 import { GraphView, type LabelMode, type NodeStyle } from "./app/graphView";
 import {
   DEFAULT_PRESET,
@@ -483,12 +484,19 @@ async function main() {
     // Ignore unreadable storage.
   }
   await setNodeStyle(storedStyle === "vop" ? "vop" : "stabilizer");
-  // ZX calculus colours for the stabilizer graph: on by default, and turning
+  // ZX mode for the stabilizer graph: on by default, and turning
   // them off is remembered like the drawing.
   const ZX_KEY = "graphsim-wasm.zxColors";
   const zxBox = $<HTMLInputElement>("#zx-colors");
+  /** ZX mode always shows phases, so the box is ticked and locked there. */
+  const syncPhasesBox = () => {
+    const box = $<HTMLInputElement>("#show-phases");
+    box.checked = view.phases;
+    box.disabled = view.zxColors;
+  };
   const setZxColors = (on: boolean) => {
     view.zxColors = zxBox.checked = on;
+    syncPhasesBox();
     // Loops and signs are drawn differently, so redraw, then restyle the edges.
     refresh();
     view.setTheme(view.colors);
@@ -507,6 +515,26 @@ async function main() {
     // Ignore unreadable storage.
   }
   setZxColors(zxStored !== "0");
+  // Phases instead of loops and signs outside ZX mode: off by default, remembered when on.
+  const PHASES_KEY = "graphsim-wasm.showPhases";
+  const phasesBox = $<HTMLInputElement>("#show-phases");
+  const setShowPhases = (on: boolean) => {
+    view.showPhases = on;
+    syncPhasesBox();
+    refresh();
+    try {
+      if (on) localStorage.setItem(PHASES_KEY, "1");
+      else localStorage.removeItem(PHASES_KEY);
+    } catch {
+      // Storage unavailable: the choice lasts for this page only.
+    }
+  };
+  phasesBox.addEventListener("change", () => setShowPhases(phasesBox.checked));
+  try {
+    if (localStorage.getItem(PHASES_KEY) === "1") setShowPhases(true);
+  } catch {
+    // Ignore unreadable storage.
+  }
 
   // ------------------------------------------------------------ styles and labels
 
@@ -953,6 +981,14 @@ async function main() {
     a.click();
     if (!data.startsWith("data:")) setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
+  /** The current state as a ZX diagram (its stabilizer graph in ZX colours), at the drawn positions. */
+  const exportZX = async (save: (d: ZXDiagram) => void) => {
+    try {
+      save(zxDiagram(await session.stabilizerGraph(), session.positions));
+    } catch (e) {
+      show({ ok: false, message: `Error: ${(e as Error).message}` });
+    }
+  };
   const exporters: Record<string, () => void> = {
     json: () => download("clustersim.json", JSON.stringify(session.toJSON(), null, 1), "application/json"),
     txt: () => download("clustersim.txt", session.log.join("\n") + "\n", "text/plain"),
@@ -964,6 +1000,8 @@ async function main() {
         (e) => show({ ok: false, message: `Error: ${e instanceof Error ? e.message : e}` }),
       ),
     py: () => download("clustersim.py", session.toPython(), "text/x-python"),
+    pyzx: () => void exportZX((d) => download("clustersim.zxg", toPyzxJSON(d), "application/json")),
+    tikz: () => void exportZX((d) => download("clustersim.tex", toTikz(d), "application/x-tex")),
   };
   $("#state-csv").addEventListener("click", exporters.csv);
   $("#state-python").addEventListener("click", () => void copyText(session.toPython(), "a Python script that builds this state"));
@@ -1021,6 +1059,9 @@ async function main() {
           { label: "PNG image…", run: exporters.png },
           { label: "State table (.csv)…", run: exporters.csv },
           { label: "Python snippet (.py)…", hint: "A script that builds this state with the graphsim Python package", run: exporters.py },
+          { kind: "separator" },
+          { label: "PyZX graph (.zxg)…", hint: "The state as a ZX diagram for PyZX or ZXLive: pyzx.Graph.from_json(open(path).read())", run: exporters.pyzx },
+          { label: "TikZ ZX diagram (.tex)…", hint: "The state as a ZX diagram in TikZ, for papers or TikZiT", run: exporters.tikz },
         ],
       },
       { label: "Copy share link", run: copyShareLink },
@@ -1115,11 +1156,20 @@ async function main() {
         { kind: "header", label: "Draw the state" },
         ...optionsOf("#node-style", view.nodeStyle, (v) => setControl("#node-style", v)),
         {
-          label: "ZX calculus colours",
-          hint: "Stabilizer graph only: green Z spiders, red X spiders, blue edges, phases π/2 and π for loops and signs",
+          label: "ZX mode",
+          hint: "Stabilizer mode only: draw it as a ZX diagram, with green Z spiders, red X spiders, phases for loops and signs, blue Hadamard edges between spiders of the same colour and plain wires between green and red",
           checked: view.zxColors,
           disabled: view.nodeStyle !== "stabilizer",
           run: () => setControl("#zx-colors", !view.zxColors),
+        },
+        {
+          label: "Show phases",
+          hint: view.zxColors
+            ? "Always on in ZX mode"
+            : "Stabilizer mode only: write a loop as π/2, a minus sign as π and both as 3π/2, instead of loops and signs",
+          checked: view.phases,
+          disabled: view.nodeStyle !== "stabilizer" || view.zxColors,
+          run: () => setControl("#show-phases", !view.showPhases),
         },
       ];
     },

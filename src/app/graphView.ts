@@ -76,6 +76,16 @@ export class GraphView {
    */
   zxColors = false;
   /**
+   * Stabilizer graph outside ZX mode: write each node's loop (S) and sign (Z)
+   * as a phase (π/2, π, 3π/2) instead of drawing a loop and a minus sign.
+   * ZX mode always shows phases.
+   */
+  showPhases = false;
+  /** Whether loops and signs are written as phases. */
+  get phases(): boolean {
+    return this.zxColors || this.showPhases;
+  }
+  /**
    * In the stabilizer-graph style: qubits where a local complementation was
    * applied to draw the graph, or null when the drawing failed and fell back
    * to the VOP style.
@@ -436,7 +446,10 @@ export class GraphView {
     nodes.select();
   }
 
-  /** Edge colour: the theme's, or blue for ZX colours in the stabilizer graph. */
+  /**
+   * Edge colour: the theme's, or blue (a Hadamard edge) for ZX colours in the
+   * stabilizer graph. Plain wires (class "plain") use the node outline colour, like the black wires of ZX.
+   */
   private get edgeColor(): string {
     return this.zxColors && this.nodeStyle === "stabilizer" ? ZX_COLORS.edge : this.theme.edge;
   }
@@ -501,6 +514,10 @@ export class GraphView {
           // selected edges only when no qubit is selected. A click still selects an edge.
           "box-selection": "none",
         },
+      },
+      {
+        selector: "edge.plain",
+        style: { "line-color": t.border },
       },
       {
         selector: "edge:selected",
@@ -645,8 +662,8 @@ export class GraphView {
       if (g) {
         nodes = g.nodes.map((n, i) => ({ vop: vops[i], ...n }));
         edges = g.edges;
-        // In ZX colours a loop (S) and a sign (Z) are written as the spider's phase instead.
-        loops = this.zxColors ? [] : g.nodes.flatMap((n, i) => (n.loop ? [i] : []));
+        // With phases shown (always in ZX mode), a loop (S) and a sign (Z) are written as a phase instead.
+        loops = this.phases ? [] : g.nodes.flatMap((n, i) => (n.loop ? [i] : []));
         this.rewrites = g.rewrites;
         // Edges drawn after a rewrite are not the stored graph's, so editing them would be misleading.
         edgesSelectable = g.rewrites.length === 0;
@@ -654,6 +671,8 @@ export class GraphView {
     }
 
     nodes = nodes.map((d, i) => this.custom(d, i, s.styleById(s.styleOf[i]), s.labelOf[i]));
+    const zx = this.zxColors && this.nodeStyle === "stabilizer";
+    const plainWire = (a: NodeData, b: NodeData) => zx && a.hollow !== undefined && b.hollow !== undefined && a.hollow !== b.hollow;
 
     // The edge colour depends on the drawing when ZX colours are on.
 
@@ -677,6 +696,9 @@ export class GraphView {
         ...edges.map(([u, v]) => ({
           group: "edges" as const,
           data: { id: `e${u}-${v}`, source: String(u), target: String(v) },
+          // In ZX colours, an edge between a green and a red spider is a plain wire:
+          // the colour change that makes a hollow node an X spider cancels the edge's H.
+          classes: plainWire(nodes[u], nodes[v]) ? "plain" : "",
           selectable: edgesSelectable,
         })),
         ...loops.map((i) => ({
@@ -711,7 +733,7 @@ export class GraphView {
     if (d.hollow !== undefined) {
       // Stabilizer graph: the sign is part of the drawing, so it stays whatever
       // the label mode, under the qubit's label if it has one.
-      const sign = this.zxColors ? zxPhase(d) : d.negative ? "−" : "";
+      const sign = this.phases ? zxPhase(d) : d.negative ? "−" : "";
       const index = this.labelMode === "index" || this.labelMode === "both" ? String(i) : "";
       const top = [index, d.text ?? ""].filter(Boolean).join(" ");
       return [top, sign].filter(Boolean).join("\n");
@@ -795,7 +817,8 @@ export class GraphView {
       .map((e) => {
         const a = pos(e.source().id());
         const b = pos(e.target().id());
-        return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
+        const plain = e.hasClass("plain") ? ` stroke="${this.theme.border}"` : "";
+        return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"${plain}/>`;
       })
       .join("\n    ");
     const loops = this.cy
