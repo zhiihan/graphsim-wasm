@@ -1,4 +1,5 @@
 import "bootstrap/dist/css/bootstrap.min.css";
+import "bootstrap-icons/font/bootstrap-icons.min.css";
 import "./style.css";
 import type { Basis, Force, FusionForce, FusionMode, FusionType } from "./core/clusterState";
 import { SINGLE_GATES, type Operation, type Result, type SingleGate } from "./app/sessionData";
@@ -1102,11 +1103,16 @@ async function main() {
   let stepRunning = false;
   let playTimer: ReturnType<typeof setInterval> | undefined;
 
+  /** The play button's Bootstrap icon and label: play, or pause while playing. */
+  const setPlayIcon = (icon: "play" | "pause") => {
+    const button = $("#step-play");
+    button.querySelector("i")!.className = `bi bi-${icon}-fill`;
+    button.setAttribute("aria-label", icon === "play" ? "Play" : "Pause");
+  };
   const stopPlaying = () => {
     clearInterval(playTimer);
     playTimer = undefined;
-    $("#step-play").textContent = "▶︎";
-    $("#step-play").setAttribute("aria-label", "Play");
+    setPlayIcon("play");
   };
   const leaveStepper = (message?: string) => {
     stopPlaying();
@@ -1377,8 +1383,7 @@ async function main() {
     if (!circuit) return;
     if (playTimer !== undefined) return stopPlaying();
     if (stepCount >= circuit.steps.length) goToStep(0);
-    $("#step-play").textContent = "⏸";
-    $("#step-play").setAttribute("aria-label", "Pause");
+    setPlayIcon("pause");
     playTimer = setInterval(() => {
       if (!circuit || !shown || stepCount >= circuit.steps.length) return stopPlaying();
       stepBy1(1);
