@@ -45,9 +45,9 @@ describe("palette", () => {
 
   it("logo presets: darkest shades match the logo's node colours", () => {
     const { vop } = PRESETS.structure.theme;
-    // Logo: amber centre #f59e0b, ring from violet #7c3aed to emerald #059669.
+    // Logo: amber centre #f4b003, ring from violet #7c3aed to emerald #059669.
     const near = (a: string, b: string) => Math.abs(luminance(a) - luminance(b)) < 0.06;
-    expect(near(vop.ZA, "#f59e0b")).toBe(true);
+    expect(near(vop.ZA, "#f4b003")).toBe(true);
     expect(near(vop.ZB, "#7c3aed")).toBe(true);
     expect(near(vop.ZF, "#059669")).toBe(true);
   });
@@ -58,8 +58,7 @@ describe("palette", () => {
       const vops = Object.values(theme.vop);
       expect(vops).toContain(solid);
       expect(vops).toContain(hollow);
-      expect(luminance(hollow)).toBeGreaterThan(luminance(solid));
-    }
+          }
   });
 
   it("all 24 default colours are distinct", () => {

@@ -40,8 +40,8 @@ and Python and will be deprecated.
     edges between a green and a red spider are plain wires: the colour change
     that turns a hollow node into an X spider cancels the H on those edges.
     With ZX mode off it is the Elliott–Eastin–Caves drawing in two of the
-    palette's own VOP colours (solid nodes violet, hollow nodes light amber
-    in the default palette), with loops and minus signs, or with *Show phases* the same phases as ZX
+    palette's own VOP colours (solid nodes pastel blue, hollow nodes pastel
+    yellow in the default palette), with loops and minus signs, or with *Show phases* the same phases as ZX
     mode in place of loops and signs (ZX mode always shows phases).
     While the stabilizer graph is shown, Add qubit and the edge tools edit
     the graph as drawn: every node keeps its loop, sign and colour (the edge

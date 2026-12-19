@@ -136,12 +136,13 @@ function byPermutation(hues: [number, number, number?][], light = 0.92, dark = 0
 /**
  * The node colours of the GraphSim logo, as OKLCH [hue, chroma, lightness of
  * the darkest shade]. A, the permutation that leaves X, Y and Z in place, takes
- * the amber of the logo's centre node (#f59e0b); B–F run evenly along the
+ * the amber of the logo's centre node (#f4b003), the complement of
+ * C's blue; B–F run evenly along the
  * logo's ring, from violet (#7c3aed) through blue and teal to emerald
  * (#059669). The darkest shade (Z) is close to the logo's own colours.
  */
 const LOGO_HUES: [number, number, number][] = [
-  [70, 0.165, 0.74],
+  [80.5, 0.165, 0.78],
   [293, 0.247, 0.54],
   [260.5, 0.217, 0.555],
   [228, 0.187, 0.57],
@@ -162,11 +163,11 @@ export const ZX_COLORS = { z: "#d8f8d8", x: "#e8a5a5", edge: "#0088ff" } as cons
 /**
  * The stabilizer graph with ZX mode off takes two of the theme's own VOP
  * colours, so its colours are always a subset of VOP mode's: a solid node is
- * ZB (the logo's violet in the default palette) and a hollow node YA (a light
- * amber, so it still reads as hollow).
+ * XC and a hollow node XA. In the default palette those are a pastel blue and
+ * a pastel yellow, complementary hues (C at 260.5°, A at 80.5° in OKLCH).
  */
 export function stabilizerColors(t: Theme): { solid: string; hollow: string } {
-  return { solid: t.vop.ZB, hollow: t.vop.YA };
+  return { solid: t.vop.XC, hollow: t.vop.XA };
 }
 
 /**
