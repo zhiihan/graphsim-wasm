@@ -17,3 +17,8 @@ self.onmessage = async (e: MessageEvent<Request>) => {
   const res = host.handle(e.data);
   if (res) self.postMessage(res);
 };
+
+// Safari can take up to a second to deliver a message to a worker that went
+// idle with no timers pending (measured: about 0.7 s for the first edit
+// after File > New). A cheap repeating timer keeps the worker listening.
+setInterval(() => {}, 1000);
