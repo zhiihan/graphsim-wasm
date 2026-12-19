@@ -76,6 +76,16 @@ export class GraphView {
    */
   zxColors = false;
   /**
+   * Stabilizer graph outside ZX mode: write each node's loop (S) and sign (Z)
+   * as a phase (π/2, π, 3π/2) instead of drawing a loop and a minus sign.
+   * ZX mode always shows phases.
+   */
+  showPhases = false;
+  /** Whether loops and signs are written as phases. */
+  get phases(): boolean {
+    return this.zxColors || this.showPhases;
+  }
+  /**
    * In the stabilizer-graph style: qubits where a local complementation was
    * applied to draw the graph, or null when the drawing failed and fell back
    * to the VOP style.
@@ -651,8 +661,8 @@ export class GraphView {
         const g = stabilizerGraph(s.state);
         nodes = g.nodes.map((n, i) => ({ vop: vops[i], ...n }));
         edges = g.edges;
-        // In ZX colours a loop (S) and a sign (Z) are written as the spider's phase instead.
-        loops = this.zxColors ? [] : g.nodes.flatMap((n, i) => (n.loop ? [i] : []));
+        // With phases shown (always in ZX mode), a loop (S) and a sign (Z) are written as a phase instead.
+        loops = this.phases ? [] : g.nodes.flatMap((n, i) => (n.loop ? [i] : []));
         this.rewrites = g.rewrites;
         // Edges drawn after a rewrite are not the stored graph's, so editing them would be misleading.
         edgesSelectable = g.rewrites.length === 0;
@@ -724,7 +734,7 @@ export class GraphView {
     if (d.hollow !== undefined) {
       // Stabilizer graph: the sign is part of the drawing, so it stays whatever
       // the label mode, under the qubit's label if it has one.
-      const sign = this.zxColors ? zxPhase(d) : d.negative ? "−" : "";
+      const sign = this.phases ? zxPhase(d) : d.negative ? "−" : "";
       const index = this.labelMode === "index" || this.labelMode === "both" ? String(i) : "";
       const top = [index, d.text ?? ""].filter(Boolean).join(" ");
       return [top, sign].filter(Boolean).join("\n");

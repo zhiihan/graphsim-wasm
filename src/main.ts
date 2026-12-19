@@ -467,12 +467,19 @@ async function main() {
     // Ignore unreadable storage.
   }
   setNodeStyle(storedStyle === "vop" ? "vop" : "stabilizer");
-  // ZX calculus colours for the stabilizer graph: on by default, and turning
+  // ZX mode for the stabilizer graph: on by default, and turning
   // them off is remembered like the drawing.
   const ZX_KEY = "graphsim-wasm.zxColors";
   const zxBox = $<HTMLInputElement>("#zx-colors");
+  /** ZX mode always shows phases, so the box is ticked and locked there. */
+  const syncPhasesBox = () => {
+    const box = $<HTMLInputElement>("#show-phases");
+    box.checked = view.phases;
+    box.disabled = view.zxColors;
+  };
   const setZxColors = (on: boolean) => {
     view.zxColors = zxBox.checked = on;
+    syncPhasesBox();
     // Loops and signs are drawn differently, so redraw, then restyle the edges.
     refresh();
     view.setTheme(view.colors);
@@ -491,6 +498,26 @@ async function main() {
     // Ignore unreadable storage.
   }
   setZxColors(zxStored !== "0");
+  // Phases instead of loops and signs outside ZX mode: off by default, remembered when on.
+  const PHASES_KEY = "graphsim-wasm.showPhases";
+  const phasesBox = $<HTMLInputElement>("#show-phases");
+  const setShowPhases = (on: boolean) => {
+    view.showPhases = on;
+    syncPhasesBox();
+    refresh();
+    try {
+      if (on) localStorage.setItem(PHASES_KEY, "1");
+      else localStorage.removeItem(PHASES_KEY);
+    } catch {
+      // Storage unavailable: the choice lasts for this page only.
+    }
+  };
+  phasesBox.addEventListener("change", () => setShowPhases(phasesBox.checked));
+  try {
+    if (localStorage.getItem(PHASES_KEY) === "1") setShowPhases(true);
+  } catch {
+    // Ignore unreadable storage.
+  }
 
   // ------------------------------------------------------------ styles and labels
 
@@ -1108,11 +1135,20 @@ async function main() {
         { kind: "header", label: "Draw the state" },
         ...optionsOf("#node-style", view.nodeStyle, (v) => setControl("#node-style", v)),
         {
-          label: "ZX calculus colours",
-          hint: "Stabilizer form only: green Z spiders, red X spiders, blue Hadamard edges between spiders of the same colour, plain wires between green and red, phases π/2 and π for loops and signs",
+          label: "ZX mode",
+          hint: "Stabilizer form only: draw it as a ZX diagram, with green Z spiders, red X spiders, phases for loops and signs, blue Hadamard edges between spiders of the same colour and plain wires between green and red",
           checked: view.zxColors,
           disabled: view.nodeStyle !== "stabilizer",
           run: () => setControl("#zx-colors", !view.zxColors),
+        },
+        {
+          label: "Show phases",
+          hint: view.zxColors
+            ? "Always on in ZX mode"
+            : "Stabilizer form only: write a loop as π/2, a minus sign as π and both as 3π/2, instead of loops and signs",
+          checked: view.phases,
+          disabled: view.nodeStyle !== "stabilizer" || view.zxColors,
+          run: () => setControl("#show-phases", !view.showPhases),
         },
       ];
     },
