@@ -47,6 +47,7 @@ describe("stepCircuit", () => {
     for (const text of Object.values(STIM_EXAMPLES)) {
       const c = stepCircuit(text);
       expect(c.steps.length).toBeGreaterThan(0);
+      expect(c.coords.some(Boolean)).toBe(true);
       expect(runSteps(c, c.steps.length, 1).measurements).toHaveLength(c.numMeasurements);
     }
   });
