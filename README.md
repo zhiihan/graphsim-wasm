@@ -88,9 +88,10 @@ and Python and will be deprecated.
   and groups. A file with no groups comes in as one new group named after the
   file. The move log gets the new qubits and edges, so it still rebuilds the
   state.
-- **Colour palettes**: the default, *By Clifford structure*, gives each
-  permutation (A–F) its own colour and each sign symbol (I, X, Y, Z) a shade.
-  There are also *Dark* and *Greyscale (print)*. Every colour can be changed, and a
+- **Colour palettes**: the default, *GraphSim logo*, uses the node colours of
+  the GraphSim logo: each permutation (A–F) gets its own colour, amber for A
+  (Pauli only) and violet to teal for B–F, and each sign symbol (I, X, Y, Z) a
+  shade. There are also *GraphSim logo (dark)* and *Greyscale (print)*. Every colour can be changed, and a
   palette can be saved to and loaded from a JSON file. The palette and the
   *Show state as* choice are remembered in the browser.
 - **Vertex operator table** under Help > Vertex operator table: all 24
