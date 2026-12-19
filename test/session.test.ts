@@ -428,6 +428,34 @@ describe("edges in the drawn stabilizer graph", () => {
     }
   });
 
+  it("toggles every drawn edge among many selected qubits in one step", () => {
+    for (let trial = 0; trial < 10; trial++) {
+      const s = new Session();
+      const n = 12;
+      s.loadText(`ADD_NODE ${[...Array(n).keys()].join(" ")}`);
+      for (let i = 0; i < n; i++)
+        for (let j = i + 1; j < n; j++) if (Math.random() < 0.3) s.apply({ kind: "edges", action: "add" }, [i, j]);
+      const gates = ["H", "S", "S_DAG", "X", "Y", "Z", "SQRT_X", "SQRT_Y"] as const;
+      for (let k = 0; k < 20; k++) s.apply({ kind: "single", gate: gates[Math.floor(Math.random() * gates.length)] }, [Math.floor(Math.random() * n)]);
+
+      const before = stabilizerGraph(s.state);
+      const sel = [...Array(n).keys()].filter(() => Math.random() < 0.6);
+      expect(s.apply({ kind: "edges", action: "toggle", drawn: true }, sel).ok).toBe(true);
+      const after = stabilizerGraph(s.state);
+      expect(after.nodes).toEqual(before.nodes);
+      const want = new Set(key(before.edges));
+      for (let i = 0; i < sel.length; i++)
+        for (let j = i + 1; j < sel.length; j++) {
+          const e = `${Math.min(sel[i], sel[j])}-${Math.max(sel[i], sel[j])}`;
+          if (want.has(e)) want.delete(e);
+          else want.add(e);
+        }
+      expect(key(after.edges)).toEqual([...want].sort());
+      const replay = ClusterState.fromString(s.log.join("\n"));
+      expect(canonicalStabilizers(replay.stabilizers)).toEqual(canonicalStabilizers(s.state.stabilizers));
+    }
+  });
+
   it("adding a drawn edge next to a hidden √X leaves the neighbour's phase alone", () => {
     const s = new Session();
     s.loadText("ADD_NODE 0 1\nH 0\nS 0\nH 0\nZ 1");
