@@ -134,7 +134,9 @@ async function main() {
   function scheduleShareLink() {
     if (!shareReady) return;
     clearTimeout(shareTimer);
-    shareTimer = setTimeout(() => void updateShareLink(), 250);
+    // Encoding a large graph takes a while, so wait for a pause in the editing.
+    const large = session.state.numNodes + session.state.edges().length > 5000;
+    shareTimer = setTimeout(() => void updateShareLink(), large ? 2000 : 250);
   }
   view.onPositionsChange = scheduleShareLink;
 

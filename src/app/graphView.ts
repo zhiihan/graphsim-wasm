@@ -91,6 +91,14 @@ const classesOf = (e: cytoscape.SingularElementArgument) => (e.classes() as unkn
  * drawn line crossing.
  */
 const GRID = 20;
+/**
+ * With more nodes and edges than this, draw more cheaply: edges centre to
+ * centre (Cytoscape's "haystack" edges skip working out where each line meets
+ * the node outlines), and node labels only once zoomed in far enough to read.
+ */
+const LARGE_GRAPH = 5000;
+/** In a large graph, labels show from this zoom (11 px text drawn at about 6 px). */
+const LABEL_MIN_ZOOM = 0.55;
 const GRID_MAJOR_EVERY = 4;
 /** Below this many screen pixels between minor lines, draw coarser lines (like draw.io). */
 const GRID_MIN_PX = 8;
@@ -123,6 +131,14 @@ export class GraphView {
    * to the VOP style.
    */
   rewrites: number[] | null = [];
+  /** The drawing has more than LARGE_GRAPH nodes and edges. */
+  private large = false;
+  /** Node labels are hidden: a large graph, zoomed out past LABEL_MIN_ZOOM. */
+  private labelsHidden = false;
+  /** Neighbours of each qubit through the edges drawn (no loops), for counting the edges in a selection. */
+  private drawnAdj: number[][] = [];
+  /** Ids of the selected edges, kept from select events so they need no scan of every edge. */
+  private selectedEdgeIds = new Set<string>();
   /** Selected qubits in the order they were selected (may hold unselected ones while `orderStale`). */
   private order: number[] = [];
   private selected = new Set<number>();
@@ -177,7 +193,15 @@ export class GraphView {
       if (this.selected.delete(Number(e.target.id()))) this.orderStale = true;
       this.selectionChanged();
     });
-    this.cy.on("select unselect", "edge", () => this.selectionChanged());
+    this.cy.on("select", "edge", (e) => {
+      this.selectedEdgeIds.add(e.target.id());
+      this.selectionChanged();
+    });
+    this.cy.on("unselect", "edge", (e) => {
+      this.selectedEdgeIds.delete(e.target.id());
+      this.selectionChanged();
+    });
+    this.cy.on("zoom", () => this.updateLabelVisibility());
     this.useGeometricHitTestForPresses(container);
 
     // A click on a group's box selects its qubits (Ctrl/⌘/Shift-click adds them).
@@ -498,7 +522,7 @@ export class GraphView {
           "border-width": "data(borderWidth)" as unknown as number,
           "border-style": "data(borderStyle)" as unknown as cytoscape.Css.LineStyle,
           "border-color": t.border,
-          label: "data(label)",
+          label: this.labelsHidden ? "" : "data(label)",
           "text-wrap": "wrap",
           "text-valign": "center",
           "text-halign": "center",
@@ -540,7 +564,8 @@ export class GraphView {
         style: {
           width: 2.5,
           "line-color": this.edgeColor,
-          "curve-style": "straight",
+          "curve-style": this.large ? "haystack" : "straight",
+          "haystack-radius": 0,
           // A drag box selects qubits only. Restyling thousands of edges made it
           // slow, and box-selected edges were never used: edge operations act on
           // selected edges only when no qubit is selected. A click still selects an edge.
@@ -664,17 +689,26 @@ export class GraphView {
 
   /** Edges with both ends selected, plus any edge selected on its own (loops left out). */
   get edgesInSelection(): number {
+    // Walk the selected qubits' neighbours rather than every edge.
     let n = 0;
-    this.cy.edges(":simple").forEach((e) => {
-      if (e.selected() || (this.selected.has(Number(e.source().id())) && this.selected.has(Number(e.target().id())))) n++;
-    });
+    for (const q of this.selected) for (const v of this.drawnAdj[q] ?? []) if (v > q && this.selected.has(v)) n++;
+    for (const [u, v] of this.selectedEdges) if (u !== v && !(this.selected.has(u) && this.selected.has(v))) n++;
     return n;
   }
 
   get selectedEdges(): [number, number][] {
-    return this.cy
-      .edges(":selected")
-      .map((e) => [Number(e.source().id()), Number(e.target().id())] as [number, number]);
+    return [...this.selectedEdgeIds].flatMap((id) => {
+      const e = this.cy.getElementById(id);
+      return e.nonempty() && e.isEdge() ? [[Number(e.source().id()), Number(e.target().id())] as [number, number]] : [];
+    });
+  }
+
+  /** In a large graph, hide node labels while zoomed out too far to read them. */
+  private updateLabelVisibility() {
+    const hidden = this.large && this.cy.zoom() < LABEL_MIN_ZOOM;
+    if (hidden === this.labelsHidden) return;
+    this.labelsHidden = hidden;
+    this.cy.style(this.stylesheet());
   }
 
   /** Redraw from the session. `keep` is the selection to restore (in order). */
@@ -732,9 +766,23 @@ export class GraphView {
       ...loops.map((i) => ({ id: `l${i}`, source: String(i), target: String(i), classes: "loop", selectable: false })),
     ];
 
+    this.drawnAdj = Array.from({ length: vops.length }, () => []);
+    for (const [u, v] of edges) {
+      this.drawnAdj[u]?.push(v);
+      this.drawnAdj[v]?.push(u);
+    }
+    const large = groupSpecs.length + nodeSpecs.length + edgeSpecs.length > LARGE_GRAPH;
+    if (large !== this.large) {
+      this.large = large;
+      this.labelsHidden = large && this.cy.zoom() < LABEL_MIN_ZOOM;
+      this.cy.style(this.stylesheet());
+    }
+
     const want = keep.filter((q) => q < vops.length);
     this.cy.batch(() => {
       this.syncElements(groupSpecs, nodeSpecs, edgeSpecs);
+      // Removed edges fire no unselect event.
+      for (const id of this.selectedEdgeIds) if (this.cy.getElementById(id).empty()) this.selectedEdgeIds.delete(id);
       // Restore the selection in `keep`'s order, selecting only what isn't already.
       const wanted = new Set(want.map(String));
       this.cy.$(":selected").forEach((e) => {
@@ -749,6 +797,7 @@ export class GraphView {
       }
     });
     if (firstDraw && vops.length) this.fit();
+    this.updateLabelVisibility();
     this.onSelectionChange();
   }
 

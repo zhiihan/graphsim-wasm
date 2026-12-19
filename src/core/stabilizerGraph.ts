@@ -85,9 +85,20 @@ const drawable = (vop: string) => vop in DECORATIONS;
  * pass rewrites at the undrawable qubit itself, and if that does not finish,
  * a slower pass also tries its neighbors and keeps the best.
  */
-function rewrite(state: ClusterState): { state: ClusterState; rewrites: number[] } {
+function rewrite(state: ClusterState, maxEdges: number): { state: ClusterState; rewrites: number[] } {
   const s = state.copy();
   const rewrites: number[] = [];
+  // Rewriting can make the graph much denser, and each local complementation
+  // costs more as it does. Check the size now and then, and give up once the
+  // drawing has more edges than the caller can use.
+  const checkSize = () => {
+    if (rewrites.length % 16 !== 0 || !Number.isFinite(maxEdges)) return;
+    const m = s.adjacencyList.reduce((a, nbrs) => a + nbrs.length, 0) / 2;
+    if (m > maxEdges) {
+      s.dispose();
+      throw new DrawingTooLargeError(m);
+    }
+  };
   const undrawable = (t: ClusterState) => t.vertexOperators.flatMap((v, i) => (drawable(v) ? [] : [i]));
   const limit = 2 * s.numNodes + 16;
 
@@ -99,6 +110,7 @@ function rewrite(state: ClusterState): { state: ClusterState; rewrites: number[]
       if (drawable(s.vertexOperators[q])) continue;
       s.localComplementationRewrite(q);
       rewrites.push(q);
+      checkSize();
     }
   }
 
@@ -119,15 +131,27 @@ function rewrite(state: ClusterState): { state: ClusterState; rewrites: number[]
     }
     s.localComplementationRewrite(best);
     rewrites.push(best);
+    checkSize();
   }
   s.dispose();
   throw new Error("Could not find a stabilizer graph for this state");
 }
 
-/** The stabilizer graph of a state, rewriting the graph where a VOP needs it. */
-export function stabilizerGraph(state: ClusterState): StabilizerGraph {
+/** Thrown by stabilizerGraph when the drawing passes `maxEdges` edges while it is rewritten. */
+export class DrawingTooLargeError extends Error {
+  constructor(readonly edges: number) {
+    super(`the stabilizer graph grew past ${edges.toLocaleString("en-US")} edges while being rewritten`);
+  }
+}
+
+/**
+ * The stabilizer graph of a state, rewriting the graph where a VOP needs it.
+ * With `maxEdges`, gives up (DrawingTooLargeError) once a rewrite has made
+ * the graph denser than that, instead of finishing a drawing too large to use.
+ */
+export function stabilizerGraph(state: ClusterState, maxEdges = Infinity): StabilizerGraph {
   const needs = state.vertexOperators.some((v) => !drawable(v));
-  const { state: s, rewrites } = needs ? rewrite(state) : { state, rewrites: [] };
+  const { state: s, rewrites } = needs ? rewrite(state, maxEdges) : { state, rewrites: [] };
   try {
     const vops = s.vertexOperators;
     const adj = s.adjacencyList;

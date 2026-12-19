@@ -4,7 +4,7 @@
 // session.worker.ts for the worker that wraps it, and remoteSession.ts for
 // the page's side.
 
-import { stabilizerGraph, type StabilizerGraph } from "../core/stabilizerGraph";
+import { DrawingTooLargeError, stabilizerGraph, type StabilizerGraph } from "../core/stabilizerGraph";
 import { Session } from "./session";
 import { sessionJSON, type Position } from "./sessionData";
 import type { QubitGroup } from "./qubitGroups";
@@ -152,15 +152,18 @@ export class SessionHost {
     if (this.drawn && this.drawing === undefined) {
       this.drawingError = undefined;
       try {
-        this.drawing = stabilizerGraph(st);
+        this.drawing = stabilizerGraph(st, this.maxDrawnEdges);
         const m = this.drawing.edges.length;
         if (m > this.maxDrawnEdges) {
           this.drawing = null;
           this.drawingError = `the stabilizer graph has ${m.toLocaleString("en-US")} edges, too many to draw`;
         }
-      } catch {
+      } catch (e) {
         this.drawing = null;
-        this.drawingError = "could not draw the stabilizer graph";
+        this.drawingError =
+          e instanceof DrawingTooLargeError
+            ? `the stabilizer graph has over ${this.maxDrawnEdges.toLocaleString("en-US")} edges, too many to draw`
+            : "could not draw the stabilizer graph";
       }
     }
     return {

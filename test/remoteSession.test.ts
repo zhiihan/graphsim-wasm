@@ -187,4 +187,33 @@ describe("SessionHost", () => {
     // The state itself is still sent, to draw with VOP colours.
     expect(res.state!.adjacency[0]).toHaveLength(19);
   });
+
+  it("gives up on a stabilizer graph that grows too large while being rewritten", () => {
+    // A random graph whose VOPs need rewriting (D and F); rewriting makes it much denser.
+    const n = 300;
+    let rnd = 1;
+    const r = () => (rnd = (rnd * 48271) % 2147483647) / 2147483647;
+    const lines = [`ADD_NODE ${[...Array(n).keys()].join(" ")}`];
+    const seen = new Set<string>();
+    while (seen.size < 1500) {
+      const u = Math.floor(r() * n);
+      const v = Math.floor(r() * n);
+      if (u === v || seen.has(`${Math.min(u, v)},${Math.max(u, v)}`)) continue;
+      seen.add(`${Math.min(u, v)},${Math.max(u, v)}`);
+      lines.push(`CZ ${u} ${v}`);
+    }
+    for (let q = 0; q < n; q++) for (const g of ["H", "S", "H S", "S H", "H S H", "S H S"][Math.floor(r() * 6)].split(" ")) lines.push(`${g} ${q}`);
+    const script = lines.join("\n");
+
+    const host = new SessionHost(5000);
+    host.handle({ id: 1, method: "setDrawn", args: [true] });
+    const res = host.handle({ id: 2, method: "loadText", args: [script] })!;
+    expect(res.state!.drawing).toBeNull();
+    expect(res.state!.drawingError).toBe("the stabilizer graph has over 5,000 edges, too many to draw");
+
+    // Without a limit the same state does draw, with many more edges.
+    const s = new Session();
+    s.loadText(script);
+    expect(stabilizerGraph(s.state).edges.length).toBeGreaterThan(5000);
+  });
 });
