@@ -522,7 +522,7 @@ export class GraphView {
           "border-width": "data(borderWidth)" as unknown as number,
           "border-style": "data(borderStyle)" as unknown as cytoscape.Css.LineStyle,
           "border-color": t.border,
-          label: this.labelsHidden ? "" : "data(label)",
+          label: "data(label)",
           "text-wrap": "wrap",
           "text-valign": "center",
           "text-halign": "center",
@@ -534,6 +534,10 @@ export class GraphView {
           // A drag box picks up any node it touches, not only nodes fully inside it.
           "box-selection": "overlap",
         },
+      },
+      {
+        selector: `${QUBITS}.nolabel`,
+        style: { label: "" },
       },
       {
         selector: `${QUBITS}:selected`,
@@ -708,7 +712,11 @@ export class GraphView {
     const hidden = this.large && this.cy.zoom() < LABEL_MIN_ZOOM;
     if (hidden === this.labelsHidden) return;
     this.labelsHidden = hidden;
-    this.cy.style(this.stylesheet());
+    // A class on the nodes restyles only them, not every edge as cy.style() would.
+    this.cy.batch(() => {
+      if (hidden) this.cy.nodes(QUBITS).addClass("nolabel");
+      else this.cy.nodes(QUBITS).removeClass("nolabel");
+    });
   }
 
   /** Redraw from the session. `keep` is the selection to restore (in order). */
@@ -740,6 +748,12 @@ export class GraphView {
     const zx = this.zxColors && this.nodeStyle === "stabilizer";
     const plainWire = (a: NodeData, b: NodeData) => zx && a.hollow !== undefined && b.hollow !== undefined && a.hollow !== b.hollow;
 
+    // A large graph draws more cheaply (see LARGE_GRAPH). Its node labels hide
+    // while zoomed out; one that replaces a small graph is about to be fitted,
+    // which zooms out, so its labels start hidden rather than being restyled twice.
+    const large = s.groups.length + nodes.length + edges.length + loops.length > LARGE_GRAPH;
+    this.labelsHidden = large && (!this.large || this.cy.zoom() < LABEL_MIN_ZOOM);
+
     // Only what changed is touched: on a large graph, rebuilding every element
     // costs most of a second on the page's thread even when one VOP changed.
     const groupSpecs: Spec[] = s.groups.map((g) => ({
@@ -750,7 +764,7 @@ export class GraphView {
       id: String(i),
       data: { ...d, ...this.paint(i, d) },
       parent: s.groupOf[i] ? groupNodeId(s.groupOf[i]!) : null,
-      classes: d.hollow === undefined ? "" : "stabilizer",
+      classes: [d.hollow === undefined ? "" : "stabilizer", this.labelsHidden ? "nolabel" : ""].filter(Boolean).join(" "),
       position: s.positions[i],
     }));
     const edgeSpecs: Spec[] = [
@@ -771,16 +785,19 @@ export class GraphView {
       this.drawnAdj[u]?.push(v);
       this.drawnAdj[v]?.push(u);
     }
-    const large = groupSpecs.length + nodeSpecs.length + edgeSpecs.length > LARGE_GRAPH;
-    if (large !== this.large) {
+    // Switching between the small and large stylesheet restyles every element,
+    // so do it while the fewest are drawn: before adding a large graph, after
+    // removing one.
+    const restyle = () => {
       this.large = large;
-      this.labelsHidden = large && this.cy.zoom() < LABEL_MIN_ZOOM;
       this.cy.style(this.stylesheet());
-    }
+    };
+    if (large && !this.large) restyle();
 
     const want = keep.filter((q) => q < vops.length);
     this.cy.batch(() => {
       this.syncElements(groupSpecs, nodeSpecs, edgeSpecs);
+      if (!large && this.large) restyle();
       // Removed edges fire no unselect event.
       for (const id of this.selectedEdgeIds) if (this.cy.getElementById(id).empty()) this.selectedEdgeIds.delete(id);
       // Restore the selection in `keep`'s order, selecting only what isn't already.
@@ -797,7 +814,6 @@ export class GraphView {
       }
     });
     if (firstDraw && vops.length) this.fit();
-    this.updateLabelVisibility();
     this.onSelectionChange();
   }
 
