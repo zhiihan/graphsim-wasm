@@ -118,19 +118,37 @@ function fromRamps(ramps: Record<(typeof VOP_FAMILIES)[number], string[]>): Reco
  * Colour by the Clifford structure of Anders' thesis (Table 2.1): the
  * permutation symbol (A–F, how X, Y, Z are permuted) picks the hue, and the
  * sign symbol (I, X, Y, Z, which signs flip) picks the shade, I lightest.
- * `hues` is [hue, chroma] per permutation A–F.
+ * `hues` is [hue, chroma] per permutation A–F, with an optional third entry
+ * that overrides `dark` for that hue (amber turns brown if taken too dark).
  */
-function byPermutation(hues: [number, number][], light = 0.92, dark = 0.5): Record<string, string> {
+function byPermutation(hues: [number, number, number?][], light = 0.92, dark = 0.5): Record<string, string> {
   const vop: Record<string, string> = {};
   VOP_FAMILIES.forEach((f, row) => {
-    const l = light + ((dark - light) * row) / (VOP_FAMILIES.length - 1);
+    const t = row / (VOP_FAMILIES.length - 1);
     VOP_SHADES.forEach((s, col) => {
-      const [h, c] = hues[col];
-      vop[f + s] = oklch(l, c * (0.6 + 0.4 * (row / (VOP_FAMILIES.length - 1))), h);
+      const [h, c, d = dark] = hues[col];
+      vop[f + s] = oklch(light + (d - light) * t, c * (0.6 + 0.4 * t), h);
     });
   });
   return vop;
 }
+
+/**
+ * The node colours of the GraphSim logo, as OKLCH [hue, chroma, lightness of
+ * the darkest shade]. A, the permutation that leaves X, Y and Z in place, takes
+ * the amber of the logo's centre node (#f4b003), the complement of
+ * C's blue; B–F run evenly along the
+ * logo's ring, from violet (#7c3aed) through blue and teal to emerald
+ * (#059669). The darkest shade (Z) is close to the logo's own colours.
+ */
+const LOGO_HUES: [number, number, number][] = [
+  [80.5, 0.165, 0.78],
+  [293, 0.247, 0.54],
+  [260.5, 0.217, 0.555],
+  [228, 0.187, 0.57],
+  [195.5, 0.157, 0.58],
+  [163, 0.127, 0.6],
+];
 
 // ------------------------------------------------------------ presets
 
@@ -141,6 +159,16 @@ function byPermutation(hues: [number, number][], light = 0.92, dark = 0.5): Reco
  * Edges are blue, as Hadamard edges are drawn in ZX tools.
  */
 export const ZX_COLORS = { z: "#d8f8d8", x: "#e8a5a5", edge: "#0088ff" } as const;
+
+/**
+ * The stabilizer graph with ZX mode off takes two of the theme's own VOP
+ * colours, so its colours are always a subset of VOP mode's: a solid node is
+ * XC and a hollow node XA. In the default palette those are a pastel blue and
+ * a pastel yellow, complementary hues (C at 260.5°, A at 80.5° in OKLCH).
+ */
+export function stabilizerColors(t: Theme): { solid: string; hollow: string } {
+  return { solid: t.vop.XC, hollow: t.vop.XA };
+}
 
 /**
  * Noise in a circuit shot: an amber halo on a qubit that carries Pauli noise,
@@ -156,19 +184,12 @@ export interface Preset {
 
 export const PRESETS: Record<string, Preset> = {
   structure: {
-    name: "By Clifford structure",
-    // A: no permutation (Pauli only), grey. B: X↔Y, Z fixed (S-like), blue.
-    // C: X↔Z (H-like), amber. D: Y↔Z (√X-like), green. E and F: the two
-    // 3-cycles (inverses of each other), rose and violet.
+    name: "GraphSim logo",
+    // Hue by permutation, shade by sign: see LOGO_HUES. A (Pauli only) is
+    // amber; B (X↔Y, S-like) violet, C (X↔Z, H-like) blue, D (Y↔Z, √X-like)
+    // cerulean, and the two 3-cycles E and F teal and emerald.
     theme: {
-      vop: byPermutation([
-        [250, 0.02],
-        [250, 0.14],
-        [70, 0.15],
-        [150, 0.13],
-        [10, 0.15],
-        [300, 0.15],
-      ]),
+      vop: byPermutation(LOGO_HUES),
       edge: "#94a3b8",
       border: "#334155",
       selection: "#f43f5e",
@@ -176,14 +197,14 @@ export const PRESETS: Record<string, Preset> = {
     },
   },
   dark: {
-    name: "Dark",
+    name: "GraphSim logo (dark)",
+    // The same hues on the dark canvas, a step lighter so the darkest shade
+    // stays clear of the background.
     theme: {
-      vop: fromRamps({
-        I: ramp(250, 0.14, 0.92, 0.5),
-        X: ramp(175, 0.12, 0.92, 0.5),
-        Y: ramp(88, 0.16, 0.92, 0.52, -40),
-        Z: ramp(305, 0.15, 0.92, 0.5),
-      }),
+      vop: byPermutation(
+        LOGO_HUES.map(([h, c, d]) => [h, c, d + 0.08]),
+        0.94,
+      ),
       edge: "#64748b",
       border: "#e2e8f0",
       selection: "#fb7185",

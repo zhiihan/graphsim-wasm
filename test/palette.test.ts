@@ -9,6 +9,7 @@ import {
   matchPreset,
   oklch,
   parseTheme,
+  stabilizerColors,
   textColorOn,
 } from "../src/app/palette";
 
@@ -22,7 +23,7 @@ describe("palette", () => {
   });
 
   it("shades in each family get darker from A to F", () => {
-    for (const key of ["dark", "mono"]) {
+    for (const key of ["mono"]) {
       const { vop } = PRESETS[key].theme;
       for (const f of ["I", "X", "Y", "Z"]) {
         const l = "ABCDEF".split("").map((s) => luminance(vop[f + s]));
@@ -31,12 +32,33 @@ describe("palette", () => {
     }
   });
 
-  it("structure preset: same hue per permutation, darker per sign symbol", () => {
-    const { vop } = PRESETS.structure.theme;
-    for (const p of "ABCDEF") {
-      const l = ["I", "X", "Y", "Z"].map((f) => luminance(vop[f + p]));
-      for (let i = 1; i < l.length; i++) expect(l[i], p).toBeLessThan(l[i - 1]);
+  it("logo presets: same hue per permutation, darker per sign symbol", () => {
+    for (const key of ["structure", "dark"]) {
+      const { vop } = PRESETS[key].theme;
+      for (const p of "ABCDEF") {
+        const l = ["I", "X", "Y", "Z"].map((f) => luminance(vop[f + p]));
+        for (let i = 1; i < l.length; i++) expect(l[i], `${key} ${p}`).toBeLessThan(l[i - 1]);
+      }
+      expect(new Set(VOP_NAMES.map((v) => vop[v])).size, key).toBe(24);
     }
+  });
+
+  it("logo presets: darkest shades match the logo's node colours", () => {
+    const { vop } = PRESETS.structure.theme;
+    // Logo: amber centre #f4b003, ring from violet #7c3aed to emerald #059669.
+    const near = (a: string, b: string) => Math.abs(luminance(a) - luminance(b)) < 0.06;
+    expect(near(vop.ZA, "#f4b003")).toBe(true);
+    expect(near(vop.ZB, "#7c3aed")).toBe(true);
+    expect(near(vop.ZF, "#059669")).toBe(true);
+  });
+
+  it("stabilizer colours are VOP colours of the same theme", () => {
+    for (const { theme } of Object.values(PRESETS)) {
+      const { solid, hollow } = stabilizerColors(theme);
+      const vops = Object.values(theme.vop);
+      expect(vops).toContain(solid);
+      expect(vops).toContain(hollow);
+          }
   });
 
   it("all 24 default colours are distinct", () => {
