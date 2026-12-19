@@ -18,24 +18,30 @@ and Python and will be deprecated.
   what you want to do: *Apply* changes the state (every gate, measurement and
   fusion with its shortcut, local complementation, qubits and edges),
   *Rewrite* keeps the state and shows it another way (reduced and canonical
-  forms, LC and pivot rewrites, stabilizer graph or VOP colours, ZX colours), and *View*
+  forms, LC and pivot rewrites, stabilizer or VOP mode, ZX mode, phases), and *View*
   is the interface (panels, labels, layout, zoom). The move log, script loader
   and help open as dialogs from the menus.
 - **Two ways to show a state** (Notation tab or the Rewrite menu):
-  - *Coloured by vertex operator*: each qubit is filled with the colour of its
+  - *VOP mode* (coloured by vertex operator): each qubit is filled with the colour of its
     vertex operator (VOP). VOP names follow S. Anders, *Classical Simulation of
     Quantum Systems*, PhD thesis, University of Innsbruck (2007), Section 2.2
     and Table 2.1.
-  - *Stabilizer graph*: the notation of Elliott, Eastin and Caves
+  - *Stabilizer mode* (stabilizer graph): the notation of Elliott, Eastin and Caves
     ([quant-ph/0703278](https://arxiv.org/abs/quant-ph/0703278)), where a
     hollow node is H, a loop is S and a minus sign is Z. VOPs with permutation
     D or F have no such drawing, so the graph is redrawn with local
     complementations (same state, different edges).
-    By default it is drawn in *ZX calculus colours*, as a ZX diagram (untick the box in the Notation tab for black and white): solid nodes are
-    green Z spiders, hollow nodes red X spiders (the colours suggested at
-    [zxcalculus.com](https://zxcalculus.com/accessibility.html)), and edges
-    are blue Hadamard edges. A loop (S) is written as the phase π/2 and a
-    minus sign (Z) as π, so a node with both shows 3π/2.
+    By default it is drawn in *ZX mode* (Notation tab or Rewrite menu), as a
+    ZX diagram of the same thing: solid nodes are green Z spiders, hollow
+    nodes red X spiders (the colours suggested at
+    [zxcalculus.com](https://zxcalculus.com/accessibility.html)), a loop (S)
+    is the phase π/2 and a minus sign (Z) π, so a node with both shows 3π/2.
+    Edges between spiders of the same colour are blue Hadamard edges, and
+    edges between a green and a red spider are plain wires: the colour change
+    that turns a hollow node into an X spider cancels the H on those edges.
+    With ZX mode off it is the black and white Elliott–Eastin–Caves drawing,
+    with loops and minus signs, or with *Show phases* the same phases as ZX
+    mode in place of loops and signs (ZX mode always shows phases).
     While the stabilizer graph is shown, Add qubit and the edge tools edit
     the graph as drawn: every node keeps its loop, sign and colour (the edge
     is a CZ conjugated by the two nodes' decorations, which is what goes in
@@ -93,6 +99,24 @@ and Python and will be deprecated.
   (`pip install graphstatesim`) and prints its VOPs, adjacency list and
   stabilizers. It puts each qubit in |+>, adds the edges, then applies the
   VOPs, so `vop_list()` and `adjacency_list()` give exactly what the app shows.
+- **ZX diagram export** (File > Export as > PyZX graph or TikZ ZX diagram):
+  the state's stabilizer graph as a ZX diagram, at the drawn positions, with
+  one output wire per qubit. Solid nodes are green Z spiders, hollow nodes red
+  X spiders, and loops and signs the phases π/2 and π. A hollow node is a Z
+  spider followed by H, and the colour change rule that makes it an X spider
+  also cancels the H on its edges to green spiders. So edges between spiders
+  of the same colour are Hadamard edges and edges between a green and a red
+  spider are plain wires, as in the app's drawing.
+  - *PyZX graph (.zxg)*: PyZX's JSON format (version 2, PyZX 0.10.8 and
+    later), which ZXLive also opens. Load it with
+    `pyzx.Graph.from_json(open("clustersim.zxg").read())`. Spider *i* is qubit
+    *i*, `g.outputs()` lists the qubits in order, and the scalar normalises the
+    state, so `g.to_tensor(preserve_scalar=True)` is the state up to a global
+    phase. `test/pyzx_roundtrip.py` checks this with PyZX itself.
+  - *TikZ ZX diagram (.tex)*: a standalone LaTeX file. The picture uses the
+    PyZX and TikZiT style names (`Z dot`, `X phase dot`, `hadamard edge`, ...),
+    so it opens in TikZiT or can be pasted into a paper; the preamble defines
+    them in the colours of the app's ZX mode, with Hadamard edges blue and dashed.
 
 ## Quick start
 
@@ -121,7 +145,11 @@ works from a sub-folder. Pushes to `main` deploy it to GitHub Pages.
 | `src/core/` | `ClusterState` (port of ClusterSim's Python `ClusterState`), the script parser, stabilizer canonical form |
 | `src/core/clifford.ts` | The 24 VOPs in Anders' notation: gate words and Pauli conjugations |
 | `src/core/stabilizerGraph.ts` | Turns a state into an Elliott–Eastin–Caves stabilizer graph |
+| `src/core/zxExport.ts` | The stabilizer graph as a ZX diagram: PyZX JSON and TikZ |
 | `src/app/session.ts` | Editing session: state, positions, qubit styles, labels and groups, move log, undo/redo (no DOM) |
+| `src/app/session.worker.ts`, `sessionHost.ts` | Web Worker that owns the `Session` and the WebAssembly simulator, so long operations on large graphs don't freeze the page |
+| `src/app/remoteSession.ts` | The page's side: a synchronous copy of the worker's state for drawing, async operations, busy state and Cancel |
+| `src/app/sessionData.ts` | Operation and result types, and exports (JSON, CSV, Python) shared by both sides |
 | `src/app/qubitGroups.ts` | Named qubit groups: ids, names, colours, parsing |
 | `src/app/qubitStyles.ts` | Named qubit styles for the Custom drawing: parsing, shapes as SVG |
 | `src/app/contextMenu.ts` | The right-click / long-press menu |
@@ -150,6 +178,24 @@ compare it with [Stim](https://github.com/quantumlib/Stim) on random Clifford
 circuits and check the H/S gate words of the 24 VOPs that `src/core/clifford.ts`
 uses, so a change there should come with a matching change to GraphSim's
 `tests/test_local_clifford_mapping.py`.
+
+## Known issues
+
+- **Safari: the first edit about a second after another can lag by up to
+  1 s.** Safari is slow to hand a message to the simulator's Web Worker for
+  about 1 s after the worker answers a request, while the worker has no
+  timers pending. The work itself is instant; the request waits to be picked
+  up. File > New, followed by N, hits this window reliably.
+  Measured in Safari 26.5.2 on macOS 26.5.2 (8 runs each, N pressed 300 ms
+  after File > New): 678 ms median with the confirm dialog, 673 ms with
+  the dialog skipped, 13 ms when N is pressed 3 s later, and 5 ms for N with
+  no File > New. A no-op round trip to the worker waited 983 ms right after
+  the previous request, 677 ms after 300 ms, 367 ms after 600 ms, and 0–1 ms
+  after 1 s or more. Chrome doesn't show this.
+  A repeating timer in the worker (even `setInterval(() => {}, 1000)`)
+  removes the delay, but the app doesn't use one, because why it works isn't
+  understood. Key presses made while a request waits are queued, not
+  dropped, so pressing N twice still adds two qubits.
 
 ## Differences from the Dash app
 

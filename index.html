@@ -14,7 +14,7 @@
           <button type="button" class="btn btn-sm menubar-btn" role="menuitem" data-menu="edit" title="Undo, copy, paste and select qubits" aria-haspopup="menu" aria-expanded="false">Edit</button>
           <button type="button" class="btn btn-sm menubar-btn" role="menuitem" data-menu="view" title="Panels, labels, layout and zoom" aria-haspopup="menu" aria-expanded="false">View</button>
           <button type="button" class="btn btn-sm menubar-btn" role="menuitem" data-menu="apply" title="Change the state: gates, measurements, fusions, local complementation, qubits and edges" aria-haspopup="menu" aria-expanded="false">Apply</button>
-          <button type="button" class="btn btn-sm menubar-btn" role="menuitem" data-menu="rewrite" title="Same state, written or drawn another way: reduced and canonical forms, LC and pivot rewrites, stabilizer graph or VOPs, ZX colours" aria-haspopup="menu" aria-expanded="false">Rewrite</button>
+          <button type="button" class="btn btn-sm menubar-btn" role="menuitem" data-menu="rewrite" title="Same state, written or drawn another way: reduced and canonical forms, LC and pivot rewrites, stabilizer or VOP mode, ZX mode, phases" aria-haspopup="menu" aria-expanded="false">Rewrite</button>
           <button type="button" class="btn btn-sm menubar-btn" role="menuitem" data-menu="help" title="Help, shortcuts, documentation and version" aria-haspopup="menu" aria-expanded="false">Help</button>
         </nav>
         <button id="toggle-panel" type="button" class="btn btn-sm btn-icon panel-toggle" title="Side panel (Ctrl+Shift+P)" aria-label="Side panel" aria-controls="panel" aria-pressed="true">
@@ -133,7 +133,7 @@
           <div class="panel-head border-bottom">
             <nav class="nav nav-underline tabs" role="tablist">
               <button type="button" class="nav-link active" role="tab" data-tab="state" title="Each qubit's VOP and stabilizer" aria-selected="true">State</button>
-              <button type="button" class="nav-link" role="tab" data-tab="view" title="How the state is written: stabilizer graph or VOP colours, ZX colours, labels and palette" aria-selected="false">Notation</button>
+              <button type="button" class="nav-link" role="tab" data-tab="view" title="How the state is written: stabilizer or VOP mode, ZX mode, phases, labels and palette" aria-selected="false">Notation</button>
               <button type="button" class="nav-link" role="tab" data-tab="styles" id="styles-tab" title="Named node styles and labels" aria-selected="false">Styles</button>
               <button type="button" class="nav-link" role="tab" data-tab="groups" title="Groups of qubits that move together" aria-selected="false">Groups</button>
               <button type="button" class="nav-link" role="tab" data-tab="circuit" title="The imported Stim circuit, gate by gate" aria-selected="false">Circuit</button>
@@ -144,13 +144,13 @@
           <section class="tab" data-tab="view" hidden>
             <label class="field form-label">Show state as
               <select class="form-select form-select-sm" id="node-style">
-                <option value="stabilizer">Stabilizer graph (hollow nodes, loops, signs)</option>
-                <option value="vop">Coloured by vertex operator</option>
+                <option value="stabilizer">Stabilizer mode (hollow nodes, loops, signs)</option>
+                <option value="vop">VOP mode (coloured by vertex operator)</option>
               </select>
             </label>
             <p class="hint form-text" id="vop-style-hint">Vertex operator names follow S. Anders, <i>Classical Simulation of Quantum Systems</i>, PhD thesis, University of Innsbruck (2007), Section 2.2 and Table 2.1: the first letter (I, X, Y, Z) is the sign symbol and the second (A–F) the permutation of X, Y, Z. The default palette gives each permutation its own colour and each sign symbol a shade, I lightest.</p>
             <p class="hint form-text" id="custom-hint">Qubits with a style or label from the Styles tab keep it in either drawing. Right-click a node (long press on touch) to style or label it.</p>
-            <div class="form-check" id="zx-colors-row" hidden><input class="form-check-input" type="checkbox" id="zx-colors" /><label class="form-check-label" for="zx-colors" title="Solid nodes are green Z spiders, hollow nodes red X spiders, edges blue Hadamard edges, and a loop or sign is written as the phase π/2 or π">ZX calculus colours</label></div>
+            <div id="zx-colors-row" hidden><div class="form-check"><input class="form-check-input" type="checkbox" id="zx-colors" /><label class="form-check-label" for="zx-colors" title="Draw the stabilizer graph as a ZX diagram: solid nodes are green Z spiders, hollow nodes red X spiders, loops and signs are phases, edges between spiders of the same colour are blue Hadamard edges and edges between green and red are plain wires">ZX mode</label></div><div class="form-check"><input class="form-check-input" type="checkbox" id="show-phases" /><label class="form-check-label" for="show-phases" title="Write a loop as π/2, a minus sign as π and both as 3π/2, instead of drawing loops and signs (always on in ZX mode)">Show phases</label></div></div>
             <p class="hint form-text" id="node-style-hint" hidden>As in Elliott, Eastin and Caves, <a href="https://arxiv.org/abs/quant-ph/0703278" target="_blank" rel="noopener">quant-ph/0703278</a>: each qubit starts in |+&gt;, edges are CZ gates, then a minus sign is Z, a loop is S and a hollow node is H, applied in that order. VOPs with permutation D or F have no such drawing, so the graph is redrawn with local complementations (same state, different edges); those edges can't be selected.</p>
             <label class="field form-label">Node labels
               <select class="form-select form-select-sm" id="label-mode">
@@ -269,6 +269,11 @@
 
       <footer class="statusbar bg-body-tertiary border-top">
         <output id="status" class="status" role="status" aria-live="polite">Loading simulator…</output>
+        <div id="busy" class="busy" hidden>
+          <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+          <span>Working…</span>
+          <button id="busy-cancel" type="button" class="btn btn-sm btn-outline-secondary py-0" title="Stop this operation and keep the graph as it was">Cancel</button>
+        </div>
         <div id="selection" class="selection"></div>
       </footer>
     </div>

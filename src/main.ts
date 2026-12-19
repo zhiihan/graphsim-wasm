@@ -1,10 +1,11 @@
 import "bootstrap/dist/css/bootstrap.min.css";
 import "./style.css";
-import { initGraphSim } from "./core/graphsim";
-import { ClusterState, type Basis, type Force, type FusionForce, type FusionMode, type FusionType } from "./core/clusterState";
-import { SINGLE_GATES, Session, type Operation, type Result, type SingleGate } from "./app/session";
+import type { Basis, Force, FusionForce, FusionMode, FusionType } from "./core/clusterState";
+import { SINGLE_GATES, type Operation, type Result, type SingleGate } from "./app/sessionData";
+import { RemoteSession } from "./app/remoteSession";
 import { CLIFFORD_ALIASES, CLIFFORDS } from "./core/clifford";
 import { describeVop } from "./core/stabilizerGraph";
+import { toPyzxJSON, toTikz, zxDiagram, type ZXDiagram } from "./core/zxExport";
 import { GraphView, type LabelMode, type NodeStyle } from "./app/graphView";
 import {
   DEFAULT_PRESET,
@@ -23,8 +24,7 @@ import { SHARE_KEY, decodeShareData, encodeShareHash } from "./app/shareLink";
 import type { LayoutName } from "./app/layouts";
 import { GRAPHSIM_DOCS, versionRows, versionText } from "./app/version";
 import { initTooltips } from "./app/tooltips";
-import { SPACING } from "./app/layouts";
-import { STIM_EXAMPLES, layerEnds, runSteps, stepCircuit, type SteppedCircuit } from "./core/stimCircuit";
+import { STIM_EXAMPLES, layerEnds, type SteppedCircuit } from "./core/stimData";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -72,16 +72,47 @@ async function main() {
     status.className = `status ${r.ok ? "ok" : "error"}`;
   };
 
+  // The simulator runs in a Web Worker, so the page stays responsive on large graphs.
+  let session: RemoteSession;
   try {
-    await initGraphSim();
+    session = await RemoteSession.start();
   } catch (e) {
-    show({ ok: false, message: `Error: could not load the simulator (${e})` });
+    show({ ok: false, message: `Error: could not load the simulator (${e instanceof Error ? e.message : e})` });
     return;
   }
-
-  let session = new Session();
   const view = new GraphView($("#canvas"), () => session);
   let clipboard: number[] = [];
+
+  // Edits made while the worker is still on the last one wait their turn, so
+  // pressing N twice quickly adds two qubits. Each runs only once the one
+  // before it has been drawn, so it reads the selection as it is by then.
+  const queued: (() => void)[] = [];
+  const whenFree = (fn: () => void) => {
+    if (!session.busy && !queued.length) fn();
+    else if (queued.length < 100) queued.push(fn);
+  };
+
+  // While the worker runs an operation: after a moment show "Working…" with a
+  // Cancel button, and stop nodes being dragged (the result redraws them).
+  const busyBox = $("#busy");
+  let busyTimer: ReturnType<typeof setTimeout> | undefined;
+  session.onBusyChange = (busy) => {
+    clearTimeout(busyTimer);
+    view.cy.autoungrabify(busy);
+    $("#canvas").setAttribute("aria-busy", String(busy));
+    if (busy) busyTimer = setTimeout(() => (busyBox.hidden = false), 300);
+    else {
+      busyBox.hidden = true;
+      // Start the next queued edit once the last result has been drawn.
+      setTimeout(() => {
+        if (queued.length && !session.busy) queued.shift()!();
+      });
+    }
+  };
+  $("#busy-cancel").addEventListener("click", () => {
+    queued.length = 0;
+    void run(session.cancel());
+  });
 
   // Cytoscape only notices window resizes; the canvas also changes size with the panel.
   new ResizeObserver(() => view.cy.resize()).observe($("#canvas"));
@@ -95,7 +126,13 @@ async function main() {
   let checkCircuit = () => {};
   let renderCircuit = () => {};
 
+  // Filled in with the Notation tab controls below.
+  let switchToVopMode = (_reason: string) => {};
+
   const refresh = (keep: number[] = view.selectedQubits) => {
+    // A stabilizer graph too large to draw: switch to VOP mode rather than
+    // computing it again after every edit (it redraws once the worker answers).
+    if (view.nodeStyle === "stabilizer" && session.drawingTooLarge) return switchToVopMode(session.drawingError ?? "");
     menu.close();
     checkCircuit();
     view.render(keep);
@@ -127,7 +164,9 @@ async function main() {
   function scheduleShareLink() {
     if (!shareReady) return;
     clearTimeout(shareTimer);
-    shareTimer = setTimeout(() => void updateShareLink(), 250);
+    // Encoding a large graph takes a while, so wait for a pause in the editing.
+    const large = session.state.numNodes + session.state.edges().length > 5000;
+    shareTimer = setTimeout(() => void updateShareLink(), large ? 2000 : 250);
   }
   view.onPositionsChange = scheduleShareLink;
 
@@ -142,7 +181,7 @@ async function main() {
       const edges = q ? view.edgesInSelection : e;
       parts.push(`Selected ${plural(q, "qubit")} and ${plural(edges, "edge")}`);
     } else parts.push(`${session.state.numNodes} qubits · click to select, Ctrl/⌘-click to add`);
-    if (view.rewrites === null) parts.push("could not draw the stabilizer graph, showing VOPs");
+    if (view.rewrites === null) parts.push(`${session.drawingError ?? "could not draw the stabilizer graph"}, showing VOPs`);
     else if (view.rewrites.length) parts.push(`drawn after ${plural(view.rewrites.length, "local complementation")}`);
     $("#selection").textContent = parts.join(" · ");
   };
@@ -162,7 +201,7 @@ async function main() {
     $("#state-summary").textContent = `${n} qubit${n === 1 ? "" : "s"}, ${s.edges().length} edges.${n > limit ? ` Showing the first ${limit}.` : ""}`;
     const vops = s.vertexOperators;
     const adj = s.adjacencyList;
-    const stabs = n <= limit ? s.stabilizers : [];
+    const stabs = (n <= limit && s.stabilizers) || [];
     const body = $("#state-table tbody");
     body.replaceChildren(
       ...vops.slice(0, limit).map((vop, i) => {
@@ -177,9 +216,12 @@ async function main() {
     );
   };
 
-  const run = (r: Result, keep?: number[]) => {
+  /** Show an operation's result and redraw if it changed anything. */
+  const run = async (pending: Result | Promise<Result>, keep?: number[]): Promise<Result> => {
+    const r = await pending;
     show(r);
     if (r.ok) refresh(keep);
+    return r;
   };
 
   const apply = (op: Operation) => {
@@ -187,11 +229,14 @@ async function main() {
     // In the stabilizer graph, edge tools and rewrites act on the graph as drawn.
     if (view.nodeStyle === "stabilizer" && (op.kind === "edges" || op.kind === "addNode" || op.kind === "pivot" || (op.kind === "single" && op.gate === "LCR")))
       op = { ...op, drawn: true };
-    const sel = view.selectedQubits;
-    const r = session.apply(op, sel, view.selectedEdges);
-    // Keep the selection unless qubits were removed (indices shift).
-    run(r, op.kind === "removeNodes" ? [] : sel);
+    whenFree(() => {
+      const sel = view.selectedQubits;
+      // Keep the selection unless qubits were removed (indices shift).
+      void run(session.apply(op, sel, view.selectedEdges), op.kind === "removeNodes" ? [] : sel);
+    });
   };
+  const undo = () => whenFree(() => void run(session.undo()));
+  const redo = () => whenFree(() => void run(session.redo()));
 
   // ------------------------------------------------------------ toolbar
 
@@ -202,8 +247,8 @@ async function main() {
     });
   });
 
-  $("#undo").addEventListener("click", () => run(session.undo()));
-  $("#redo").addEventListener("click", () => run(session.redo()));
+  $("#undo").addEventListener("click", undo);
+  $("#redo").addEventListener("click", redo);
 
   // ------------------------------------------------------------ format panel
 
@@ -315,8 +360,8 @@ async function main() {
   });
 
   // Load
-  const loadText = (text: string, layout = true) => {
-    const r = session.loadText(text);
+  const loadText = async (text: string, layout = true) => {
+    const r = await session.loadText(text);
     show(r);
     if (!r.ok) return false;
     const dialog = $<HTMLDialogElement>("#dialog-load");
@@ -329,27 +374,27 @@ async function main() {
     return true;
   };
 
-  $("#load-button").addEventListener("click", () => loadText($<HTMLTextAreaElement>("#load-input").value));
+  $("#load-button").addEventListener("click", () => void loadText($<HTMLTextAreaElement>("#load-input").value));
   const resetGraph = () => {
     if (session.state.numNodes > 0 && !confirm("Clear the graph? You can undo this.")) return;
     run(session.reset(), []);
   };
   const loadExample = (script: string) => {
     $<HTMLTextAreaElement>("#load-input").value = script;
-    loadText(script);
+    void loadText(script);
   };
 
   const readFile = async (file: File) => {
     if (file.size > 20 * 1024 * 1024) return show({ ok: false, message: "Error: file is larger than 20 MB" });
     if (/\.stim$/i.test(file.name)) return openStim(await file.text());
-    loadText(await file.text());
+    await loadText(await file.text());
   };
   /** Add the graph in a JSON file to the current one (see Session.importJSON). */
   const importFile = async (file: File) => {
     if (file.size > 20 * 1024 * 1024) return show({ ok: false, message: "Error: file is larger than 20 MB" });
     const name = file.name.replace(/\.json$/i, "");
     const before = session.state.numNodes;
-    const r = session.importJSON(await file.text(), name);
+    const r = await session.importJSON(await file.text(), name);
     show(r);
     if (!r.ok) return;
     const dialog = $<HTMLDialogElement>("#dialog-load");
@@ -429,7 +474,11 @@ async function main() {
   });
   const NODE_STYLE_KEY = "graphsim-wasm.nodeStyle";
   const nodeStyle = $<HTMLSelectElement>("#node-style");
-  const setNodeStyle = (style: NodeStyle) => {
+  /**
+   * Resolves once the worker sends the drawing for this style. `remember`:
+   * keep the choice for the next visit (not for an automatic switch).
+   */
+  const setNodeStyle = (style: NodeStyle, remember = true): Promise<void> => {
     view.nodeStyle = style;
     nodeStyle.value = style;
     $("#node-style-hint").hidden = style !== "stabilizer";
@@ -455,14 +504,24 @@ async function main() {
       labelSelect.value = fallback[labelSelect.value];
       view.labelMode = labelSelect.value as LabelMode;
     }
-    try {
-      localStorage.setItem(NODE_STYLE_KEY, style);
-    } catch {
-      // Storage unavailable: the choice lasts for this page only.
+    if (remember) {
+      try {
+        localStorage.setItem(NODE_STYLE_KEY, style);
+      } catch {
+        // Storage unavailable: the choice lasts for this page only.
+      }
     }
+    return session.setDrawn(stab);
   };
-  nodeStyle.addEventListener("change", () => {
-    setNodeStyle(nodeStyle.value as NodeStyle);
+  switchToVopMode = (reason) => {
+    const before = status.textContent ?? "";
+    void setNodeStyle("vop", false).then(() => {
+      refresh();
+      show({ ok: true, message: `${before ? `${before}. ` : ""}Switched to VOP mode: ${reason}` });
+    });
+  };
+  nodeStyle.addEventListener("change", async () => {
+    await setNodeStyle(nodeStyle.value as NodeStyle);
     refresh();
     // The edge colour depends on the drawing when ZX colours are on.
     if (view.zxColors) view.setTheme(view.colors);
@@ -474,13 +533,20 @@ async function main() {
   } catch {
     // Ignore unreadable storage.
   }
-  setNodeStyle(storedStyle === "vop" ? "vop" : "stabilizer");
-  // ZX calculus colours for the stabilizer graph: on by default, and turning
+  await setNodeStyle(storedStyle === "vop" ? "vop" : "stabilizer");
+  // ZX mode for the stabilizer graph: on by default, and turning
   // them off is remembered like the drawing.
   const ZX_KEY = "graphsim-wasm.zxColors";
   const zxBox = $<HTMLInputElement>("#zx-colors");
+  /** ZX mode always shows phases, so the box is ticked and locked there. */
+  const syncPhasesBox = () => {
+    const box = $<HTMLInputElement>("#show-phases");
+    box.checked = view.phases;
+    box.disabled = view.zxColors;
+  };
   const setZxColors = (on: boolean) => {
     view.zxColors = zxBox.checked = on;
+    syncPhasesBox();
     // Loops and signs are drawn differently, so redraw, then restyle the edges.
     refresh();
     view.setTheme(view.colors);
@@ -499,6 +565,26 @@ async function main() {
     // Ignore unreadable storage.
   }
   setZxColors(zxStored !== "0");
+  // Phases instead of loops and signs outside ZX mode: off by default, remembered when on.
+  const PHASES_KEY = "graphsim-wasm.showPhases";
+  const phasesBox = $<HTMLInputElement>("#show-phases");
+  const setShowPhases = (on: boolean) => {
+    view.showPhases = on;
+    syncPhasesBox();
+    refresh();
+    try {
+      if (on) localStorage.setItem(PHASES_KEY, "1");
+      else localStorage.removeItem(PHASES_KEY);
+    } catch {
+      // Storage unavailable: the choice lasts for this page only.
+    }
+  };
+  phasesBox.addEventListener("change", () => setShowPhases(phasesBox.checked));
+  try {
+    if (localStorage.getItem(PHASES_KEY) === "1") setShowPhases(true);
+  } catch {
+    // Ignore unreadable storage.
+  }
 
   // ------------------------------------------------------------ styles and labels
 
@@ -548,11 +634,11 @@ async function main() {
   $("#style-select-qubits").addEventListener("click", () => editing && selectStyle(editing));
   $("#style-add").addEventListener("click", () => addStyle());
 
-  const addStyle = (qubits: number[] = []) => {
-    const r = session.addStyle();
-    run(r);
+  const addStyle = async (qubits: number[] = []) => {
+    const r = await session.addStyle();
+    await run(r);
     if (!r.ok || !r.id) return;
-    if (qubits.length) run(session.assignStyle(qubits, r.id), qubits);
+    if (qubits.length) await run(session.assignStyle(qubits, r.id), qubits);
     editStyle(r.id);
   };
   const selectStyle = (id: string) => {
@@ -676,9 +762,9 @@ async function main() {
         name.maxLength = 24;
         name.spellcheck = false;
         name.setAttribute("aria-label", "Group name");
-        name.addEventListener("change", () => {
-          const r = session.updateGroup(g.id, { name: name.value });
-          if (r.ok) run(r);
+        name.addEventListener("change", async () => {
+          const r = await session.updateGroup(g.id, { name: name.value });
+          if (r.ok) void run(r);
           else name.value = g.name;
         });
         name.addEventListener("keydown", (e) => e.key === "Enter" && name.blur());
@@ -945,13 +1031,27 @@ async function main() {
     a.click();
     if (!data.startsWith("data:")) setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
+  /** The current state as a ZX diagram (its stabilizer graph in ZX colours), at the drawn positions. */
+  const exportZX = async (save: (d: ZXDiagram) => void) => {
+    try {
+      save(zxDiagram(await session.stabilizerGraph(), session.positions));
+    } catch (e) {
+      show({ ok: false, message: `Error: ${(e as Error).message}` });
+    }
+  };
   const exporters: Record<string, () => void> = {
     json: () => download("clustersim.json", JSON.stringify(session.toJSON(), null, 1), "application/json"),
     txt: () => download("clustersim.txt", session.log.join("\n") + "\n", "text/plain"),
     svg: () => download("clustersim.svg", view.svg(), "image/svg+xml"),
     png: () => download("clustersim.png", view.png(), "image/png"),
-    csv: () => download("clustersim.csv", session.toCSV(), "text/csv"),
+    csv: () =>
+      void session.toCSV().then(
+        (csv) => download("clustersim.csv", csv, "text/csv"),
+        (e) => show({ ok: false, message: `Error: ${e instanceof Error ? e.message : e}` }),
+      ),
     py: () => download("clustersim.py", session.toPython(), "text/x-python"),
+    pyzx: () => void exportZX((d) => download("clustersim.zxg", toPyzxJSON(d), "application/json")),
+    tikz: () => void exportZX((d) => download("clustersim.tex", toTikz(d), "application/x-tex")),
   };
   $("#state-csv").addEventListener("click", exporters.csv);
   $("#state-python").addEventListener("click", () => void copyText(session.toPython(), "a Python script that builds this state"));
@@ -993,8 +1093,11 @@ async function main() {
   let measured: number[] = [];
   /** Slider positions: step counts it can show. */
   let stops: number[] = [0];
-  /** The state the stepper last showed, and the log length then; anything else means the graph was edited. */
-  let shown: { state: ClusterState; log: number } | null = null;
+  /** The slider is showing a step. The worker clears session.stepping when the graph is edited. */
+  let shown = false;
+  /** The step to show next, while the worker runs the last one (slider drags are coalesced). */
+  let target: { count: number; mode: "show" | "import" } | null = null;
+  let stepRunning = false;
   let playTimer: ReturnType<typeof setInterval> | undefined;
 
   const stopPlaying = () => {
@@ -1005,13 +1108,13 @@ async function main() {
   };
   const leaveStepper = (message?: string) => {
     stopPlaying();
-    shown = null;
+    shown = false;
     stepper.hidden = true;
     if (message) show({ ok: true, message });
     renderCircuit();
   };
   checkCircuit = () => {
-    if (shown && (session.state !== shown.state || session.log.length !== shown.log)) leaveStepper();
+    if (shown && !session.stepping) leaveStepper();
   };
 
   const computeStops = () => {
@@ -1027,58 +1130,60 @@ async function main() {
     return i;
   };
 
-  /** Show the state after `count` steps. */
-  const goToStep = (count: number) => {
+  /**
+   * Show the state after `count` steps. The worker runs the circuit; if the
+   * graph was edited since, it brings the circuit back as one undoable load.
+   */
+  const goToStep = (count: number, mode: "show" | "import" = "show") => {
     if (!circuit) return;
-    count = Math.max(0, Math.min(circuit.steps.length, count));
-    checkCircuit();
-    let r;
-    let refit = false;
-    try {
-      r = runSteps(circuit, count, seed);
-      if (shown) session.showState(r.state);
-      else {
-        // The graph was edited, undone or replaced since the last step: bring
-        // the circuit back as one undoable load. Same qubits: keep the drawing
-        // (positions, styles, labels, groups); otherwise start from QUBIT_COORDS.
-        const same = session.state.numNodes === r.state.numNodes;
-        const extras = same
-          ? {
-              positions: session.positions.map((p) => ({ ...p })),
-              styles: session.styles,
-              styleOf: session.styleOf,
-              labelOf: session.labelOf,
-              groups: session.groups,
-              groupOf: session.groupOf,
-            }
-          : { positions: circuitPositions(circuit) };
-        const loaded = session.load(r.state, extras, [], "Back to the circuit");
-        if (!loaded.ok) throw new Error(loaded.message.replace(/^Error: /, ""));
-        refit = !same;
+    target = { count: Math.max(0, Math.min(circuit.steps.length, count)), mode: target?.mode === "import" ? "import" : mode };
+    if (!stepRunning) void runSteps();
+  };
+  const runSteps = async () => {
+    stepRunning = true;
+    while (target && circuit) {
+      const { count, mode } = target;
+      target = null;
+      const c = circuit;
+      const before = session.state.numNodes;
+      const r = await session.circuitStep(circuitSource, noiseBox.checked, count, seed, mode);
+      if (c !== circuit) continue; // Another circuit was imported meanwhile.
+      if (!r.ok) {
+        stopPlaying();
+        show(r);
+        continue;
       }
-    } catch (e) {
-      r?.state.dispose();
-      stopPlaying();
-      return show({ ok: false, message: `Error: ${e instanceof Error ? e.message : String(e)}` });
+      stepCount = count;
+      measured = r.measurements ?? [];
+      shown = true;
+      stepper.hidden = false;
+      const step = c.steps[count - 1];
+      // Select the qubits the last step (or the last layer, when stepping by layer) acted on.
+      const i = stopIndex(count);
+      const from = stops[i] === count && i > 0 ? stops[i - 1] : count - 1;
+      const touched = new Set(c.steps.slice(Math.max(0, from), count).flatMap((s) => s.qubits));
+      refresh([...touched].filter((q) => q < session.state.numNodes));
+      if (mode === "import") {
+        if (c.coords.some(Boolean)) view.fit();
+        else view.runLayout("circle");
+      } else if (session.state.numNodes !== before) view.fit();
+      const total = c.steps.length;
+      slider.max = String(stops.length - 1);
+      slider.value = String(stopIndex(count));
+      const outcome = step?.measurements ? ` → ${measured.slice(measured.length - step.measurements).join("")}` : "";
+      stepLabel.textContent = count === 0 ? `Start · 0 of ${total}` : `${count} of ${total} · ${step.text}${outcome}`;
+      stepLabel.title = stepLabel.textContent;
+      show({
+        ok: true,
+        message:
+          mode === "import"
+            ? `Imported a Stim circuit: ${plural(c.numQubits, "qubit")}, ${plural(total, "step")}. Use the slider to step through it.`
+            : count === 0
+              ? "Circuit start: every qubit in |0>"
+              : `Step ${count}: ${step.text}${outcome}`,
+      });
     }
-    stepCount = count;
-    measured = r.measurements;
-    shown = { state: session.state, log: session.log.length };
-    stepper.hidden = false;
-    const step = circuit.steps[count - 1];
-    // Select the qubits the last step (or the last layer, when stepping by layer) acted on.
-    const i = stopIndex(count);
-    const from = stops[i] === count && i > 0 ? stops[i - 1] : count - 1;
-    const touched = new Set(circuit.steps.slice(Math.max(0, from), count).flatMap((s) => s.qubits));
-    refresh([...touched].filter((q) => q < session.state.numNodes));
-    if (refit) view.fit();
-    const total = circuit.steps.length;
-    slider.max = String(stops.length - 1);
-    slider.value = String(stopIndex(count));
-    const outcome = step?.measurements ? ` → ${measured.slice(measured.length - step.measurements).join("")}` : "";
-    stepLabel.textContent = count === 0 ? `Start · 0 of ${total}` : `${count} of ${total} · ${step.text}${outcome}`;
-    stepLabel.title = stepLabel.textContent;
-    show({ ok: true, message: count === 0 ? "Circuit start: every qubit in |0>" : `Step ${count}: ${step.text}${outcome}` });
+    stepRunning = false;
   };
   const goToStop = (i: number) => goToStep(stops[Math.max(0, Math.min(stops.length - 1, i))]);
   const stepBy1 = (delta: number) => {
@@ -1143,45 +1248,29 @@ async function main() {
     list.querySelector(".current")?.scrollIntoView({ block: "nearest" });
   };
 
-  /** Positions from QUBIT_COORDS; qubits without coordinates go in a row below. */
-  const circuitPositions = (c: SteppedCircuit) => {
-    if (!c.coords.some(Boolean)) return undefined;
-    const placed = c.coords.filter((p) => p !== null);
-    const minX = Math.min(...placed.map((p) => p.x));
-    const maxY = Math.max(...placed.map((p) => p.y));
-    let spare = 0;
-    return c.coords.map((p) => (p ? { x: p.x * SPACING, y: p.y * SPACING } : { x: (minX + spare++) * SPACING, y: (maxY + 1.5) * SPACING }));
-  };
-
   /** Read a circuit and replace the graph with its qubits, at the start. */
-  const importStim = (text: string) => {
+  const importStim = async (text: string) => {
     let c: SteppedCircuit;
-    let start;
     try {
-      c = stepCircuit(text, { noise: noiseBox.checked });
-      start = runSteps(c, 0, seed);
+      c = await session.parseCircuit(text, noiseBox.checked);
     } catch (e) {
       return show({ ok: false, message: `Error: ${e instanceof Error ? e.message : String(e)}` });
     }
-    const r = session.load(start.state, { positions: circuitPositions(c) }, [], "Imported Stim circuit");
-    if (!r.ok) return show(r);
+    stopPlaying();
     circuit = c;
     circuitSource = text;
+    shown = false;
     const d = $<HTMLDialogElement>("#dialog-stim");
     if (d.open) d.close();
     computeStops();
-    refresh([]);
-    if (c.coords.some(Boolean)) view.fit();
-    else view.runLayout("circle");
-    goToStep(0);
-    show({ ok: true, message: `Imported a Stim circuit: ${plural(c.numQubits, "qubit")}, ${plural(c.steps.length, "step")}. Use the slider to step through it.` });
+    goToStep(0, "import");
   };
 
   /** Re-split the circuit (noise on or off) and show the same step again. */
-  const rebuild = () => {
+  const rebuild = async () => {
     if (!circuit) return;
     try {
-      circuit = stepCircuit(circuitSource, { noise: noiseBox.checked });
+      circuit = await session.parseCircuit(circuitSource, noiseBox.checked);
     } catch (e) {
       return show({ ok: false, message: `Error: ${e instanceof Error ? e.message : String(e)}` });
     }
@@ -1205,7 +1294,7 @@ async function main() {
   });
   $("#stim-load").addEventListener("click", () => {
     seed = randomSeed();
-    importStim(stimInput.value);
+    void importStim(stimInput.value);
   });
   $<HTMLInputElement>("#stim-file").addEventListener("change", async (e) => {
     const f = (e.target as HTMLInputElement).files?.[0];
@@ -1240,7 +1329,7 @@ async function main() {
     if (shown) goToStop(stopIndex(stepCount));
     else renderCircuit();
   });
-  noiseBox.addEventListener("change", rebuild);
+  noiseBox.addEventListener("change", () => void rebuild());
   const setSeed = (value: number) => {
     seed = value;
     if (shown) goToStep(stepCount);
@@ -1309,6 +1398,9 @@ async function main() {
           { label: "PNG image…", run: exporters.png },
           { label: "State table (.csv)…", run: exporters.csv },
           { label: "Python snippet (.py)…", hint: "A script that builds this state with the graphsim Python package", run: exporters.py },
+          { kind: "separator" },
+          { label: "PyZX graph (.zxg)…", hint: "The state as a ZX diagram for PyZX or ZXLive: pyzx.Graph.from_json(open(path).read())", run: exporters.pyzx },
+          { label: "TikZ ZX diagram (.tex)…", hint: "The state as a ZX diagram in TikZ, for papers or TikZiT", run: exporters.tikz },
         ],
       },
       { label: "Copy share link", run: copyShareLink },
@@ -1316,8 +1408,8 @@ async function main() {
     edit: () => {
       const sel = view.selectedQubits.length > 0;
       return [
-        { label: "Undo", shortcut: `${mod}Z`, disabled: !session.canUndo, run: () => run(session.undo()) },
-        { label: "Redo", shortcut: mac ? "⌘⇧Z" : "Ctrl+Y", disabled: !session.canRedo, run: () => run(session.redo()) },
+        { label: "Undo", shortcut: `${mod}Z`, disabled: !session.canUndo, run: undo },
+        { label: "Redo", shortcut: mac ? "⌘⇧Z" : "Ctrl+Y", disabled: !session.canRedo, run: redo },
         { kind: "separator" },
         { label: "Copy qubits", shortcut: `${mod}C`, disabled: !sel, run: copyQubits },
         { label: "Paste qubits", shortcut: `${mod}V`, disabled: !clipboard.length, run: pasteQubits },
@@ -1352,7 +1444,7 @@ async function main() {
         {
           kind: "submenu",
           label: "Layout",
-          items: LAYOUT_NAMES.map(([name, label]) => ({ label, run: () => view.runLayout(name) })),
+          items: LAYOUT_NAMES.map(([name, label]) => ({ label, disabled: session.busy, run: () => view.runLayout(name) })),
         },
         { label: "Snap to grid", checked: view.snapToGrid, run: () => (view.snapToGrid = !view.snapToGrid) },
         { label: "Fit to screen", run: () => view.fit() },
@@ -1403,11 +1495,20 @@ async function main() {
         { kind: "header", label: "Draw the state" },
         ...optionsOf("#node-style", view.nodeStyle, (v) => setControl("#node-style", v)),
         {
-          label: "ZX calculus colours",
-          hint: "Stabilizer graph only: green Z spiders, red X spiders, blue edges, phases π/2 and π for loops and signs",
+          label: "ZX mode",
+          hint: "Stabilizer mode only: draw it as a ZX diagram, with green Z spiders, red X spiders, phases for loops and signs, blue Hadamard edges between spiders of the same colour and plain wires between green and red",
           checked: view.zxColors,
           disabled: view.nodeStyle !== "stabilizer",
           run: () => setControl("#zx-colors", !view.zxColors),
+        },
+        {
+          label: "Show phases",
+          hint: view.zxColors
+            ? "Always on in ZX mode"
+            : "Stabilizer mode only: write a loop as π/2, a minus sign as π and both as 3π/2, instead of loops and signs",
+          checked: view.phases,
+          disabled: view.nodeStyle !== "stabilizer" || view.zxColors,
+          run: () => setControl("#show-phases", !view.showPhases),
         },
       ];
     },
@@ -1534,8 +1635,8 @@ async function main() {
     const handled = () => e.preventDefault();
 
     if (mod && e.shiftKey && key === "p") return handled(), togglePanel();
-    if (mod && key === "z" && !e.shiftKey) return handled(), run(session.undo());
-    if (mod && (key === "y" || (key === "z" && e.shiftKey))) return handled(), run(session.redo());
+    if (mod && key === "z" && !e.shiftKey) return handled(), undo();
+    if (mod && (key === "y" || (key === "z" && e.shiftKey))) return handled(), redo();
     if (mod && key === "c") return handled(), copyQubits();
     if (mod && key === "v") return handled(), pasteQubits();
     if (mod && key === "a") return handled(), view.selectAll();
@@ -1575,7 +1676,7 @@ async function main() {
     if (!data) return false;
     let r: Result;
     try {
-      r = session.loadJSON(await decodeShareData(data), [], "Loaded link");
+      r = await session.loadJSON(await decodeShareData(data), [], "Loaded link");
     } catch (e) {
       r = { ok: false, message: `Error: could not read the link (${e instanceof Error ? e.message : String(e)})` };
     }

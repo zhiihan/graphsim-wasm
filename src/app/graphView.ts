@@ -1,11 +1,11 @@
 // Cytoscape.js view of a Session: draws qubits and edges, tracks the
 // selection in click order, and writes dragged positions back.
 
-import cytoscape, { type Core, type NodeSingular } from "cytoscape";
-import type { Position, Session } from "./session";
+import cytoscape, { type Core, type ElementDefinition, type NodeSingular } from "cytoscape";
+import type { Position } from "./sessionData";
+import type { RemoteSession } from "./remoteSession";
 import { layout, type LayoutName } from "./layouts";
 import { cloneTheme, DEFAULT_PRESET, PRESETS, textColorOn, ZX_COLORS, type Theme } from "./palette";
-import { stabilizerGraph } from "../core/stabilizerGraph";
 import { cytoscapeShape, expandLabel, outlineWidth, svgOutline, type Outline, type QubitStyle, type Shape } from "./qubitStyles";
 
 export type LabelMode = "vop" | "index" | "both" | "none";
@@ -52,6 +52,38 @@ const GROUP_PAD = 14;
 /** Cytoscape id of a group's box: not a number, so it can't be taken for a qubit. */
 const groupNodeId = (id: string) => `group:${id}`;
 
+/** An element as render wants it; see GraphView.syncElements. */
+interface Spec {
+  id: string;
+  data?: Record<string, unknown>;
+  /** Nodes: the group box it sits in, or null. */
+  parent?: string | null;
+  classes?: string;
+  position?: Position;
+  selectable?: boolean;
+  /** Edges: the qubits it joins. */
+  source?: string;
+  target?: string;
+}
+
+/** Set the fields of `data` that differ, and drop fields no longer present (undefined counts as absent). */
+function updateData(e: cytoscape.SingularElementArgument, data: Record<string, unknown>) {
+  const old = e.data() as Record<string, unknown>;
+  const changed: Record<string, unknown> = {};
+  let any = false;
+  for (const [k, v] of Object.entries(data)) {
+    if (v !== undefined && old[k] !== v) {
+      changed[k] = v;
+      any = true;
+    }
+  }
+  if (any) e.data(changed);
+  const gone = Object.keys(old).filter((k) => k !== "id" && k !== "parent" && old[k] !== undefined && data[k] === undefined);
+  if (gone.length) e.removeData(gone.join(" "));
+}
+
+const classesOf = (e: cytoscape.SingularElementArgument) => (e.classes() as unknown as string[]).join(" ");
+
 /**
  * Grid step in graph units: a minor line every 20 units, so a node is about
  * 1.7 cells wide, and a major line every 4 minor lines, as in draw.io.
@@ -59,6 +91,14 @@ const groupNodeId = (id: string) => `group:${id}`;
  * drawn line crossing.
  */
 const GRID = 20;
+/**
+ * With more nodes and edges than this, draw more cheaply: edges centre to
+ * centre (Cytoscape's "haystack" edges skip working out where each line meets
+ * the node outlines), and node labels only once zoomed in far enough to read.
+ */
+const LARGE_GRAPH = 5000;
+/** In a large graph, labels show from this zoom (11 px text drawn at about 6 px). */
+const LABEL_MIN_ZOOM = 0.55;
 const GRID_MAJOR_EVERY = 4;
 /** Below this many screen pixels between minor lines, draw coarser lines (like draw.io). */
 const GRID_MIN_PX = 8;
@@ -76,11 +116,29 @@ export class GraphView {
    */
   zxColors = false;
   /**
+   * Stabilizer graph outside ZX mode: write each node's loop (S) and sign (Z)
+   * as a phase (π/2, π, 3π/2) instead of drawing a loop and a minus sign.
+   * ZX mode always shows phases.
+   */
+  showPhases = false;
+  /** Whether loops and signs are written as phases. */
+  get phases(): boolean {
+    return this.zxColors || this.showPhases;
+  }
+  /**
    * In the stabilizer-graph style: qubits where a local complementation was
    * applied to draw the graph, or null when the drawing failed and fell back
    * to the VOP style.
    */
   rewrites: number[] | null = [];
+  /** The drawing has more than LARGE_GRAPH nodes and edges. */
+  private large = false;
+  /** Node labels are hidden: a large graph, zoomed out past LABEL_MIN_ZOOM. */
+  private labelsHidden = false;
+  /** Neighbours of each qubit through the edges drawn (no loops), for counting the edges in a selection. */
+  private drawnAdj: number[][] = [];
+  /** Ids of the selected edges, kept from select events so they need no scan of every edge. */
+  private selectedEdgeIds = new Set<string>();
   /** Selected qubits in the order they were selected (may hold unselected ones while `orderStale`). */
   private order: number[] = [];
   private selected = new Set<number>();
@@ -99,7 +157,7 @@ export class GraphView {
 
   constructor(
     container: HTMLElement,
-    private session: () => Session,
+    private session: () => RemoteSession,
   ) {
     this.cy = cytoscape({
       container,
@@ -135,7 +193,15 @@ export class GraphView {
       if (this.selected.delete(Number(e.target.id()))) this.orderStale = true;
       this.selectionChanged();
     });
-    this.cy.on("select unselect", "edge", () => this.selectionChanged());
+    this.cy.on("select", "edge", (e) => {
+      this.selectedEdgeIds.add(e.target.id());
+      this.selectionChanged();
+    });
+    this.cy.on("unselect", "edge", (e) => {
+      this.selectedEdgeIds.delete(e.target.id());
+      this.selectionChanged();
+    });
+    this.cy.on("zoom", () => this.updateLabelVisibility());
     this.useGeometricHitTestForPresses(container);
 
     // A click on a group's box selects its qubits (Ctrl/⌘/Shift-click adds them).
@@ -436,7 +502,10 @@ export class GraphView {
     nodes.select();
   }
 
-  /** Edge colour: the theme's, or blue for ZX colours in the stabilizer graph. */
+  /**
+   * Edge colour: the theme's, or blue (a Hadamard edge) for ZX colours in the
+   * stabilizer graph. Plain wires (class "plain") use the node outline colour, like the black wires of ZX.
+   */
   private get edgeColor(): string {
     return this.zxColors && this.nodeStyle === "stabilizer" ? ZX_COLORS.edge : this.theme.edge;
   }
@@ -467,6 +536,10 @@ export class GraphView {
         },
       },
       {
+        selector: `${QUBITS}.nolabel`,
+        style: { label: "" },
+      },
+      {
         selector: `${QUBITS}:selected`,
         style: { "border-width": "data(selectedWidth)" as unknown as number, "border-color": t.selection, "overlay-opacity": 0 },
       },
@@ -495,12 +568,17 @@ export class GraphView {
         style: {
           width: 2.5,
           "line-color": this.edgeColor,
-          "curve-style": "straight",
+          "curve-style": this.large ? "haystack" : "straight",
+          "haystack-radius": 0,
           // A drag box selects qubits only. Restyling thousands of edges made it
           // slow, and box-selected edges were never used: edge operations act on
           // selected edges only when no qubit is selected. A click still selects an edge.
           "box-selection": "none",
         },
+      },
+      {
+        selector: "edge.plain",
+        style: { "line-color": t.border },
       },
       {
         selector: "edge:selected",
@@ -615,17 +693,30 @@ export class GraphView {
 
   /** Edges with both ends selected, plus any edge selected on its own (loops left out). */
   get edgesInSelection(): number {
+    // Walk the selected qubits' neighbours rather than every edge.
     let n = 0;
-    this.cy.edges(":simple").forEach((e) => {
-      if (e.selected() || (this.selected.has(Number(e.source().id())) && this.selected.has(Number(e.target().id())))) n++;
-    });
+    for (const q of this.selected) for (const v of this.drawnAdj[q] ?? []) if (v > q && this.selected.has(v)) n++;
+    for (const [u, v] of this.selectedEdges) if (u !== v && !(this.selected.has(u) && this.selected.has(v))) n++;
     return n;
   }
 
   get selectedEdges(): [number, number][] {
-    return this.cy
-      .edges(":selected")
-      .map((e) => [Number(e.source().id()), Number(e.target().id())] as [number, number]);
+    return [...this.selectedEdgeIds].flatMap((id) => {
+      const e = this.cy.getElementById(id);
+      return e.nonempty() && e.isEdge() ? [[Number(e.source().id()), Number(e.target().id())] as [number, number]] : [];
+    });
+  }
+
+  /** In a large graph, hide node labels while zoomed out too far to read them. */
+  private updateLabelVisibility() {
+    const hidden = this.large && this.cy.zoom() < LABEL_MIN_ZOOM;
+    if (hidden === this.labelsHidden) return;
+    this.labelsHidden = hidden;
+    // A class on the nodes restyles only them, not every edge as cy.style() would.
+    this.cy.batch(() => {
+      if (hidden) this.cy.nodes(QUBITS).addClass("nolabel");
+      else this.cy.nodes(QUBITS).removeClass("nolabel");
+    });
   }
 
   /** Redraw from the session. `keep` is the selection to restore (in order). */
@@ -640,59 +731,147 @@ export class GraphView {
     let edgesSelectable = true;
     this.rewrites = [];
     if (this.nodeStyle === "stabilizer") {
-      try {
-        const g = stabilizerGraph(s.state);
+      // Computed with the state in the simulator's worker; null if it could not be drawn.
+      const g = s.drawing;
+      if (g) {
         nodes = g.nodes.map((n, i) => ({ vop: vops[i], ...n }));
         edges = g.edges;
-        // In ZX colours a loop (S) and a sign (Z) are written as the spider's phase instead.
-        loops = this.zxColors ? [] : g.nodes.flatMap((n, i) => (n.loop ? [i] : []));
+        // With phases shown (always in ZX mode), a loop (S) and a sign (Z) are written as a phase instead.
+        loops = this.phases ? [] : g.nodes.flatMap((n, i) => (n.loop ? [i] : []));
         this.rewrites = g.rewrites;
         // Edges drawn after a rewrite are not the stored graph's, so editing them would be misleading.
         edgesSelectable = g.rewrites.length === 0;
-      } catch {
-        this.rewrites = null;
-      }
+      } else this.rewrites = null;
     }
 
     nodes = nodes.map((d, i) => this.custom(d, i, s.styleById(s.styleOf[i]), s.labelOf[i]));
+    const zx = this.zxColors && this.nodeStyle === "stabilizer";
+    const plainWire = (a: NodeData, b: NodeData) => zx && a.hollow !== undefined && b.hollow !== undefined && a.hollow !== b.hollow;
 
-    // The edge colour depends on the drawing when ZX colours are on.
+    // A large graph draws more cheaply (see LARGE_GRAPH). Its node labels hide
+    // while zoomed out; one that replaces a small graph is about to be fitted,
+    // which zooms out, so its labels start hidden rather than being restyled twice.
+    const large = s.groups.length + nodes.length + edges.length + loops.length > LARGE_GRAPH;
+    this.labelsHidden = large && (!this.large || this.cy.zoom() < LABEL_MIN_ZOOM);
 
-    this.order = [];
-    this.selected.clear();
-    this.orderStale = false;
-    this.cy.batch(() => {
-      this.cy.elements().remove();
-      this.cy.add([
-        ...s.groups.map((g) => ({
-          group: "nodes" as const,
-          data: { id: groupNodeId(g.id), label: g.name, color: g.color },
-          selectable: false,
-        })),
-        ...nodes.map((d, i) => ({
-          group: "nodes" as const,
-          data: { id: String(i), ...d, ...this.paint(i, d), ...(s.groupOf[i] ? { parent: groupNodeId(s.groupOf[i]!) } : {}) },
-          classes: d.hollow === undefined ? "" : "stabilizer",
-          position: { ...s.positions[i] },
-        })),
-        ...edges.map(([u, v]) => ({
-          group: "edges" as const,
-          data: { id: `e${u}-${v}`, source: String(u), target: String(v) },
-          selectable: edgesSelectable,
-        })),
-        ...loops.map((i) => ({
-          group: "edges" as const,
-          data: { id: `l${i}`, source: String(i), target: String(i) },
-          classes: "loop",
-          selectable: false,
-        })),
-      ]);
-    });
-    for (const q of keep) {
-      if (q < vops.length) this.cy.getElementById(String(q)).select();
+    // Only what changed is touched: on a large graph, rebuilding every element
+    // costs most of a second on the page's thread even when one VOP changed.
+    const groupSpecs: Spec[] = s.groups.map((g) => ({
+      id: groupNodeId(g.id),
+      data: { label: g.name, color: g.color },
+    }));
+    const nodeSpecs: Spec[] = nodes.map((d, i) => ({
+      id: String(i),
+      data: { ...d, ...this.paint(i, d) },
+      parent: s.groupOf[i] ? groupNodeId(s.groupOf[i]!) : null,
+      classes: [d.hollow === undefined ? "" : "stabilizer", this.labelsHidden ? "nolabel" : ""].filter(Boolean).join(" "),
+      position: s.positions[i],
+    }));
+    const edgeSpecs: Spec[] = [
+      ...edges.map(([u, v]) => ({
+        id: `e${u}-${v}`,
+        source: String(u),
+        target: String(v),
+        // In ZX colours, an edge between a green and a red spider is a plain wire:
+        // the colour change that makes a hollow node an X spider cancels the edge's H.
+        classes: plainWire(nodes[u], nodes[v]) ? "plain" : "",
+        selectable: edgesSelectable,
+      })),
+      ...loops.map((i) => ({ id: `l${i}`, source: String(i), target: String(i), classes: "loop", selectable: false })),
+    ];
+
+    this.drawnAdj = Array.from({ length: vops.length }, () => []);
+    for (const [u, v] of edges) {
+      this.drawnAdj[u]?.push(v);
+      this.drawnAdj[v]?.push(u);
     }
+    // Switching between the small and large stylesheet restyles every element,
+    // so do it while the fewest are drawn: before adding a large graph, after
+    // removing one.
+    const restyle = () => {
+      this.large = large;
+      this.cy.style(this.stylesheet());
+    };
+    if (large && !this.large) restyle();
+
+    const want = keep.filter((q) => q < vops.length);
+    this.cy.batch(() => {
+      this.syncElements(groupSpecs, nodeSpecs, edgeSpecs);
+      if (!large && this.large) restyle();
+      // Removed edges fire no unselect event.
+      for (const id of this.selectedEdgeIds) if (this.cy.getElementById(id).empty()) this.selectedEdgeIds.delete(id);
+      // Restore the selection in `keep`'s order, selecting only what isn't already.
+      const wanted = new Set(want.map(String));
+      this.cy.$(":selected").forEach((e) => {
+        if (!wanted.has(e.id())) e.unselect();
+      });
+      this.order = [...want];
+      this.selected = new Set(want);
+      this.orderStale = false;
+      for (const q of want) {
+        const n = this.cy.getElementById(String(q));
+        if (!n.selected()) n.select();
+      }
+    });
     if (firstDraw && vops.length) this.fit();
     this.onSelectionChange();
+  }
+
+  /**
+   * Make the graph's elements match the specs: add what is new, remove what
+   * is gone, and update data, parent, classes, position and selectability
+   * only where they differ.
+   */
+  private syncElements(groups: Spec[], nodes: Spec[], edges: Spec[]) {
+    const cy = this.cy;
+    const ids = new Set([...groups, ...nodes, ...edges].map((x) => x.id));
+    const adds: ElementDefinition[] = [];
+    const node = (x: Spec): ElementDefinition => ({
+      group: "nodes",
+      data: { id: x.id, ...x.data, ...(x.parent ? { parent: x.parent } : {}) },
+      classes: x.classes,
+      position: x.position && { ...x.position },
+      selectable: x.selectable,
+    });
+
+    // Group boxes first, so qubits can move into new ones.
+    for (const x of groups) {
+      const e = cy.getElementById(x.id);
+      if (e.empty()) adds.push({ ...node(x), selectable: false });
+      else updateData(e, x.data!);
+    }
+    cy.add(adds.splice(0));
+
+    for (const x of nodes) {
+      let e = cy.getElementById(x.id) as NodeSingular;
+      if (e.empty()) {
+        adds.push(node(x));
+        continue;
+      }
+      const parent = (e.data("parent") as string | undefined) ?? null;
+      if (parent !== x.parent) e = e.move({ parent: x.parent ?? null }) as unknown as NodeSingular;
+      updateData(e, x.data!);
+      if (classesOf(e) !== x.classes) e.classes(x.classes!);
+      const p = e.position();
+      if (p.x !== x.position!.x || p.y !== x.position!.y) e.position({ ...x.position! });
+    }
+    // Qubits have left any group box that is gone, so removing it takes nothing else.
+    cy.elements().filter((e) => !ids.has(e.id())).remove();
+    cy.add(adds.splice(0));
+
+    for (const x of edges) {
+      const e = cy.getElementById(x.id);
+      if (e.empty()) {
+        adds.push({ group: "edges", data: { id: x.id, source: x.source!, target: x.target! }, classes: x.classes, selectable: x.selectable });
+        continue;
+      }
+      if (classesOf(e) !== x.classes) e.classes(x.classes!);
+      if (e.selectable() !== x.selectable) {
+        if (x.selectable) e.selectify();
+        else e.unselectify();
+      }
+    }
+    cy.add(adds);
   }
 
   /** A node's role channels: its style, then its own label on top. */
@@ -712,7 +891,7 @@ export class GraphView {
     if (d.hollow !== undefined) {
       // Stabilizer graph: the sign is part of the drawing, so it stays whatever
       // the label mode, under the qubit's label if it has one.
-      const sign = this.zxColors ? zxPhase(d) : d.negative ? "−" : "";
+      const sign = this.phases ? zxPhase(d) : d.negative ? "−" : "";
       const index = this.labelMode === "index" || this.labelMode === "both" ? String(i) : "";
       const top = [index, d.text ?? ""].filter(Boolean).join(" ");
       return [top, sign].filter(Boolean).join("\n");
@@ -796,7 +975,8 @@ export class GraphView {
       .map((e) => {
         const a = pos(e.source().id());
         const b = pos(e.target().id());
-        return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
+        const plain = e.hasClass("plain") ? ` stroke="${this.theme.border}"` : "";
+        return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"${plain}/>`;
       })
       .join("\n    ");
     const loops = this.cy

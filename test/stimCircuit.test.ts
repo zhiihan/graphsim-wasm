@@ -86,3 +86,42 @@ describe("runSteps", () => {
     expect(runSteps(c, -3, 1).state.stabilizers).toEqual(["+Z"]);
   });
 });
+
+describe("Session.circuitStep", () => {
+  const text = "QUBIT_COORDS(0, 0) 0\nQUBIT_COORDS(1, 0) 1\nH 0\nCX 0 1\nM 0 1";
+
+  it("imports as one undo step, then steps without undo steps", async () => {
+    const { Session } = await import("../src/app/session");
+    const s = new Session();
+    expect(s.circuitStep(text, true, 0, 1, "import").ok).toBe(true);
+    expect(s.stepping).toBe(true);
+    expect(s.positions).toEqual([{ x: 0, y: 0 }, { x: 80, y: 0 }]);
+    const r = s.circuitStep(text, true, 2, 1, "show");
+    expect(r.ok).toBe(true);
+    expect(s.state.edges()).toEqual([[0, 1]]);
+    expect(s.circuitStep(text, true, 4, 1, "show").measurements).toHaveLength(2);
+    s.undo();
+    expect(s.state.numNodes).toBe(0);
+    expect(s.stepping).toBe(false);
+  });
+
+  it("brings the circuit back after an edit, keeping positions", async () => {
+    const { Session } = await import("../src/app/session");
+    const s = new Session();
+    s.circuitStep(text, true, 0, 1, "import");
+    s.setPosition(0, { x: 5, y: 5 });
+    s.apply({ kind: "single", gate: "H" }, [0]);
+    expect(s.stepping).toBe(false);
+    expect(s.circuitStep(text, true, 2, 1, "show").ok).toBe(true);
+    expect(s.stepping).toBe(true);
+    expect(s.positions[0]).toEqual({ x: 5, y: 5 });
+    s.apply({ kind: "addNode" }, []);
+    expect(s.circuitStep(text, true, 1, 1, "show").ok).toBe(true);
+    expect(s.state.numNodes).toBe(2);
+  });
+
+  it("reports invalid circuits", async () => {
+    const { Session } = await import("../src/app/session");
+    expect(new Session().circuitStep("FOO 0", true, 0, 1, "import").message).toMatch(/not supported/);
+  });
+});
