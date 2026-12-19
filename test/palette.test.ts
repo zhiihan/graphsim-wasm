@@ -4,6 +4,7 @@ import {
   PRESETS,
   VOP_NAMES,
   cloneTheme,
+  drawnAs,
   isHex,
   luminance,
   matchPreset,
@@ -32,11 +33,15 @@ describe("palette", () => {
     }
   });
 
-  it("logo presets: same hue per permutation, darker per sign symbol", () => {
+  it("logo presets: darker with a minus sign or a neighbour sign flip, all 24 distinct", () => {
     for (const key of ["structure", "dark"]) {
       const { vop } = PRESETS[key].theme;
       for (const p of "ABCDEF") {
-        const l = ["I", "X", "Y", "Z"].map((f) => luminance(vop[f + p]));
+        const members = VOP_NAMES.filter((v) => v[1] === p);
+        const rank = (v: string) => (drawnAs(v).z ? 2 : 0) + (drawnAs(v).x ? 1 : 0);
+        const byRank = [...members].sort((a, b) => rank(a) - rank(b));
+        expect(byRank.map(rank), `${key} ${p}`).toEqual([0, 1, 2, 3]);
+        const l = byRank.map((v) => luminance(vop[v]));
         for (let i = 1; i < l.length; i++) expect(l[i], `${key} ${p}`).toBeLessThan(l[i - 1]);
       }
       expect(new Set(VOP_NAMES.map((v) => vop[v])).size, key).toBe(24);
@@ -47,9 +52,22 @@ describe("palette", () => {
     const { vop } = PRESETS.structure.theme;
     // Logo: amber centre #f4b003, ring from violet #7c3aed to emerald #059669.
     const near = (a: string, b: string) => Math.abs(luminance(a) - luminance(b)) < 0.06;
-    expect(near(vop.ZA, "#f4b003")).toBe(true);
-    expect(near(vop.ZB, "#7c3aed")).toBe(true);
-    expect(near(vop.ZF, "#059669")).toBe(true);
+    expect(near(vop.IC, "#f4b003")).toBe(true);
+    expect(near(vop.IB, "#7c3aed")).toBe(true);
+    expect(near(vop.XE, "#059669")).toBe(true);
+  });
+
+  it("IA is blue and YC is yellow, and the stabilizer graph uses exactly those", () => {
+    const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    for (const key of ["structure", "dark"]) {
+      const { vop } = PRESETS[key].theme;
+      const [ir, , ib] = rgb(vop.IA);
+      const [yr, yg, yb] = rgb(vop.YC);
+      expect(ib, key).toBeGreaterThan(ir);
+      expect(yr, key).toBeGreaterThan(yb);
+      expect(yg, key).toBeGreaterThan(yb);
+      expect(stabilizerColors(PRESETS[key].theme)).toEqual({ solid: vop.IA, hollow: vop.YC });
+    }
   });
 
   it("stabilizer colours are VOP colours of the same theme", () => {
@@ -58,7 +76,7 @@ describe("palette", () => {
       const vops = Object.values(theme.vop);
       expect(vops).toContain(solid);
       expect(vops).toContain(hollow);
-          }
+    }
   });
 
   it("all 24 default colours are distinct", () => {

@@ -2,6 +2,8 @@
 // edge, node outline, selection and canvas colours. Pure data and colour maths,
 // no DOM, so it can be tested.
 
+import { DECORATIONS, LC_RESULT } from "../core/stabilizerGraph";
+
 /** The 24 VOP names, grouped by family (I, X, Y, Z) and shade (A–F). */
 export const VOP_FAMILIES = ["I", "X", "Y", "Z"] as const;
 export const VOP_SHADES = ["A", "B", "C", "D", "E", "F"] as const;
@@ -115,39 +117,52 @@ function fromRamps(ramps: Record<(typeof VOP_FAMILIES)[number], string[]>): Reco
 }
 
 /**
- * Colour by the Clifford structure of Anders' thesis (Table 2.1): the
- * permutation symbol (A–F, how X, Y, Z are permuted) picks the hue, and the
- * sign symbol (I, X, Y, Z, which signs flip) picks the shade, I lightest.
- * `hues` is [hue, chroma] per permutation A–F, with an optional third entry
- * that overrides `dark` for that hue (amber turns brown if taken too dark).
+ * How a VOP looks in the stabilizer graph: its decoration there, or for a
+ * permutation D or F VOP (which needs a local complementation first) the
+ * decoration it has after one.
  */
-function byPermutation(hues: [number, number, number?][], light = 0.92, dark = 0.5): Record<string, string> {
+export function drawnAs(vop: string) {
+  return DECORATIONS[vop] ?? DECORATIONS[LC_RESULT[vop]];
+}
+
+/**
+ * Colour by the stabilizer graph drawing. The permutation symbol (A–F) picks
+ * the hue, so the families follow the drawing:
+ * - filled nodes: A (plain), B (loop) and D (plain after a local
+ *   complementation), in neighbouring hues;
+ * - hollow nodes: C (plain), E (loop) and F (plain after a local
+ *   complementation), in neighbouring hues of their own.
+ * Filled and hollow nodes share no hue. Within a permutation the shade
+ * follows the drawn node: a minus sign darkens it, and so does a sign flip on
+ * the neighbours, a little less. IA is a plain filled node, YC a plain hollow
+ * node, and both are the lightest of their permutation.
+ * `hues` is [hue, chroma, lightness of the darkest shade] per permutation A–F.
+ */
+function byDrawing(hues: [number, number, number][], light = 0.86): Record<string, string> {
   const vop: Record<string, string> = {};
-  VOP_FAMILIES.forEach((f, row) => {
-    const t = row / (VOP_FAMILIES.length - 1);
-    VOP_SHADES.forEach((s, col) => {
-      const [h, c, d = dark] = hues[col];
-      vop[f + s] = oklch(light + (d - light) * t, c * (0.6 + 0.4 * t), h);
-    });
-  });
+  for (const v of VOP_NAMES) {
+    const dec = drawnAs(v);
+    const t = ((dec.z ? 2 : 0) + (dec.x ? 1 : 0)) / 3;
+    const [h, c, dark] = hues[VOP_SHADES.indexOf(v[1] as (typeof VOP_SHADES)[number])];
+    vop[v] = oklch(light + (dark - light) * t, c * (0.7 + 0.3 * t), h);
+  }
   return vop;
 }
 
 /**
- * The node colours of the GraphSim logo, as OKLCH [hue, chroma, lightness of
- * the darkest shade]. A, the permutation that leaves X, Y and Z in place, takes
- * the amber of the logo's centre node (#f4b003), the complement of
- * C's blue; B–F run evenly along the
- * logo's ring, from violet (#7c3aed) through blue and teal to emerald
- * (#059669). The darkest shade (Z) is close to the logo's own colours.
+ * The GraphSim logo's colours as [hue, chroma, lightness of the darkest
+ * shade] per permutation A–F. Filled nodes take the cool half of the ring:
+ * A blue, B violet, D cerulean. Hollow nodes take the amber of the logo's
+ * centre node (#f4b003) for C, and emerald and teal from the other end of the
+ * ring for E and F. The darkest shade is close to the logo's own colours.
  */
 const LOGO_HUES: [number, number, number][] = [
-  [80.5, 0.165, 0.78],
-  [293, 0.247, 0.54],
-  [260.5, 0.217, 0.555],
-  [228, 0.187, 0.57],
-  [195.5, 0.157, 0.58],
-  [163, 0.127, 0.6],
+  [260.5, 0.217, 0.555], // A blue
+  [293, 0.247, 0.54], // B violet
+  [80.5, 0.165, 0.78], // C amber
+  [228, 0.187, 0.57], // D cerulean
+  [163, 0.127, 0.6], // E emerald
+  [195.5, 0.157, 0.58], // F teal
 ];
 
 // ------------------------------------------------------------ presets
@@ -163,11 +178,11 @@ export const ZX_COLORS = { z: "#d8f8d8", x: "#e8a5a5", edge: "#0088ff" } as cons
 /**
  * The stabilizer graph with ZX mode off takes two of the theme's own VOP
  * colours, so its colours are always a subset of VOP mode's: a solid node is
- * XC and a hollow node XA. In the default palette those are a pastel blue and
- * a pastel yellow, complementary hues (C at 260.5°, A at 80.5° in OKLCH).
+ * IA (the plain filled node) and a hollow node YC (the plain hollow node).
+ * In the default palette those are a pastel blue and a pastel yellow.
  */
 export function stabilizerColors(t: Theme): { solid: string; hollow: string } {
-  return { solid: t.vop.XC, hollow: t.vop.XA };
+  return { solid: t.vop.IA, hollow: t.vop.YC };
 }
 
 /**
@@ -185,11 +200,11 @@ export interface Preset {
 export const PRESETS: Record<string, Preset> = {
   structure: {
     name: "GraphSim logo",
-    // Hue by permutation, shade by sign: see LOGO_HUES. A (Pauli only) is
-    // amber; B (X↔Y, S-like) violet, C (X↔Z, H-like) blue, D (Y↔Z, √X-like)
-    // cerulean, and the two 3-cycles E and F teal and emerald.
+    // Hue by permutation, shade by the drawn minus sign: see byDrawing and
+    // LOGO_HUES. Filled nodes are blue, violet and cerulean (A, B, D), hollow
+    // nodes amber, emerald and teal (C, E, F).
     theme: {
-      vop: byPermutation(LOGO_HUES),
+      vop: byDrawing(LOGO_HUES),
       edge: "#94a3b8",
       border: "#334155",
       selection: "#f43f5e",
@@ -201,9 +216,9 @@ export const PRESETS: Record<string, Preset> = {
     // The same hues on the dark canvas, a step lighter so the darkest shade
     // stays clear of the background.
     theme: {
-      vop: byPermutation(
+      vop: byDrawing(
         LOGO_HUES.map(([h, c, d]) => [h, c, d + 0.08]),
-        0.94,
+        0.9,
       ),
       edge: "#64748b",
       border: "#e2e8f0",
