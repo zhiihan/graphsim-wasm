@@ -1085,7 +1085,7 @@ async function main() {
         },
         {
           label: "Pivot rewrite",
-          shortcut: "T",
+          shortcut: "P",
           hint: "Pivot on an edge (select it, or the two qubits at its ends): LC rewrites at its ends a, b, a. Same state, new graph.",
           disabled: !pivotOk,
           run: () => apply({ kind: "pivot" }),
@@ -1241,7 +1241,7 @@ async function main() {
     if (key === "g") return handled(), e.shiftKey ? ungroupSelection() : groupSelection();
     if (key === "w" && !e.shiftKey) return handled(), apply({ kind: "single", gate: "LC" });
     if (key === "q" && !e.shiftKey) return handled(), apply({ kind: "single", gate: "LCR" });
-    if (key === "t" && !e.shiftKey) return handled(), apply({ kind: "pivot" });
+    if (key === "p" && !e.shiftKey) return handled(), apply({ kind: "pivot" });
     if (key === "c") return handled(), (cHeld = true);
     if (e.shiftKey || e.repeat) return;
     if (key === "x" || key === "z") {
