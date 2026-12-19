@@ -90,14 +90,13 @@ and Python and will be deprecated.
   and groups. A file with no groups comes in as one new group named after the
   file. The move log gets the new qubits and edges, so it still rebuilds the
   state.
-- **Colour palettes**: the default, *GraphSim logo*, follows the stabilizer
-  drawing in the GraphSim logo's colours. Filled nodes (permutations A, B and
-  D) are blue, violet and cerulean, and hollow nodes (C, E and F) amber,
-  emerald and teal, so filled and hollow share no hue. A minus sign makes a
-  shade darker. D and F need a local complementation first, so they take the
-  colour of the node they become. There are also *GraphSim logo (dark)* and
-  *Greyscale (print)*. Every colour can be changed, and a
-  palette can be saved to and loaded from a JSON file. The palette and the
+- **Colour palettes**: the default, *GraphSim logo*, uses the colours of the
+  GraphSim logo for the six cycles that applying S takes a VOP through (IA,
+  YB, ZA, XB is one, and YC, IF, ZC, XF another). Each cycle has its own hue
+  and gets darker with every S, and a cycle that differs from another by an H
+  has a hue far from it: IA's cycle is blue and YC's amber. There are also
+  *GraphSim logo (dark)* and *Greyscale (print)*. Every colour can be changed, and
+  a palette can be saved to and loaded from a JSON file. The palette and the
   *Show state as* choice are remembered in the browser.
 - **Vertex operator table** under Help > Vertex operator table: all 24
   VOPs as at most two Pauli gates or square roots of them, as H/S words, how they map X, Y and Z, and how each is drawn in a

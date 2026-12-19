@@ -2,8 +2,6 @@
 // edge, node outline, selection and canvas colours. Pure data and colour maths,
 // no DOM, so it can be tested.
 
-import { DECORATIONS, LC_RESULT } from "../core/stabilizerGraph";
-
 /** The 24 VOP names, grouped by family (I, X, Y, Z) and shade (A–F). */
 export const VOP_FAMILIES = ["I", "X", "Y", "Z"] as const;
 export const VOP_SHADES = ["A", "B", "C", "D", "E", "F"] as const;
@@ -117,52 +115,52 @@ function fromRamps(ramps: Record<(typeof VOP_FAMILIES)[number], string[]>): Reco
 }
 
 /**
- * How a VOP looks in the stabilizer graph: its decoration there, or for a
- * permutation D or F VOP (which needs a local complementation first) the
- * decoration it has after one.
+ * The six cycles of VOPs under the S gate: applying S to a qubit with VOP
+ * IA gives YB, then ZA, then XB, then back to IA. Each cycle starts at the
+ * VOP that is lightest in its colour and gets darker with every S. Cycles 0
+ * and 3, 1 and 2, and 4 and 5 differ from each other by an H (the first of
+ * one is the first of the other times H, and so on down the cycle), so each
+ * pair gets two hues far apart. Checked in test/palette.test.ts.
  */
-export function drawnAs(vop: string) {
-  return DECORATIONS[vop] ?? DECORATIONS[LC_RESULT[vop]];
-}
+export const S_CYCLES: string[][] = [
+  ["IA", "YB", "ZA", "XB"],
+  ["IB", "XA", "ZB", "YA"],
+  ["YF", "XC", "ZF", "IC"],
+  ["YC", "IF", "ZC", "XF"],
+  ["ID", "ZE", "YD", "XE"],
+  ["YE", "ZD", "IE", "XD"],
+];
 
 /**
- * Colour by the stabilizer graph drawing. The permutation symbol (A–F) picks
- * the hue, so the families follow the drawing:
- * - filled nodes: A (plain), B (loop) and D (plain after a local
- *   complementation), in neighbouring hues;
- * - hollow nodes: C (plain), E (loop) and F (plain after a local
- *   complementation), in neighbouring hues of their own.
- * Filled and hollow nodes share no hue. Within a permutation the shade
- * follows the drawn node: a minus sign darkens it, and so does a sign flip on
- * the neighbours, a little less. IA is a plain filled node, YC a plain hollow
- * node, and both are the lightest of their permutation.
- * `hues` is [hue, chroma, lightness of the darkest shade] per permutation A–F.
+ * Colour by cycle: one hue per S cycle, `hues[i]` = [hue, chroma, lightness
+ * of the darkest shade] for S_CYCLES[i], and the four VOPs of a cycle go from
+ * light to dark in the order S takes them.
  */
-function byDrawing(hues: [number, number, number][], light = 0.86): Record<string, string> {
+function byCycle(hues: [number, number, number][], light = 0.86): Record<string, string> {
   const vop: Record<string, string> = {};
-  for (const v of VOP_NAMES) {
-    const dec = drawnAs(v);
-    const t = ((dec.z ? 2 : 0) + (dec.x ? 1 : 0)) / 3;
-    const [h, c, dark] = hues[VOP_SHADES.indexOf(v[1] as (typeof VOP_SHADES)[number])];
-    vop[v] = oklch(light + (dark - light) * t, c * (0.7 + 0.3 * t), h);
-  }
+  S_CYCLES.forEach((cycle, i) => {
+    const [h, c, dark] = hues[i];
+    cycle.forEach((v, pos) => {
+      const t = pos / (cycle.length - 1);
+      vop[v] = oklch(light + (dark - light) * t, c * (0.7 + 0.3 * t), h);
+    });
+  });
   return vop;
 }
 
 /**
- * The GraphSim logo's colours as [hue, chroma, lightness of the darkest
- * shade] per permutation A–F. Filled nodes take the cool half of the ring:
- * A blue, B violet, D cerulean. Hollow nodes take the amber of the logo's
- * centre node (#f4b003) for C, and emerald and teal from the other end of the
- * ring for E and F. The darkest shade is close to the logo's own colours.
+ * The GraphSim logo's colours, one per S cycle. IA's cycle is blue and its H
+ * partner, YC's cycle, amber (the logo's centre node, #f4b003), the furthest
+ * apart two hues can be. The other pairs are violet and teal, and cerulean
+ * and emerald, the furthest apart the rest of the palette allows.
  */
 const LOGO_HUES: [number, number, number][] = [
-  [260.5, 0.217, 0.555], // A blue
-  [293, 0.247, 0.54], // B violet
-  [80.5, 0.165, 0.78], // C amber
-  [228, 0.187, 0.57], // D cerulean
-  [163, 0.127, 0.6], // E emerald
-  [195.5, 0.157, 0.58], // F teal
+  [260.5, 0.217, 0.555], // 0: IA cycle, blue
+  [293, 0.247, 0.54], // 1: IB cycle, violet
+  [195.5, 0.157, 0.58], // 2: YF cycle, teal (1 · H)
+  [80.5, 0.165, 0.78], // 3: YC cycle, amber (0 · H)
+  [228, 0.187, 0.57], // 4: ID cycle, cerulean
+  [163, 0.127, 0.6], // 5: YE cycle, emerald (4 · H)
 ];
 
 // ------------------------------------------------------------ presets
@@ -200,11 +198,9 @@ export interface Preset {
 export const PRESETS: Record<string, Preset> = {
   structure: {
     name: "GraphSim logo",
-    // Hue by permutation, shade by the drawn minus sign: see byDrawing and
-    // LOGO_HUES. Filled nodes are blue, violet and cerulean (A, B, D), hollow
-    // nodes amber, emerald and teal (C, E, F).
+    // One hue per cycle of VOPs under S, darker with each S: see S_CYCLES.
     theme: {
-      vop: byDrawing(LOGO_HUES),
+      vop: byCycle(LOGO_HUES),
       edge: "#94a3b8",
       border: "#334155",
       selection: "#f43f5e",
@@ -216,7 +212,7 @@ export const PRESETS: Record<string, Preset> = {
     // The same hues on the dark canvas, a step lighter so the darkest shade
     // stays clear of the background.
     theme: {
-      vop: byDrawing(
+      vop: byCycle(
         LOGO_HUES.map(([h, c, d]) => [h, c, d + 0.08]),
         0.9,
       ),

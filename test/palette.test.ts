@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_PRESET,
   PRESETS,
+  S_CYCLES,
   VOP_NAMES,
   cloneTheme,
-  drawnAs,
   isHex,
   luminance,
   matchPreset,
@@ -13,6 +13,7 @@ import {
   stabilizerColors,
   textColorOn,
 } from "../src/app/palette";
+import { CLIFFORDS } from "../src/core/clifford";
 
 describe("palette", () => {
   it("every preset has a valid colour for all 24 VOPs", () => {
@@ -33,16 +34,47 @@ describe("palette", () => {
     }
   });
 
-  it("logo presets: darker with a minus sign or a neighbour sign flip, all 24 distinct", () => {
+  // Signed Pauli images [UXU†, UYU†, UZU†] identify a VOP up to a phase.
+  const conjOf = (v: string) => CLIFFORDS.find((c) => c.name === v)!.conj;
+  const nameOf = (conj: string[]) => CLIFFORDS.find((c) => c.conj.join() === conj.join())!.name;
+  const neg = (p: string) => (p[0] === "-" ? "+" : "-") + p[1];
+  /** Apply S after a VOP: S X S† = Y, S Y S† = -X, S Z S† = Z. */
+  const afterS = (v: string) =>
+    nameOf(
+      conjOf(v).map((p) => {
+        const [g, axis] = [p[0], p[1]];
+        const [g2, axis2] = ({ X: ["+", "Y"], Y: ["-", "X"], Z: ["+", "Z"] } as Record<string, string[]>)[axis];
+        return (g === g2 ? "+" : "-") + axis2;
+      }),
+    );
+  /** Apply H first: U H X H† U† = U Z U†, U H Y H† U† = -U Y U†, U H Z H† U† = U X U†. */
+  const timesH = (v: string) => {
+    const [x, y, z] = conjOf(v);
+    return nameOf([z, neg(y), x]);
+  };
+
+  it("S_CYCLES are the six orbits of S, and cover all 24 VOPs once", () => {
+    expect(S_CYCLES.flat().sort()).toEqual([...VOP_NAMES].sort());
+    for (const cycle of S_CYCLES) {
+      cycle.forEach((v, i) => expect(afterS(v), v).toBe(cycle[(i + 1) % cycle.length]));
+    }
+    expect(S_CYCLES[0]).toEqual(["IA", "YB", "ZA", "XB"]);
+    expect(S_CYCLES[3]).toEqual(["YC", "IF", "ZC", "XF"]);
+  });
+
+  it("cycles 0 and 3, 1 and 2, 4 and 5 differ by an H, position by position", () => {
+    for (const [i, j] of [[0, 3], [1, 2], [4, 5]]) {
+      S_CYCLES[i].forEach((v, pos) => expect(timesH(v), `${v}·H`).toBe(S_CYCLES[j][pos]));
+      S_CYCLES[j].forEach((v, pos) => expect(timesH(v), `${v}·H`).toBe(S_CYCLES[i][pos]));
+    }
+  });
+
+  it("logo presets: darker with each S along a cycle, all 24 distinct", () => {
     for (const key of ["structure", "dark"]) {
       const { vop } = PRESETS[key].theme;
-      for (const p of "ABCDEF") {
-        const members = VOP_NAMES.filter((v) => v[1] === p);
-        const rank = (v: string) => (drawnAs(v).z ? 2 : 0) + (drawnAs(v).x ? 1 : 0);
-        const byRank = [...members].sort((a, b) => rank(a) - rank(b));
-        expect(byRank.map(rank), `${key} ${p}`).toEqual([0, 1, 2, 3]);
-        const l = byRank.map((v) => luminance(vop[v]));
-        for (let i = 1; i < l.length; i++) expect(l[i], `${key} ${p}`).toBeLessThan(l[i - 1]);
+      for (const cycle of S_CYCLES) {
+        const l = cycle.map((v) => luminance(vop[v]));
+        for (let i = 1; i < l.length; i++) expect(l[i], `${key} ${cycle[i]}`).toBeLessThan(l[i - 1]);
       }
       expect(new Set(VOP_NAMES.map((v) => vop[v])).size, key).toBe(24);
     }
@@ -52,9 +84,9 @@ describe("palette", () => {
     const { vop } = PRESETS.structure.theme;
     // Logo: amber centre #f4b003, ring from violet #7c3aed to emerald #059669.
     const near = (a: string, b: string) => Math.abs(luminance(a) - luminance(b)) < 0.06;
-    expect(near(vop.IC, "#f4b003")).toBe(true);
-    expect(near(vop.IB, "#7c3aed")).toBe(true);
-    expect(near(vop.XE, "#059669")).toBe(true);
+    expect(near(vop.XF, "#f4b003")).toBe(true);
+    expect(near(vop.YA, "#7c3aed")).toBe(true);
+    expect(near(vop.XD, "#059669")).toBe(true);
   });
 
   it("IA is blue and YC is yellow, and the stabilizer graph uses exactly those", () => {
