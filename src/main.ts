@@ -4,7 +4,8 @@ import { initGraphSim } from "./core/graphsim";
 import { ClusterState, type Basis, type Force, type FusionForce, type FusionMode, type FusionType } from "./core/clusterState";
 import { SINGLE_GATES, Session, type Operation, type Result, type SingleGate } from "./app/session";
 import { CLIFFORD_ALIASES, CLIFFORDS } from "./core/clifford";
-import { describeVop } from "./core/stabilizerGraph";
+import { describeVop, stabilizerGraph } from "./core/stabilizerGraph";
+import { toPyzxJSON, toTikz, zxDiagram, type ZXDiagram } from "./core/zxExport";
 import { GraphView, type LabelMode, type NodeStyle } from "./app/graphView";
 import {
   DEFAULT_PRESET,
@@ -936,6 +937,14 @@ async function main() {
     a.click();
     if (!data.startsWith("data:")) setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
+  /** The current state as a ZX diagram (its stabilizer graph in ZX colours), at the drawn positions. */
+  const exportZX = (save: (d: ZXDiagram) => void) => {
+    try {
+      save(zxDiagram(stabilizerGraph(session.state), session.positions));
+    } catch (e) {
+      show({ ok: false, message: `Error: ${(e as Error).message}` });
+    }
+  };
   const exporters: Record<string, () => void> = {
     json: () => download("clustersim.json", JSON.stringify(session.toJSON(), null, 1), "application/json"),
     txt: () => download("clustersim.txt", session.log.join("\n") + "\n", "text/plain"),
@@ -943,6 +952,8 @@ async function main() {
     png: () => download("clustersim.png", view.png(), "image/png"),
     csv: () => download("clustersim.csv", session.toCSV(), "text/csv"),
     py: () => download("clustersim.py", session.toPython(), "text/x-python"),
+    pyzx: () => exportZX((d) => download("clustersim.zxg", toPyzxJSON(d), "application/json")),
+    tikz: () => exportZX((d) => download("clustersim.tex", toTikz(d), "application/x-tex")),
   };
   $("#state-csv").addEventListener("click", exporters.csv);
   $("#state-python").addEventListener("click", () => void copyText(session.toPython(), "a Python script that builds this state"));
@@ -1000,6 +1011,9 @@ async function main() {
           { label: "PNG image…", run: exporters.png },
           { label: "State table (.csv)…", run: exporters.csv },
           { label: "Python snippet (.py)…", hint: "A script that builds this state with the graphsim Python package", run: exporters.py },
+          { kind: "separator" },
+          { label: "PyZX graph (.zxg)…", hint: "The state as a ZX diagram for PyZX or ZXLive: pyzx.Graph.from_json(open(path).read())", run: exporters.pyzx },
+          { label: "TikZ ZX diagram (.tex)…", hint: "The state as a ZX diagram in TikZ, for papers or TikZiT", run: exporters.tikz },
         ],
       },
       { label: "Copy share link", run: copyShareLink },

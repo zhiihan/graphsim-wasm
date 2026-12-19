@@ -82,6 +82,24 @@ and Python and will be deprecated.
   (`pip install graphstatesim`) and prints its VOPs, adjacency list and
   stabilizers. It puts each qubit in |+>, adds the edges, then applies the
   VOPs, so `vop_list()` and `adjacency_list()` give exactly what the app shows.
+- **ZX diagram export** (File > Export as > PyZX graph or TikZ ZX diagram):
+  the state's stabilizer graph as a ZX diagram, at the drawn positions, with
+  one output wire per qubit. Solid nodes are green Z spiders, hollow nodes red
+  X spiders, and loops and signs the phases π/2 and π. A hollow node is a Z
+  spider followed by H, and the colour change rule that makes it an X spider
+  also cancels the H on its edges to green spiders. So edges between spiders
+  of the same colour are Hadamard edges and edges between a green and a red
+  spider are plain wires (the app draws every edge blue).
+  - *PyZX graph (.zxg)*: PyZX's JSON format (version 2, PyZX 0.10.8 and
+    later), which ZXLive also opens. Load it with
+    `pyzx.Graph.from_json(open("clustersim.zxg").read())`. Spider *i* is qubit
+    *i*, `g.outputs()` lists the qubits in order, and the scalar normalises the
+    state, so `g.to_tensor(preserve_scalar=True)` is the state up to a global
+    phase. `test/pyzx_roundtrip.py` checks this with PyZX itself.
+  - *TikZ ZX diagram (.tex)*: a standalone LaTeX file. The picture uses the
+    PyZX and TikZiT style names (`Z dot`, `X phase dot`, `hadamard edge`, ...),
+    so it opens in TikZiT or can be pasted into a paper; the preamble defines
+    them in the app's ZX colours, with Hadamard edges blue and dashed.
 
 ## Quick start
 
@@ -110,6 +128,7 @@ works from a sub-folder. Pushes to `main` deploy it to GitHub Pages.
 | `src/core/` | `ClusterState` (port of ClusterSim's Python `ClusterState`), the script parser, stabilizer canonical form |
 | `src/core/clifford.ts` | The 24 VOPs in Anders' notation: gate words and Pauli conjugations |
 | `src/core/stabilizerGraph.ts` | Turns a state into an Elliott–Eastin–Caves stabilizer graph |
+| `src/core/zxExport.ts` | The stabilizer graph as a ZX diagram: PyZX JSON and TikZ |
 | `src/app/session.ts` | Editing session: state, positions, qubit styles, labels and groups, move log, undo/redo (no DOM) |
 | `src/app/qubitGroups.ts` | Named qubit groups: ids, names, colours, parsing |
 | `src/app/qubitStyles.ts` | Named qubit styles for the Custom drawing: parsing, shapes as SVG |
