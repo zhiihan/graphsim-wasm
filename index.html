@@ -334,12 +334,9 @@
               </div>
 
               <h3 class="section-title">Step through a decoding</h3>
-              <p class="hint form-text" id="loss-run-hint">The decoder asks for one qubit at a time. Say whether it was there (it is then measured) or lost. Lost qubits are greyed out.</p>
+              <p class="hint form-text" id="loss-run-hint">The decoder asks for one qubit at a time: a popup over that qubit on the graph asks whether it was there (it is then measured), lost, or drawn at random. Lost qubits are greyed out.</p>
               <div class="buttons">
                 <button type="button" class="btn btn-sm btn-outline-primary" id="loss-start" title="Start a decoding on the graph as it is now">Start</button>
-                <button type="button" class="btn btn-sm btn-outline-primary" id="loss-there" title="The qubit was there: measure it (T)" disabled>There</button>
-                <button type="button" class="btn btn-sm btn-outline-primary" id="loss-lost" title="The qubit was lost (L)" disabled>Lost</button>
-                <button type="button" class="btn btn-sm btn-outline-primary" id="loss-random" title="Draw there or lost at the transmission η" disabled>Random</button>
                 <button type="button" class="btn btn-sm btn-outline-primary" id="loss-to-end" title="Draw every remaining attempt at η, or take the losses from the circuit shot" disabled>To the end</button>
                 <button type="button" class="btn btn-sm btn-outline-primary" id="loss-stop" title="Stop stepping (the graph stays as it is)" disabled>Stop</button>
               </div>

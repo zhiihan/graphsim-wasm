@@ -112,9 +112,9 @@ and Python and will be deprecated.
   decoder's loss distance. Right-click qubits to give them their own
   transmission. *Start* steps through a decoding on the graph: a popup over
   the next qubit says which basis to measure it in, and *There* measures it
-  (an undo step), *Lost* greys it out and *Random* draws at η (the same
-  buttons are in the tab, with *To the end*, which can also take a circuit
-  shot's `HERALDED_ERASE` losses). On success the logical operator (or the
+  (an undo step), *Lost* greys it out and *Random* draws at η. *To the end*
+  in the tab draws every remaining step at once (or takes a circuit shot's
+  `HERALDED_ERASE` losses). On success the logical operator (or the
   arbitrary-basis strategy and its target) is highlighted with the logical
   value; afterwards the input is in the matching eigenstate. The decision tree
   opens node by node (*Expand all* up to 10 code qubits), and clicking a node

@@ -218,9 +218,6 @@ export function setupLossTab(d: LossTabDeps): LossTab {
   const renderRun = () => {
     const r = runOf();
     const active = !!r && !r.decoding.finished;
-    $<HTMLButtonElement>("#loss-there").disabled = !active;
-    $<HTMLButtonElement>("#loss-lost").disabled = !active;
-    $<HTMLButtonElement>("#loss-random").disabled = !active;
     $<HTMLButtonElement>("#loss-to-end").disabled = !active;
     $<HTMLButtonElement>("#loss-stop").disabled = !r;
     $("#loss-start").textContent = r ? "Restart" : "Start";
@@ -321,9 +318,6 @@ export function setupLossTab(d: LossTabDeps): LossTab {
     const next = runOf()?.decoding.next;
     if (next) void step(draw(next.qubit));
   };
-  $("#loss-there").addEventListener("click", () => void step(true));
-  $("#loss-lost").addEventListener("click", () => void step(false));
-  $("#loss-random").addEventListener("click", randomStep);
   $("#loss-popup-there").addEventListener("click", () => void step(true));
   $("#loss-popup-lost").addEventListener("click", () => void step(false));
   $("#loss-popup-random").addEventListener("click", randomStep);
