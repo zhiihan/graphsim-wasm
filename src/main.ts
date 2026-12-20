@@ -25,6 +25,7 @@ import { SHARE_KEY, decodeShareData, encodeShareHash } from "./app/shareLink";
 import type { LayoutName } from "./app/layouts";
 import { GRAPHSIM_DOCS, versionRows, versionText } from "./app/version";
 import { initTooltips } from "./app/tooltips";
+import { setupCodeTabs, type CodeTabs } from "./app/codeTabs";
 import { STIM_EXAMPLES, layerEnds, type ShotNoise, type SteppedCircuit, type StepNoise } from "./core/stimData";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -126,6 +127,8 @@ async function main() {
   // Filled in with the circuit stepper below: leaves the stepper if the graph was edited.
   let checkCircuit = () => {};
   let renderCircuit = () => {};
+  // Filled in with the Code and LC tabs below.
+  let codeTabs: CodeTabs | null = null;
 
   // Filled in with the Notation tab controls below.
   let switchToVopMode = (_reason: string) => {};
@@ -136,6 +139,7 @@ async function main() {
     if (view.nodeStyle === "stabilizer" && session.drawingTooLarge) return switchToVopMode(session.drawingError ?? "");
     menu.close();
     checkCircuit();
+    codeTabs?.render();
     view.render(keep);
     renderStyles();
     $<HTMLButtonElement>("#undo").disabled = !session.canUndo;
@@ -190,6 +194,7 @@ async function main() {
   view.onSelectionChange = () => {
     renderSelectionText();
     updateQubitControls();
+    codeTabs?.selectionChanged();
   };
   let updateQubitControls = () => {};
 
@@ -286,6 +291,10 @@ async function main() {
     $("#toggle-panel").setAttribute("aria-pressed", String(open));
     savePanel();
     renderStateTable();
+    if (open && codeTabs) {
+      codeTabs.render();
+      view.render(view.selectedQubits);
+    }
   };
   const selectTab = (name: string) => {
     panel.querySelectorAll<HTMLButtonElement>("[role=tab]").forEach((b) => {
@@ -297,6 +306,10 @@ async function main() {
     savePanel();
     renderStateTable();
     renderCircuit();
+    if (codeTabs) {
+      codeTabs.render();
+      view.render(view.selectedQubits);
+    }
   };
   const openPanel = (tab?: string) => {
     if (tab) selectTab(tab);
@@ -905,6 +918,18 @@ async function main() {
         },
         { kind: "separator" },
         { kind: "submenu", label: "Group", items: [...groupMenu(qs), { kind: "separator" }, { label: "Edit groups…", run: () => openPanel("groups") }] },
+        { kind: "separator" },
+        session.codeInput !== null && qs.length === 1 && qs[0] === session.codeInput
+          ? { label: "Clear code input", run: () => codeTabs?.setInput(null) }
+          : {
+              label: "Set as code input",
+              disabled: qs.length !== 1,
+              hint: "The other qubits form an [[n, 1, d]] code (Code tab)",
+              run: () => {
+                codeTabs?.setInput(qs[0]);
+                openPanel("code");
+              },
+            },
       );
     } else {
       items.push(
@@ -1335,6 +1360,16 @@ async function main() {
     computeStops();
     goToStep(0, "import");
   };
+
+  codeTabs = setupCodeTabs({
+    session: () => session,
+    view,
+    run: (r) => run(r),
+    show,
+    tabOpen: (name) => !$("#panel").hidden && !$(`#panel .tab[data-tab="${name}"]`).hidden,
+    openCircuit: importStim,
+    openPanel,
+  });
 
   /** Re-split the circuit (noise on or off) and show the same step again. */
   const rebuild = async () => {

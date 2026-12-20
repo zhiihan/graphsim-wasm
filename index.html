@@ -138,6 +138,8 @@
               <button type="button" class="nav-link" role="tab" data-tab="styles" id="styles-tab" title="Named node styles and labels" aria-selected="false">Styles</button>
               <button type="button" class="nav-link" role="tab" data-tab="groups" title="Groups of qubits that move together" aria-selected="false">Groups</button>
               <button type="button" class="nav-link" role="tab" data-tab="circuit" title="The imported Stim circuit, gate by gate" aria-selected="false">Circuit</button>
+              <button type="button" class="nav-link" role="tab" data-tab="code" title="The graph as an [[n, 1, d]] code: pick an input qubit" aria-selected="false">Code</button>
+              <button type="button" class="nav-link" role="tab" data-tab="lc" title="Compare the graph with a pinned reference up to local Cliffords" aria-selected="false">LC</button>
             </nav>
             <button type="button" id="close-panel" class="btn-close" aria-label="Close the side panel" title="Close (Ctrl+Shift+P)"></button>
           </div>
@@ -251,6 +253,51 @@
               <h3 class="section-title">Steps</h3>
               <p class="hint form-text">Click a step to show the state after it. Annotations such as TICK and DETECTOR are shown in grey.</p>
               <div id="circuit-steps" class="circuit-steps font-monospace"></div>
+            </div>
+          </section>
+
+          <section class="tab" data-tab="code" hidden>
+            <p class="hint form-text">Pick one qubit as the input (the progenitor qubit): the other qubits then form an [[n, 1, d]] code. Right-click a qubit and choose <em>Set as code input</em>, or select it and press the button.</p>
+            <div class="buttons">
+              <button type="button" class="btn btn-sm btn-outline-primary" id="code-set-input" title="Make the selected qubit the code's input" disabled>Set selected as input</button>
+              <button type="button" class="btn btn-sm btn-outline-primary" id="code-clear-input" title="Stop treating the graph as a code" disabled>Clear input</button>
+            </div>
+            <p class="form-text text-danger" id="code-error" hidden></p>
+            <div id="code-body" hidden>
+              <p class="hint form-text" id="code-summary"></p>
+              <div class="buttons">
+                <button type="button" class="btn btn-sm btn-outline-primary" id="code-min-weight" title="Highlight a logical operator of least weight on the graph">Show min-weight logical</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="code-clear-highlight" title="Remove the highlighted operator" disabled>Clear highlight</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="code-encoder" title="Open the encoder circuit in the Circuit tab, to step through it. It replaces the graph (undo brings it back)">Open encoder circuit</button>
+              </div>
+              <p class="hint form-text">Click an operator to highlight it on the graph: <span class="pauli-key pauli-X">X</span> <span class="pauli-key pauli-Y">Y</span> <span class="pauli-key pauli-Z">Z</span>. Columns are the code qubits in increasing order.</p>
+              <h3 class="section-title">Logical operators</h3>
+              <div id="code-logicals" class="code-ops font-monospace"></div>
+              <h3 class="section-title">Stabilizer generators</h3>
+              <div id="code-stabilizers" class="code-ops font-monospace"></div>
+            </div>
+          </section>
+
+          <section class="tab" data-tab="lc" hidden>
+            <p class="hint form-text">Pin the current state as a reference, then change the graph (local complementations, pivots, gates). This tab says whether the two states are still related by a local Clifford on each qubit. Qubit numbers must match: no relabelling is tried.</p>
+            <div class="buttons">
+              <button type="button" class="btn btn-sm btn-outline-primary" id="lc-pin" title="Keep a copy of the current state to compare with">Pin current state</button>
+              <button type="button" class="btn btn-sm btn-outline-primary" id="lc-clear" title="Forget the reference" disabled>Clear reference</button>
+              <button type="button" class="btn btn-sm btn-outline-primary" id="lc-compare" title="Compare now (large states are not compared after every edit)" hidden>Compare</button>
+            </div>
+            <p class="lc-result" id="lc-result">No reference pinned.</p>
+            <div id="lc-ops-wrap" hidden>
+              <h3 class="section-title">Local Cliffords to the reference</h3>
+              <p class="hint form-text" id="lc-ops-summary"></p>
+              <div class="buttons">
+                <button type="button" class="btn btn-sm btn-outline-primary" id="lc-apply" title="Apply these local Cliffords, so the graph shows the reference's state (an undo step, logged as VOP[name] lines)">Apply to graph</button>
+              </div>
+              <div class="table-wrap">
+                <table id="lc-ops" class="table table-sm">
+                  <thead><tr><th>Qubit</th><th>Clifford</th><th>As gates</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
             </div>
           </section>
 
@@ -368,6 +415,7 @@
   MX[0] 1              # measure, forcing outcome 0
   MZ 2                 # measure, random outcome
   LC 0  LCR 1          # local complementation (rewrite)
+  VOP[YC] 0 1          # multiply a vertex operator onto qubits
   REDUCED_FORM  CANONICAL_FORM  # same state, graph in reduced / canonical form
   ADD_EDGE 0 2  REMOVE_EDGE 0 2  TOGGLE_EDGE 0 2
   FUSION_GATE[XXZZ] 0 1

@@ -876,3 +876,69 @@ details.clifford summary {
 .circuit-steps .fired.lost {
   color: #6b7280;
 }
+
+/* Code tab: Pauli strings, one per row, clickable to highlight on the graph. */
+.code-ops {
+  font-size: 0.8rem;
+}
+
+.code-ops > div {
+  padding: 0 0.25rem;
+  border-radius: var(--bs-border-radius-sm);
+  cursor: pointer;
+  white-space: pre;
+  overflow-x: auto;
+}
+
+.code-ops > div:hover {
+  background: var(--bs-tertiary-bg);
+}
+
+.code-ops > div.active {
+  background: rgba(var(--bs-primary-rgb), 0.15);
+  color: var(--bs-emphasis-color);
+}
+
+.code-ops .name {
+  display: inline-block;
+  min-width: 2.5em;
+  color: var(--bs-tertiary-color);
+}
+
+.pauli-key {
+  display: inline-block;
+  padding: 0 0.35em;
+  border-radius: 0.6em;
+  color: #fff;
+  font-weight: 600;
+}
+
+.pauli-key.pauli-X {
+  background: #dc2626;
+}
+
+.pauli-key.pauli-Y {
+  background: #2563eb;
+}
+
+.pauli-key.pauli-Z {
+  background: #16a34a;
+}
+
+.lc-result.yes {
+  color: var(--bs-success-text-emphasis);
+}
+
+.lc-result.no {
+  color: var(--bs-danger-text-emphasis);
+}
+
+.vop-chip {
+  display: inline-block;
+  min-width: 2.2em;
+  padding: 0 0.3em;
+  border-radius: var(--bs-border-radius-sm);
+  border: 1px solid var(--bs-border-color);
+  text-align: center;
+  font-family: var(--bs-font-monospace);
+}

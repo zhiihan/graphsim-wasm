@@ -111,9 +111,10 @@ export function csvTable(vops: string[], adjacency: number[][], stabilizers: str
  * (`pip install graphstatesim`) and prints its VOPs, adjacency list and
  * stabilizers. It rebuilds the state itself, not the move log: every qubit
  * is put in |+>, the edges are added, then each VOP is applied, so
- * `vop_list()` and `adjacency_list()` match this app exactly.
+ * `vop_list()` and `adjacency_list()` match this app exactly. With a code
+ * input set (the Code tab), it also builds the graph code and prints it.
  */
-export function pythonScript(vopList: string[], edgeList: [number, number][]): string {
+export function pythonScript(vopList: string[], edgeList: [number, number][], codeInput: number | null = null): string {
   const n = vopList.length;
   const wrap = (items: string[], open: string, close: string) => {
     if (!items.length) return open + close;
@@ -163,5 +164,15 @@ export function pythonScript(vopList: string[], edgeList: [number, number][]): s
     "for row in gr.stabilizer_list():",
     "    print(row)",
     "",
+    ...(codeInput === null
+      ? []
+      : [
+          `# The graph code with qubit ${codeInput} as its input (the progenitor qubit).`,
+          `code = graphsim.GraphCode(gr, [${codeInput}])`,
+          'print("n, k, d:", code.n, code.k, code.distance())',
+          'print("Stabilizers:", code.stabilizers())',
+          'print("Logical X, Z:", code.logical_x(), code.logical_z())',
+          "",
+        ]),
   ].join("\n");
 }

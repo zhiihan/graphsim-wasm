@@ -3,7 +3,7 @@
 // A graph state with local Clifford vertex operators (VOPs), simulated by
 // GraphSim compiled to WebAssembly. Qubits are numbered 0..n-1.
 
-import { graphsim, track, untrack, type GraphRegister } from "./graphsim";
+import { graphsim, track, untrack, type GraphCode, type GraphRegister } from "./graphsim";
 import { formatOp, parseOps } from "./parser";
 
 export type Basis = "X" | "Y" | "Z";
@@ -182,6 +182,30 @@ export class ClusterState {
   applyVOP(qubit: number, vop: number | string): void {
     if (typeof vop === "number") this.reg.VOP_index(qubit, vop);
     else this.reg.VOP(qubit, vop);
+  }
+
+  /**
+   * Local Cliffords that turn this state into `other`, one VOP name per qubit
+   * (apply each with applyVOP), or null when there are none or the sizes
+   * differ. Qubit labels are kept: no graph isomorphism is searched for.
+   */
+  lcOperation(other: ClusterState): string[] | null {
+    return (this.reg.lc_operation(other.reg) as string[] | null) ?? null;
+  }
+
+  /**
+   * Run `f` on the GraphCode of this state with the given input vertices
+   * (graphsim.GraphCode), and free the code afterwards. Throws the
+   * constructor's error when the inputs are not maximally entangled with
+   * the other qubits.
+   */
+  withCode<T>(inputs: number[], f: (code: GraphCode) => T): T {
+    const code = new (graphsim().GraphCode)(this.reg, inputs);
+    try {
+      return f(code);
+    } finally {
+      code.delete();
+    }
   }
 
   /** Local complementation: changes the state. */
@@ -392,6 +416,11 @@ export class ClusterState {
         case "MY":
         case "MZ":
           for (const q of qubits) s[name](q, force(arg));
+          break;
+        case "VOP":
+          // VOP[YC] 3: multiply a vertex operator onto each qubit (Anders' names).
+          if (!arg || !/^[IXYZ][A-F]$/.test(arg)) throw new Error(`VOP needs a name such as VOP[YC], not [${arg ?? ""}]`);
+          for (const q of qubits) s.applyVOP(q, arg);
           break;
         case "LC":
           for (const q of qubits) s.localComplementation(q);
