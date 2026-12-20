@@ -1027,7 +1027,7 @@ export class GraphView {
         const b = g.boundingBox({ includeLabels: false, includeOverlays: false });
         const c = String(g.data("color"));
         const inset = 0.75;
-        return `<rect x="${b.x1 + inset}" y="${b.y1 + inset}" width="${b.w - 2 * inset}" height="${b.h - 2 * inset}" rx="6" fill="${c}" fill-opacity="0.08" stroke="${c}" stroke-width="1.5" stroke-dasharray="6 3"/><text x="${(b.x1 + b.x2) / 2}" y="${b.y1 - 6}" fill="${c}" font-family="system-ui, sans-serif" font-size="12" text-anchor="middle">${esc(String(g.data("label")))}</text>`;
+        return `<rect x="${b.x1 + inset}" y="${b.y1 + inset}" width="${b.w - 2 * inset}" height="${b.h - 2 * inset}" rx="6" fill="${c}" fill-opacity="0.08" stroke="${c}" stroke-opacity="0.7" stroke-width="1.5"/><text x="${(b.x1 + b.x2) / 2}" y="${b.y1 - 6}" fill="${c}" font-family="system-ui, sans-serif" font-size="12" text-anchor="middle">${esc(String(g.data("label")))}</text>`;
       })
       .join("\n    ");
     const shapes = nodes
