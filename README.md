@@ -85,6 +85,20 @@ and Python and will be deprecated.
   rename or recolour it in the Groups tab. Shift+G ungroups. A qubit is in at
   most one group, and copying grouped qubits makes a new group. Groups are
   saved in the JSON export and drawn in the SVG and PNG exports.
+- **Graph codes** (Code tab): right-click a qubit and choose *Set as code
+  input* to read the graph as an [[n, 1, d]] code with that qubit as the input
+  (the progenitor qubit), using GraphSim's `GraphCode`. The tab lists the
+  stabilizer generators and logical X and Z, and the distance (searched up to
+  a weight that keeps large codes quick). Click an operator to highlight it on
+  the graph, one halo per qubit (X red, Y blue, Z green); *Show min-weight
+  logical* highlights a least-weight logical operator, and *Open encoder
+  circuit* steps through the encoder in the Circuit tab. The input has a
+  double border, and the Python snippet builds the code too.
+- **LC equivalence** (LC tab): *Pin current state* keeps a reference, and the
+  tab then says after every edit whether the graph is still LC-equivalent to it
+  (Bouchet's test, qubit numbers kept), with the local Clifford for each qubit
+  and *Apply to graph*, which turns the graph into the reference's state (logged
+  as `VOP[name]` lines). States over 300 qubits are compared on request.
 - **Import JSON** (File > Import > JSON…): adds the graph in a JSON file next to
   the current one instead of replacing it, with its positions, styles, labels
   and groups. A file with no groups comes in as one new group named after the
@@ -156,6 +170,8 @@ works from a sub-folder. Pushes to `main` deploy it to GitHub Pages.
 | `src/core/clifford.ts` | The 24 VOPs in Anders' notation: gate words and Pauli conjugations |
 | `src/core/stabilizerGraph.ts` | Turns a state into an Elliott–Eastin–Caves stabilizer graph |
 | `src/core/zxExport.ts` | The stabilizer graph as a ZX diagram: PyZX JSON and TikZ |
+| `src/core/graphCode.ts` | Graph codes (`GraphCode`) and LC equivalence (`lc_operation`) as plain data |
+| `src/app/codeTabs.ts` | The Code and LC tabs |
 | `src/app/session.ts` | Editing session: state, positions, qubit styles, labels and groups, move log, undo/redo (no DOM) |
 | `src/app/session.worker.ts`, `sessionHost.ts` | Web Worker that owns the `Session` and the WebAssembly simulator, so long operations on large graphs don't freeze the page |
 | `src/app/remoteSession.ts` | The page's side: a synchronous copy of the worker's state for drawing, async operations, busy state and Cancel |

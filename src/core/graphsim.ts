@@ -1,7 +1,7 @@
 // Loads the GraphSim WebAssembly module once and shares it.
-import createGraphSim, { type MainModule, type GraphRegister } from "../wasm/graphsim.mjs";
+import createGraphSim, { type MainModule, type GraphRegister, type GraphCode, type LossDecoder } from "../wasm/graphsim.mjs";
 
-export type { GraphRegister };
+export type { GraphRegister, GraphCode, LossDecoder };
 
 let module: MainModule | null = null;
 let loading: Promise<MainModule> | null = null;

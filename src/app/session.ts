@@ -21,6 +21,7 @@ import {
 } from "./qubitStyles";
 import { DECORATIONS, stabilizerGraph } from "../core/stabilizerGraph";
 import { runSteps, stepCircuit, type ShotNoise, type SteppedCircuit } from "../core/stimCircuit";
+import { codeInfo, encoderCircuit, lcCompare, type CodeInfo, type LcComparison } from "../core/graphCode";
 import { SPACING } from "./layouts";
 import { csvTable, pythonScript, sessionJSON, type Operation, type Position, type Result } from "./sessionData";
 
@@ -39,6 +40,7 @@ interface Snapshot {
   groups: QubitGroup[];
   groupOf: (string | null)[];
   log: string[];
+  codeInput: number | null;
 }
 
 /** What can be read back from a JSON export besides the state. */
@@ -79,6 +81,10 @@ export class Session {
   /** groupOf[i] is the id of qubit i's group, or null. */
   groupOf: (string | null)[];
   log: string[];
+  /** The input vertex (progenitor qubit) of the graph code the Code tab reads, or null. */
+  codeInput: number | null = null;
+  /** The LC tab's reference state, pinned with pinReference. Not an undo step. */
+  lcReference: ClusterState | null = null;
   /**
    * The state is a step of a Stim circuit, shown by circuitStep. Any edit,
    * undo, redo or load clears it.
@@ -114,6 +120,7 @@ export class Session {
       groups: cloneGroups(this.groups),
       groupOf: [...this.groupOf],
       log: [...this.log],
+      codeInput: this.codeInput,
     };
   }
 
@@ -127,6 +134,7 @@ export class Session {
     this.groups = s.groups;
     this.groupOf = s.groupOf;
     this.log = s.log;
+    this.codeInput = s.codeInput;
   }
 
   private static drop(stack: Snapshot[]) {
@@ -188,6 +196,7 @@ export class Session {
     this.groupOf = fit(this.groupOf).map((id) => (id !== null && groupIds.has(id) ? id : null));
     const used = new Set(this.groupOf);
     this.groups = this.groups.filter((g) => used.has(g.id));
+    if (this.codeInput !== null && this.codeInput >= n) this.codeInput = null;
   }
 
   /** Moving nodes is not an undo step (matches dragging in the Python app). */
@@ -208,6 +217,7 @@ export class Session {
       this.groups = extras.groups ? cloneGroups(extras.groups) : [];
       this.groupOf = extras.groupOf ? [...extras.groupOf] : [];
       this.log = log ?? [];
+      this.codeInput = null;
       return `${message} (${state.numNodes} qubits)`;
     });
   }
@@ -405,7 +415,79 @@ export class Session {
    * applied, so `vop_list()` and `adjacency_list()` match this app exactly.
    */
   toPython() {
-    return pythonScript(this.state.vertexOperators, this.state.edges());
+    return pythonScript(this.state.vertexOperators, this.state.edges(), this.codeInput);
+  }
+
+  // ------------------------------------------------------------ graph codes and LC
+
+  /** Make `qubit` the input vertex of the code (null: no code). An undo step. */
+  setCodeInput(qubit: number | null): Result {
+    if (qubit !== null && (!Number.isInteger(qubit) || qubit < 0 || qubit >= this.state.numNodes))
+      return { ok: false, message: "Error: selection is out of date" };
+    if (qubit === this.codeInput) return { ok: false, message: qubit === null ? "No code input is set" : `Qubit ${qubit} is already the input` };
+    return this.transaction(() => {
+      this.codeInput = qubit;
+      return qubit === null ? "Cleared the code input" : `Qubit ${qubit} is the code's input`;
+    });
+  }
+
+  /** The code with input codeInput, or why there is none. */
+  codeInfo(): { info: CodeInfo | null; error?: string } {
+    if (this.codeInput === null) return { info: null };
+    try {
+      return { info: codeInfo(this.state, this.codeInput) };
+    } catch (e) {
+      return { info: null, error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
+  /** The code's encoder circuit as Stim text (throws without a valid code). */
+  encoderCircuit(): string {
+    if (this.codeInput === null) throw new Error("Set a code input first");
+    return encoderCircuit(this.state, this.codeInput);
+  }
+
+  /** Keep a copy of the current state as the LC tab's reference. */
+  pinReference(): Result {
+    this.lcReference?.dispose();
+    this.lcReference = this.state.copy();
+    return { ok: true, message: `Pinned the current state (${this.state.numNodes} qubits) as the LC reference` };
+  }
+
+  clearReference(): Result {
+    if (!this.lcReference) return { ok: false, message: "No LC reference is pinned" };
+    this.lcReference.dispose();
+    this.lcReference = null;
+    return { ok: true, message: "Cleared the LC reference" };
+  }
+
+  /** The current state against the reference, or null with none pinned. */
+  lcCompare(): LcComparison | null {
+    return this.lcReference ? lcCompare(this.state, this.lcReference) : null;
+  }
+
+  /**
+   * Apply the local Cliffords that turn the state into the reference, logged
+   * as VOP[name] lines (identities left out). The graph and VOPs then match
+   * the reference's state.
+   */
+  applyLcOperation(): Result {
+    this.stepping = false;
+    const cmp = this.lcCompare();
+    if (!cmp) return { ok: false, message: "Pin an LC reference first" };
+    if (!cmp.ops) return { ok: false, message: "The state is not LC-equivalent to the reference" };
+    const ops = cmp.ops;
+    return this.transaction(() => {
+      const byName = new Map<string, number[]>();
+      ops.forEach((name, q) => {
+        if (name === "IA") return;
+        this.state.applyVOP(q, name);
+        byName.set(name, [...(byName.get(name) ?? []), q]);
+      });
+      for (const [name, qs] of byName) this.log.push(`VOP[${name}] ${qs.join(" ")}`);
+      const count = [...byName.values()].reduce((a, qs) => a + qs.length, 0);
+      return count ? `Applied local Cliffords to ${count} qubit${count === 1 ? "" : "s"}: now the reference's state` : "Already the reference's state";
+    });
   }
 
   // ------------------------------------------------------------ styles and labels
@@ -797,6 +879,8 @@ export class Session {
           this.styleOf = this.styleOf.filter((_, i) => !drop.has(i));
           this.labelOf = this.labelOf.filter((_, i) => !drop.has(i));
           this.groupOf = this.groupOf.filter((_, i) => !drop.has(i));
+          if (this.codeInput !== null)
+            this.codeInput = drop.has(this.codeInput) ? null : this.codeInput - sel.filter((q) => q < this.codeInput!).length;
           this.log.push(`REMOVE_NODE ${list}`);
           return `Removed ${fmt(sel)}`;
         });

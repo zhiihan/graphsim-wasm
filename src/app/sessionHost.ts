@@ -50,6 +50,10 @@ export interface MetaView {
   canRedo: boolean;
   /** The state is a step of a Stim circuit (see Session.circuitStep). */
   stepping: boolean;
+  /** The input vertex of the Code tab's graph code, or null. */
+  codeInput: number | null;
+  /** The LC tab has a reference state pinned. */
+  lcPinned: boolean;
 }
 
 export interface Request {
@@ -69,7 +73,7 @@ export interface Response {
 }
 
 /** Methods that may change the quantum state, so the page needs a new StateView. */
-const STATE_METHODS = ["apply", "undo", "redo", "loadText", "loadJSON", "importJSON", "reset", "circuitStep"] as const;
+const STATE_METHODS = ["apply", "undo", "redo", "loadText", "loadJSON", "importJSON", "reset", "circuitStep", "applyLcOperation"] as const;
 /** Methods that change only the drawing's extras. */
 const META_METHODS = [
   "assignStyle",
@@ -82,6 +86,9 @@ const META_METHODS = [
   "ungroup",
   "deleteGroup",
   "updateGroup",
+  "setCodeInput",
+  "pinReference",
+  "clearReference",
 ] as const;
 
 export type StateMethod = (typeof STATE_METHODS)[number];
@@ -139,12 +146,19 @@ export class SessionHost {
         return { value: this.session.parseCircuit(args[0] as string, args[1] as boolean) };
       case "toCSV":
         return { value: this.session.toCSV() };
+      case "codeInfo":
+        return { value: this.session.codeInfo() };
+      case "encoderCircuit":
+        return { value: this.session.encoderCircuit() };
+      case "lcCompare":
+        return { value: this.session.lcCompare() };
       case "restore": {
         // A fresh session holding a copy of the page's drawing, with no undo
         // history (after the previous worker was stopped mid-operation).
-        const [data, log] = args as [Parameters<typeof sessionJSON>[0], string[]];
+        const [data, log, codeInput] = args as [Parameters<typeof sessionJSON>[0], string[], number | null | undefined];
         this.session = new Session();
         const value = this.session.loadJSON(sessionJSON(data), log, "Restored");
+        if (codeInput != null) this.session.setCodeInput(codeInput);
         this.session.clearHistory();
         return { value, state: this.stateView(true), meta: this.metaView() };
       }
@@ -199,6 +213,8 @@ export class SessionHost {
       canUndo: s.canUndo,
       canRedo: s.canRedo,
       stepping: s.stepping,
+      codeInput: s.codeInput,
+      lcPinned: s.lcReference !== null,
     };
   }
 }
