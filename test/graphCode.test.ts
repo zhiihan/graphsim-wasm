@@ -195,4 +195,54 @@ describe("VOP command", () => {
     expect(s.vertexOperators).toEqual(["YC", "YC"]);
     expect(() => ClusterState.fromString("ADD_NODE 0\nVOP[QQ] 0")).toThrow(/VOP needs a name/);
   });
+
+  it("makes a code from chosen qubits, numbered as in the graph", () => {
+    const s = new Session();
+    // A pentagon on 0-4 and an extra qubit 5 joined to 0.
+    s.loadText("ADD_NODE 0 1 2 3 4 5\nCZ 0 1 1 2 2 3 3 4 4 0 0 5");
+    expect(s.setCodeQubits([3, 0, 1, 2, 4]).ok).toBe(true);
+    expect(s.codeInput).toBe(3); // the first chosen
+    expect(s.codeQubits).toEqual([0, 1, 2, 3, 4]);
+    const r = s.codeInfo();
+    expect(r.info).toMatchObject({ n: 4, k: 1, distance: 2, input: 3, qubits: [0, 1, 2, 4] });
+    expect(r.leaving).toBe(1);
+    // The loss decoder reports the graph's qubit numbers.
+    expect(s.lossStart("Z").ok).toBe(true);
+    const next = s.lossRun!.decoding.next!;
+    expect([0, 1, 2, 4]).toContain(next.qubit);
+    s.lossStop();
+    // Removing a qubit renumbers; a new input outside the chosen ones goes back to the whole graph.
+    s.apply({ kind: "removeNodes" }, [5]);
+    expect(s.codeQubits).toEqual([0, 1, 2, 3, 4]);
+    s.undo();
+    s.setCodeInput(5);
+    expect(s.codeQubits).toBe(null);
+    s.undo();
+    expect(s.codeQubits).toEqual([0, 1, 2, 3, 4]);
+    expect(s.setCodeQubits([1]).ok).toBe(false);
+    expect(s.setCodeQubits(null).ok).toBe(true);
+    expect(s.codeQubits).toBe(null);
+  });
+
+  it("compares two groups and steps the first into the second", () => {
+    const s = new Session();
+    // A line 0-1-2-3 and, apart, a square on 4-7 (a pivot of the line).
+    s.loadText("ADD_NODE 0 1 2 3 4 5 6 7\nCZ 0 1 1 2 2 3 4 6 4 7 5 6 5 7");
+    const a = s.group([0, 1, 2, 3], "A").id!;
+    const b = s.group([4, 5, 6, 7], "B").id!;
+    expect(s.setLcGroups(a, b).ok).toBe(true);
+    const c = s.lcCompare()!;
+    expect(c.equivalent).toBe(true);
+    expect(c.sequence!.every((q) => q < 4)).toBe(true);
+    expect(s.applyLcOperation().ok).toBe(true);
+    const sub = (qs: number[]) => s.state.subgraph(qs);
+    expect(sub([0, 1, 2, 3]).edges()).toEqual(sub([4, 5, 6, 7]).edges());
+    expect(canonicalStabilizers(sub([0, 1, 2, 3]).stabilizers)).toEqual(canonicalStabilizers(sub([4, 5, 6, 7]).stabilizers));
+    // A group joined to the rest can't be stepped.
+    s.apply({ kind: "pair", gate: "CZ" }, [3, 4]);
+    expect(s.lcCompare()!.error).toMatch(/edges to other qubits/);
+    expect(s.clearReference().ok).toBe(true);
+    expect(s.lcCompare()).toBe(null);
+  });
 });
+

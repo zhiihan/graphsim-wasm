@@ -10,6 +10,7 @@ import type { RemoteSession } from "./remoteSession";
 import type { GraphView, PauliMark } from "./graphView";
 import { CLIFFORD_ALIASES, CLIFFORDS } from "../core/clifford";
 import { LC_AUTO_LIMIT, support, type CodeInfo, type LcComparison } from "../core/graphCode";
+import { equivalents, multiply, timesI } from "../core/pauli";
 import { textColorOn } from "./palette";
 import type { LossMarks } from "./lossTab";
 
@@ -52,8 +53,12 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
   // ------------------------------------------------------------ Code tab
 
   let info: CodeInfo | null = null;
-  /** The operator highlighted on the graph, as its row's key ("X", "Z", "S3", "min"). */
-  let highlighted: { key: string; pauli: string } | null = null;
+  /**
+   * The operator highlighted on the graph: its row's key ("X0", "Y0", "S3",
+   * "min"), which equivalent of the row it is (clicking the row again steps
+   * through them), and the operator itself.
+   */
+  let highlighted: { key: string; index: number; pauli: string } | null = null;
   /** Bumped by each request, so a slow answer for an old state is dropped. */
   let codeSeq = 0;
 
@@ -68,29 +73,44 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
     view.setMarks(s.codeInput, paulis);
   };
 
-  const highlight = (key: string | null, pauli?: string) => {
-    highlighted = key && pauli && highlighted?.key !== key ? { key, pauli } : null;
+  const highlight = (key: string | null, pauli?: string, index = 0) => {
+    highlighted = key && pauli ? { key, index, pauli } : null;
     applyMarks();
     view.render(view.selectedQubits);
     renderOps();
   };
 
-  const opRow = (key: string, name: string, pauli: string) => {
+  /**
+   * A row for an operator. Clicking it highlights it; clicking it again shows
+   * the next operator equivalent to it up to `group` (a logical times a
+   * stabilizer, or a stabilizer times the others), lightest first.
+   */
+  const opRow = (key: string, name: string, pauli: string, group: string[]) => {
     const row = document.createElement("div");
     row.setAttribute("role", "button");
     row.tabIndex = 0;
-    row.className = highlighted?.key === key ? "active" : "";
-    row.title = `Highlight ${name} on the graph`;
+    const active = highlighted?.key === key;
+    row.className = active ? "active" : "";
+    const eq = equivalents(pauli, group);
+    row.title = eq.count > 1 ? `Highlight ${name} on the graph; click again for another equivalent one (${eq.count} in all)` : `Highlight ${name} on the graph`;
     const label = row.appendChild(document.createElement("span"));
     label.className = "name";
     label.textContent = name;
-    row.append(pauli);
-    const toggle = () => highlight(key, pauli);
-    row.addEventListener("click", toggle);
+    row.append(active ? highlighted!.pauli : pauli);
+    if (active && eq.count > 1) {
+      const count = row.appendChild(document.createElement("span"));
+      count.className = "equiv";
+      count.textContent = ` ${(highlighted!.index % eq.count) + 1}/${eq.count}`;
+    }
+    const step = () => {
+      const index = active ? highlighted!.index + 1 : 0;
+      highlight(key, eq.at(index), index);
+    };
+    row.addEventListener("click", step);
     row.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
-        toggle();
+        step();
       }
     });
     return row;
@@ -99,18 +119,49 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
   const renderOps = () => {
     $<HTMLButtonElement>("#code-clear-highlight").disabled = !highlighted;
     if (!info) return;
+    const k = info.k;
+    const stab = info.stabilizers;
+    const name = (l: string, i: number) => (k > 1 ? `${l}${i}` : `${l}̄`);
     $("#code-logicals").replaceChildren(
-      ...info.logicalX.map((p, i) => opRow(`X${i}`, info!.k > 1 ? `X${i}` : "X̄", p)),
-      ...info.logicalZ.map((p, i) => opRow(`Z${i}`, info!.k > 1 ? `Z${i}` : "Z̄", p)),
+      ...info.logicalX.map((p, i) => opRow(`X${i}`, name("X", i), p, stab)),
+      // Y = iXZ.
+      ...info.logicalX.map((p, i) => opRow(`Y${i}`, name("Y", i), timesI(multiply(p, info!.logicalZ[i]), 1), stab)),
+      ...info.logicalZ.map((p, i) => opRow(`Z${i}`, name("Z", i), p, stab)),
     );
-    $("#code-stabilizers").replaceChildren(...info.stabilizers.map((p, i) => opRow(`S${i}`, `S${i + 1}`, p)));
+    $("#code-stabilizers").replaceChildren(
+      ...stab.map((p, i) =>
+        opRow(
+          `S${i}`,
+          `S${i + 1}`,
+          p,
+          stab.filter((_, j) => j !== i),
+        ),
+      ),
+    );
     $<HTMLButtonElement>("#code-min-weight").disabled = !info.minWeightLogical;
+  };
+
+  const renderGroupChoices = () => {
+    const s = session();
+    const sel = $<HTMLSelectElement>("#code-use-group");
+    const counts = new Map<string, number>();
+    for (const id of s.groupOf) if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
+    const want = ["", ...s.groups.map((g) => `${g.id}\u0000${g.name} (${counts.get(g.id) ?? 0})`)].join("\n");
+    if (sel.dataset.options === want) return;
+    sel.dataset.options = want;
+    sel.replaceChildren(
+      Object.assign(document.createElement("option"), { value: "", textContent: s.groups.length ? "Use a group…" : "No groups yet (Groups tab)" }),
+      ...s.groups.map((g) => Object.assign(document.createElement("option"), { value: g.id, textContent: `${g.name} (${counts.get(g.id) ?? 0} qubits)` })),
+    );
+    sel.disabled = !s.groups.length;
   };
 
   const renderCode = async () => {
     const s = session();
     const input = s.codeInput;
     $<HTMLButtonElement>("#code-clear-input").disabled = input === null;
+    $<HTMLButtonElement>("#code-whole-graph").disabled = !s.codeQubits;
+    renderGroupChoices();
     const seq = ++codeSeq;
     const r = input === null ? { info: null } : await s.codeInfo();
     if (seq !== codeSeq) return;
@@ -124,7 +175,9 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
     if (info) {
       const d = info.distance === null ? `d > ${info.distanceLimit}` : String(info.distance);
       const weight = info.distance === null ? ` The distance search stops at weight ${info.distanceLimit} for ${info.n} qubits.` : "";
-      $("#code-summary").textContent = `[[${info.n}, ${info.k}, ${d}]] code with qubit ${info.input} as its input (double border).${weight}`;
+      const scope = r.scope ? ` made of qubits ${r.scope.join(", ")}` : "";
+      const leaving = r.leaving ? ` ${r.leaving} edge${r.leaving === 1 ? " leaves" : "s leave"} the chosen qubits and ${r.leaving === 1 ? "is" : "are"} left out.` : "";
+      $("#code-summary").textContent = `[[${info.n}, ${info.k}, ${d}]] code${scope}, with qubit ${info.input} as its input (double border).${weight}${leaving}`;
       renderOps();
     }
     if (changed) {
@@ -138,6 +191,20 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
     if (sel.length === 1) setInput(sel[0]);
   });
   $("#code-clear-input").addEventListener("click", () => setInput(null));
+  $("#code-whole-graph").addEventListener("click", () => void d.run(session().setCodeQubits(null)));
+  $("#code-use-selection").addEventListener("click", () => {
+    const sel = view.selectedQubits;
+    void d.run(session().setCodeQubits(sel, session().codeInput !== null && sel.includes(session().codeInput!) ? session().codeInput! : sel[0]));
+  });
+  $("#code-use-group").addEventListener("change", (e) => {
+    const box = e.target as HTMLSelectElement;
+    const id = box.value;
+    box.value = "";
+    if (!id) return;
+    const s = session();
+    const members = s.groupOf.flatMap((g, q) => (g === id ? [q] : []));
+    void d.run(s.setCodeQubits(members));
+  });
   $("#code-clear-highlight").addEventListener("click", () => highlight(null));
   $("#code-min-weight").addEventListener("click", () => {
     if (info?.minWeightLogical) highlight("min", info.minWeightLogical);
@@ -159,7 +226,7 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
   // ------------------------------------------------------------ LC tab
 
   let lcSeq = 0;
-  let comparison: LcComparison | null = null;
+  let comparison: (LcComparison & { error?: string }) | null = null;
   function lcNext(): number | null {
     return d.tabOpen("lc") && comparison?.sequence?.length ? comparison.sequence[0] : null;
   }
@@ -176,7 +243,12 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
     result.className = "lc-result";
     wrap.hidden = true;
     if (!s.lcPinned) {
-      result.textContent = "No reference pinned.";
+      result.textContent = "Nothing to compare: pin a state, or pick two groups.";
+      return;
+    }
+    if (comparison?.error) {
+      result.classList.add("no");
+      result.textContent = comparison.error;
       return;
     }
     if (!comparison) {
@@ -185,12 +257,14 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
     }
     if (!comparison.sameSize) {
       result.classList.add("no");
-      result.textContent = "Not comparable: the graph and the reference have different numbers of qubits.";
+      result.textContent = s.lcGroups
+        ? "Not comparable: the groups have different numbers of qubits."
+        : "Not comparable: the graph and the reference have different numbers of qubits.";
       return;
     }
     if (!comparison.equivalent) {
       result.classList.add("no");
-      result.textContent = "Not LC-equivalent to the reference: no local Clifford on each qubit maps one to the other.";
+      result.textContent = `Not LC-equivalent${s.lcGroups ? "" : " to the reference"}: no local Clifford on each qubit maps one to the other.`;
       return;
     }
     const seq = comparison.sequence ?? [];
@@ -198,11 +272,19 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
     const moved = ops.flatMap((name, q) => (name === "IA" ? [] : [{ q, name }]));
     result.classList.add("yes");
     const same = !seq.length && !moved.length;
-    result.textContent = same ? "The same state as the reference." : "LC-equivalent to the reference.";
+    result.textContent = s.lcGroups
+      ? same
+        ? "Group A holds the same state as group B."
+        : "The groups are LC-equivalent."
+      : same
+        ? "The same state as the reference."
+        : "LC-equivalent to the reference.";
     wrap.hidden = same;
     if (same) return;
+    const groups = !!s.lcGroups;
+    $("#lc-steps-title").textContent = groups ? "From group A to group B" : "From this graph to the reference";
     $("#lc-seq-summary").textContent = seq.length
-      ? `${seq.length} local complementation${seq.length === 1 ? "" : "s"} turn this graph into the reference's, keeping the state; the next one's qubit is marked in purple. Then local Cliffords finish the job.`
+      ? `${seq.length} local complementation${seq.length === 1 ? "" : "s"} turn ${groups ? "group A's graph into group B's" : "this graph into the reference's"}, keeping the state; the next one's qubit is marked in purple. Then local Cliffords finish the job.`
       : "The graphs already agree: local Cliffords finish the job.";
     $("#lc-seq").replaceChildren(
       ...seq.map((v, i) => {
@@ -216,7 +298,7 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
         : []),
     );
     $("#lc-ops-summary").textContent = moved.length
-      ? `After the local complementations, ${moved.length} of ${ops.length} qubits need a local Clifford; the others need none.`
+      ? `After the local complementations, ${moved.length} qubit${moved.length === 1 ? " needs" : "s need"} a local Clifford${groups ? "" : ` (of ${ops.length})`}; the others need none.`
       : "After the local complementations, no local Clifford is needed.";
     $("#lc-ops").hidden = !moved.length;
     const colors = view.colors.vop as Record<string, string>;
@@ -245,7 +327,7 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
   const compare = async () => {
     const s = session();
     const seq = ++lcSeq;
-    let c: LcComparison | null = null;
+    let c: (LcComparison & { error?: string }) | null = null;
     try {
       c = s.lcPinned ? await s.lcCompare() : null;
     } catch (e) {
@@ -262,8 +344,29 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
     }
   };
 
+  const renderGroupPickers = () => {
+    const s = session();
+    const want = s.groups.map((g) => `${g.id}\u0000${g.name}`).join("\n");
+    for (const [i, id] of [
+      [0, "#lc-group-a"],
+      [1, "#lc-group-b"],
+    ] as const) {
+      const sel = $<HTMLSelectElement>(id);
+      if (sel.dataset.options !== want) {
+        const keep = sel.value;
+        sel.dataset.options = want;
+        sel.replaceChildren(...s.groups.map((g) => Object.assign(document.createElement("option"), { value: g.id, textContent: g.name })));
+        if (s.groups.some((g) => g.id === keep)) sel.value = keep;
+        else if (s.groups[i]) sel.value = s.groups[i].id;
+      }
+      if (s.lcGroups) sel.value = s.lcGroups[i];
+    }
+    $<HTMLButtonElement>("#lc-compare-groups").disabled = s.groups.length < 2;
+  };
+
   const renderLc = () => {
     const s = session();
+    renderGroupPickers();
     $<HTMLButtonElement>("#lc-clear").disabled = !s.lcPinned;
     const auto = s.state.numNodes <= LC_AUTO_LIMIT;
     $("#lc-compare").hidden = !s.lcPinned || auto;
@@ -283,6 +386,10 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
     renderLc();
   });
   $("#lc-compare").addEventListener("click", () => void compare());
+  $("#lc-compare-groups").addEventListener("click", async () => {
+    await d.run(session().setLcGroups($<HTMLSelectElement>("#lc-group-a").value, $<HTMLSelectElement>("#lc-group-b").value));
+    renderLc();
+  });
   $("#lc-apply").addEventListener("click", () => void d.run(session().applyLcOperation()));
   $("#lc-step").addEventListener("click", () => void d.run(session().applyLcOperation(true)));
 
@@ -290,6 +397,7 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
 
   const selectionChanged = () => {
     $<HTMLButtonElement>("#code-set-input").disabled = view.selectedQubits.length !== 1;
+    $<HTMLButtonElement>("#code-use-selection").disabled = view.selectedQubits.length < 2;
   };
 
   return {
