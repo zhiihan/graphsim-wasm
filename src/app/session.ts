@@ -42,7 +42,7 @@ interface Snapshot {
   groupOf: (string | null)[];
   log: string[];
   codeInput: number | null;
-  codeQubits: number[] | null;
+  codeGroup: string | null;
 }
 
 /** A decoding being stepped through on the graph (the Loss tab). */
@@ -110,11 +110,17 @@ export class Session {
   /** The input vertex (progenitor qubit) of the graph code the Code tab reads, or null. */
   codeInput: number | null = null;
   /**
-   * The qubits that make up the code (sorted, the input among them), or null
-   * for the input's whole graph. A code from a selection or a group is the
-   * graph they induce: edges to other qubits are left out.
+   * The group whose qubits make up the code (the graph they induce: edges to
+   * other qubits are left out), with codeInput one of them. Both null, or
+   * both set.
    */
-  codeQubits: number[] | null = null;
+  codeGroup: string | null = null;
+
+  /** The code's qubits (sorted, the input among them), or null with no code. */
+  get codeQubits(): number[] | null {
+    const id = this.codeGroup;
+    return id === null ? null : this.groupOf.flatMap((g, q) => (g === id ? [q] : []));
+  }
   /** The Loss tab's decoding in progress, or null. Any other edit ends it. */
   private lossRunState: LossRun | null = null;
   /**
@@ -159,7 +165,7 @@ export class Session {
       groupOf: [...this.groupOf],
       log: [...this.log],
       codeInput: this.codeInput,
-      codeQubits: this.codeQubits ? [...this.codeQubits] : null,
+      codeGroup: this.codeGroup,
     };
   }
 
@@ -174,7 +180,7 @@ export class Session {
     this.groupOf = s.groupOf;
     this.log = s.log;
     this.codeInput = s.codeInput;
-    this.codeQubits = s.codeQubits;
+    this.codeGroup = s.codeGroup;
   }
 
   private static drop(stack: Snapshot[]) {
@@ -238,11 +244,12 @@ export class Session {
     this.groupOf = fit(this.groupOf).map((id) => (id !== null && groupIds.has(id) ? id : null));
     const used = new Set(this.groupOf);
     this.groups = this.groups.filter((g) => used.has(g.id));
-    if (this.codeInput !== null && this.codeInput >= n) this.codeInput = null;
-    if (this.codeQubits) {
-      this.codeQubits = this.codeQubits.filter((q) => q < n);
-      if (this.codeInput === null || !this.codeQubits.includes(this.codeInput) || this.codeQubits.length < 2) this.codeQubits = null;
-    }
+    // The code follows its group: gone with it, and a new input if the old one left it.
+    const members = this.codeQubits;
+    if (!members?.length) {
+      this.codeGroup = null;
+      this.codeInput = null;
+    } else if (this.codeInput === null || !members.includes(this.codeInput)) this.codeInput = members[0];
   }
 
   /** Moving nodes is not an undo step (matches dragging in the Python app). */
@@ -265,7 +272,7 @@ export class Session {
       this.groupOf = extras.groupOf ? [...extras.groupOf] : [];
       this.log = log ?? [];
       this.codeInput = null;
-      this.codeQubits = null;
+      this.codeGroup = null;
       return `${message} (${state.numNodes} qubits)`;
     });
   }
@@ -465,53 +472,53 @@ export class Session {
    * applied, so `vop_list()` and `adjacency_list()` match this app exactly.
    */
   toPython() {
-    return pythonScript(this.state.vertexOperators, this.state.edges(), this.codeInput);
+    return pythonScript(this.state.vertexOperators, this.state.edges(), this.codeInput, this.codeQubits);
   }
 
   // ------------------------------------------------------------ graph codes and LC
 
   /**
-   * Make `qubit` the input vertex of the code (null: no code). An undo step.
-   * A code made of chosen qubits keeps them if `qubit` is one of them, and
-   * otherwise becomes the input's whole graph again.
+   * Make `qubit` the code's input: one of the code group's qubits. Null
+   * clears the code. An undo step.
    */
   setCodeInput(qubit: number | null): Result {
-    if (qubit !== null && (!Number.isInteger(qubit) || qubit < 0 || qubit >= this.state.numNodes))
-      return { ok: false, message: "Error: selection is out of date" };
-    if (qubit === this.codeInput) return { ok: false, message: qubit === null ? "No code input is set" : `Qubit ${qubit} is already the input` };
+    if (qubit === null) {
+      if (this.codeGroup === null) return { ok: false, message: "No code is set" };
+      this.endLossRun();
+      return this.transaction(() => {
+        this.codeGroup = null;
+        this.codeInput = null;
+        return "Cleared the code";
+      });
+    }
+    if (!Number.isInteger(qubit) || qubit < 0 || qubit >= this.state.numNodes) return { ok: false, message: "Error: selection is out of date" };
+    if (this.codeGroup === null) return { ok: false, message: "Pick a group as the code first (Code tab)" };
+    if (!this.codeQubits!.includes(qubit)) return { ok: false, message: `Qubit ${qubit} is not in the code's group` };
+    if (qubit === this.codeInput) return { ok: false, message: `Qubit ${qubit} is already the input` };
     this.endLossRun();
     return this.transaction(() => {
       this.codeInput = qubit;
-      if (qubit === null || !this.codeQubits?.includes(qubit)) this.codeQubits = null;
-      return qubit === null ? "Cleared the code input" : `Qubit ${qubit} is the code's input`;
+      return `Qubit ${qubit} is the code's input`;
     });
   }
 
   /**
-   * Make `qubits` the code (the graph they induce), with `input` among them
-   * as its input: by default the current input if it is one of them, else
-   * the first. Null goes back to the input's whole graph. An undo step.
+   * Make group `id` the code, with `input` among its qubits as the input
+   * (default: the group's first qubit). An undo step.
    */
-  setCodeQubits(qubits: number[] | null, input?: number): Result {
-    const n = this.state.numNodes;
-    if (qubits === null) {
-      if (!this.codeQubits) return { ok: false, message: "The code is already the input's whole graph" };
-      this.endLossRun();
-      return this.transaction(() => {
-        this.codeQubits = null;
-        return "The code is the input's whole graph again";
-      });
-    }
-    const qs = [...new Set(qubits)];
-    if (qs.some((q) => !Number.isInteger(q) || q < 0 || q >= n)) return { ok: false, message: "Error: selection is out of date" };
-    if (qs.length < 2) return { ok: false, message: "Choose at least two qubits: the input and a code qubit" };
-    const inp = input ?? (this.codeInput !== null && qs.includes(this.codeInput) ? this.codeInput : qs[0]);
-    if (!qs.includes(inp)) return { ok: false, message: `Qubit ${inp} is not one of the chosen qubits` };
+  setCodeGroup(id: string, input?: number): Result {
+    const g = this.groups.find((x) => x.id === id);
+    if (!g) return { ok: false, message: "Error: no such group" };
+    const members = this.groupOf.flatMap((x, q) => (x === id ? [q] : []));
+    if (members.length < 2) return { ok: false, message: `Group ${g.name} needs at least two qubits: the input and a code qubit` };
+    const inp = input ?? members[0];
+    if (!members.includes(inp)) return { ok: false, message: `Qubit ${inp} is not in group ${g.name}` };
+    if (id === this.codeGroup && inp === this.codeInput) return { ok: false, message: `Group ${g.name} is already the code` };
     this.endLossRun();
     return this.transaction(() => {
-      this.codeQubits = qs.sort((a, b) => a - b);
+      this.codeGroup = id;
       this.codeInput = inp;
-      return `The code is qubits ${this.codeQubits.join(", ")}, with qubit ${inp} as its input`;
+      return `The code is group ${g.name}, with qubit ${inp} as its input`;
     });
   }
 
@@ -521,17 +528,15 @@ export class Session {
    * dispose() when done.
    */
   private codeScope(): { state: ClusterState; input: number; map: number[] | null; dispose: () => void } {
-    if (this.codeInput === null) throw new Error("Set a code input first (Code tab)");
     const qs = this.codeQubits;
-    if (!qs) return { state: this.state, input: this.codeInput, map: null, dispose: () => {} };
+    if (this.codeInput === null || !qs) throw new Error("Pick a group as the code first (Code tab)");
     const sub = this.state.subgraph(qs);
     return { state: sub, input: qs.indexOf(this.codeInput), map: qs, dispose: () => sub.dispose() };
   }
 
   /** Edges from the chosen code qubits to other qubits (left out of the code). */
   private edgesLeavingCode(): number {
-    if (!this.codeQubits) return 0;
-    const inside = new Set(this.codeQubits);
+    const inside = new Set(this.codeQubits ?? []);
     return this.state.edges().filter(([u, v]) => inside.has(u) !== inside.has(v)).length;
   }
 
@@ -546,9 +551,9 @@ export class Session {
         info.input = map[info.input];
         info.qubits = info.qubits.map((q) => map[q]);
       }
-      return { info, scope: this.codeQubits ? [...this.codeQubits] : null, leaving: this.edgesLeavingCode() };
+      return { info, scope: this.codeQubits, leaving: this.edgesLeavingCode() };
     } catch (e) {
-      return { info: null, error: e instanceof Error ? e.message : String(e), scope: this.codeQubits ? [...this.codeQubits] : null };
+      return { info: null, error: e instanceof Error ? e.message : String(e), scope: this.codeQubits };
     } finally {
       scope.dispose();
     }
@@ -1192,12 +1197,7 @@ export class Session {
           this.styleOf = this.styleOf.filter((_, i) => !drop.has(i));
           this.labelOf = this.labelOf.filter((_, i) => !drop.has(i));
           this.groupOf = this.groupOf.filter((_, i) => !drop.has(i));
-          const shift = (q: number) => q - sel.filter((r) => r < q).length;
-          if (this.codeInput !== null) this.codeInput = drop.has(this.codeInput) ? null : shift(this.codeInput);
-          if (this.codeQubits) {
-            const kept = this.codeQubits.filter((q) => !drop.has(q)).map(shift);
-            this.codeQubits = this.codeInput !== null && kept.length >= 2 ? kept : null;
-          }
+          if (this.codeInput !== null) this.codeInput = drop.has(this.codeInput) ? null : this.codeInput - sel.filter((q) => q < this.codeInput!).length;
           this.log.push(`REMOVE_NODE ${list}`);
           return `Removed ${fmt(sel)}`;
         });

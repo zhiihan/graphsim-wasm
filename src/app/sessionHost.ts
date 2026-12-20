@@ -52,6 +52,7 @@ export interface MetaView {
   stepping: boolean;
   /** The input vertex of the Code tab's graph code, or null. */
   codeInput: number | null;
+  codeGroup: string | null;
   codeQubits: number[] | null;
   /** The LC tab has a reference state pinned. */
   lcGroups: [string, string] | null;
@@ -90,7 +91,7 @@ const META_METHODS = [
   "deleteGroup",
   "updateGroup",
   "setCodeInput",
-  "setCodeQubits",
+  "setCodeGroup",
   "setLcGroups",
   "lossStart",
   "lossStop",
@@ -168,11 +169,10 @@ export class SessionHost {
       case "restore": {
         // A fresh session holding a copy of the page's drawing, with no undo
         // history (after the previous worker was stopped mid-operation).
-        const [data, log, codeInput, codeQubits] = args as [Parameters<typeof sessionJSON>[0], string[], number | null | undefined, number[] | null | undefined];
+        const [data, log, codeInput, codeGroup] = args as [Parameters<typeof sessionJSON>[0], string[], number | null | undefined, string | null | undefined];
         this.session = new Session();
         const value = this.session.loadJSON(sessionJSON(data), log, "Restored");
-        if (codeInput != null) this.session.setCodeInput(codeInput);
-        if (codeInput != null && codeQubits) this.session.setCodeQubits(codeQubits, codeInput);
+        if (codeGroup) this.session.setCodeGroup(codeGroup, codeInput ?? undefined);
         this.session.clearHistory();
         return { value, state: this.stateView(true), meta: this.metaView() };
       }
@@ -228,6 +228,7 @@ export class SessionHost {
       canRedo: s.canRedo,
       stepping: s.stepping,
       codeInput: s.codeInput,
+      codeGroup: s.codeGroup,
       codeQubits: s.codeQubits,
       lcGroups: s.lcGroups,
       lossRun: s.lossRun,

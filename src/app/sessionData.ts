@@ -114,7 +114,12 @@ export function csvTable(vops: string[], adjacency: number[][], stabilizers: str
  * `vop_list()` and `adjacency_list()` match this app exactly. With a code
  * input set (the Code tab), it also builds the graph code and prints it.
  */
-export function pythonScript(vopList: string[], edgeList: [number, number][], codeInput: number | null = null): string {
+export function pythonScript(
+  vopList: string[],
+  edgeList: [number, number][],
+  codeInput: number | null = null,
+  codeQubits: number[] | null = null,
+): string {
   const n = vopList.length;
   const wrap = (items: string[], open: string, close: string) => {
     if (!items.length) return open + close;
@@ -164,11 +169,23 @@ export function pythonScript(vopList: string[], edgeList: [number, number][], co
     "for row in gr.stabilizer_list():",
     "    print(row)",
     "",
-    ...(codeInput === null
+    ...(codeInput === null || !codeQubits
       ? []
       : [
-          `# The graph code with qubit ${codeInput} as its input (the progenitor qubit).`,
-          `code = graphsim.GraphCode(gr, [${codeInput}])`,
+          "# The graph code: the graph that the code group's qubits induce, renumbered",
+          `# 0..${codeQubits.length - 1}, with qubit ${codeInput} as its input (the progenitor qubit).`,
+          `code_qubits = [${codeQubits.join(", ")}]`,
+          "idx = {q: i for i, q in enumerate(code_qubits)}",
+          "code_gr = graphsim.GraphRegister(len(code_qubits))",
+          "for i in range(len(code_qubits)):",
+          "    code_gr.H(i)",
+          "for u, v in edges:",
+          "    if u in idx and v in idx:",
+          "        code_gr.add_edge(idx[u], idx[v])",
+          "for q, vop in vops.items():",
+          "    if q in idx:",
+          "        code_gr.VOP(idx[q], graphsim.LocCliffOp(vop))",
+          `code = graphsim.GraphCode(code_gr, [idx[${codeInput}]])`,
           'print("n, k, d:", code.n, code.k, code.distance())',
           'print("Stabilizers:", code.stabilizers())',
           'print("Logical X, Z:", code.logical_x(), code.logical_z())',

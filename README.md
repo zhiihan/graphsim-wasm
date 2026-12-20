@@ -88,11 +88,12 @@ and Python and will be deprecated.
   rename or recolour it in the Groups tab. Shift+G ungroups. A qubit is in at
   most one group, and copying grouped qubits makes a new group. Groups are
   saved in the JSON export and drawn in the SVG and PNG exports.
-- **Graph codes** (Code tab): box-select some qubits and press *Use
-  selection* (the first selected is the input, the progenitor qubit), or pick
-  a group, to read the graph they induce as an [[n, 1, d]] code with GraphSim's
-  `GraphCode`; edges to other qubits are left out (the tab says how many). Or
-  right-click a qubit and choose *Set as code input* to use its whole graph.
+- **Graph codes** (Code tab): pick a group to read the graph its qubits
+  induce as an [[n, 1, d]] code with GraphSim's `GraphCode`; edges to other
+  qubits are left out (the tab says how many). The group's first qubit is the
+  input (the progenitor qubit); to change it, select another qubit of the
+  group and press *Set selected as input*, or right-click it and choose *Set
+  as code input*. Ungrouping or deleting the group clears the code.
   The tab lists the stabilizer generators and logical X, Y and Z, and the
   distance (searched up to a weight that keeps large codes quick). Click an
   operator to highlight it on the graph, one halo per qubit (X red, Y blue,

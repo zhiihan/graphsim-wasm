@@ -44,7 +44,6 @@ export interface LossTab {
 }
 
 /** The code qubits: every vertex but the input, in increasing order (GraphCode.qubits). */
-const codeQubits = (n: number, input: number) => Array.from({ length: n }, (_, i) => i).filter((q) => q !== input);
 
 const describeAttempt = (a: { qubit: number; basis: string }) =>
   a.basis === "arbitrary" ? `qubit ${a.qubit} (target)` : `qubit ${a.qubit} in ${a.basis}`;
@@ -127,7 +126,7 @@ export function setupLossTab(d: LossTabDeps): LossTab {
   const qubits = () => {
     const s = session();
     if (s.codeInput === null) return [];
-    return s.codeQubits ? s.codeQubits.filter((q) => q !== s.codeInput) : codeQubits(s.state.numNodes, s.codeInput);
+    return (s.codeQubits ?? []).filter((q) => q !== s.codeInput);
   };
   /** One transmission per code qubit. */
   const transmission = () => qubits().map((q) => overrides.get(q) ?? eta());

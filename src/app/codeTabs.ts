@@ -150,7 +150,7 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
     if (sel.dataset.options === want) return;
     sel.dataset.options = want;
     sel.replaceChildren(
-      Object.assign(document.createElement("option"), { value: "", textContent: s.groups.length ? "Use a group…" : "No groups yet (Groups tab)" }),
+      Object.assign(document.createElement("option"), { value: "", textContent: s.groups.length ? "Pick a group…" : "No groups yet (Groups tab)" }),
       ...s.groups.map((g) => Object.assign(document.createElement("option"), { value: g.id, textContent: `${g.name} (${counts.get(g.id) ?? 0} qubits)` })),
     );
     sel.disabled = !s.groups.length;
@@ -161,6 +161,8 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
     const input = s.codeInput;
     $<HTMLButtonElement>("#code-clear-input").disabled = input === null;
     renderGroupChoices();
+    $<HTMLSelectElement>("#code-use-group").value = s.codeGroup ?? "";
+    selectionChanged();
     const seq = ++codeSeq;
     const r = input === null ? { info: null } : await s.codeInfo();
     if (seq !== codeSeq) return;
@@ -174,8 +176,9 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
     if (info) {
       const d = info.distance === null ? `d > ${info.distanceLimit}` : String(info.distance);
       const weight = info.distance === null ? ` The distance search stops at weight ${info.distanceLimit} for ${info.n} qubits.` : "";
-      const scope = r.scope ? ` made of qubits ${r.scope.join(", ")}` : "";
-      const leaving = r.leaving ? ` ${r.leaving} edge${r.leaving === 1 ? " leaves" : "s leave"} the chosen qubits and ${r.leaving === 1 ? "is" : "are"} left out.` : "";
+      const group = s.groups.find((g) => g.id === s.codeGroup);
+      const scope = r.scope ? ` from group ${group?.name ?? ""} (qubits ${r.scope.join(", ")})` : "";
+      const leaving = r.leaving ? ` ${r.leaving} edge${r.leaving === 1 ? " leaves" : "s leave"} the group and ${r.leaving === 1 ? "is" : "are"} left out.` : "";
       $("#code-summary").textContent = `[[${info.n}, ${info.k}, ${d}]] code${scope}, with qubit ${info.input} as its input (double border).${weight}${leaving}`;
       renderOps();
     }
@@ -190,18 +193,12 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
     if (sel.length === 1) setInput(sel[0]);
   });
   $("#code-clear-input").addEventListener("click", () => setInput(null));
-  $("#code-use-selection").addEventListener("click", () => {
-    const sel = view.selectedQubits;
-    void d.run(session().setCodeQubits(sel, session().codeInput !== null && sel.includes(session().codeInput!) ? session().codeInput! : sel[0]));
-  });
   $("#code-use-group").addEventListener("change", (e) => {
     const box = e.target as HTMLSelectElement;
     const id = box.value;
-    box.value = "";
-    if (!id) return;
-    const s = session();
-    const members = s.groupOf.flatMap((g, q) => (g === id ? [q] : []));
-    void d.run(s.setCodeQubits(members));
+    box.value = session().codeGroup ?? "";
+    if (id) void d.run(session().setCodeGroup(id));
+    else if (session().codeGroup) setInput(null);
   });
   $("#code-clear-highlight").addEventListener("click", () => highlight(null));
   $("#code-min-weight").addEventListener("click", () => {
@@ -364,8 +361,9 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
   // ------------------------------------------------------------ both
 
   const selectionChanged = () => {
-    $<HTMLButtonElement>("#code-set-input").disabled = view.selectedQubits.length !== 1;
-    $<HTMLButtonElement>("#code-use-selection").disabled = view.selectedQubits.length < 2;
+    const sel = view.selectedQubits;
+    const members = session().codeQubits;
+    $<HTMLButtonElement>("#code-set-input").disabled = sel.length !== 1 || !members?.includes(sel[0]) || sel[0] === session().codeInput;
   };
 
   return {

@@ -273,14 +273,13 @@
           </section>
 
           <section class="tab" data-tab="code" hidden>
-            <p class="hint form-text">Make a code from some qubits: box-select them (the first one you pick is the input, the progenitor qubit) and press <em>Use selection</em>, or pick a group. The other qubits are the code qubits of an [[n, 1, d]] code, made from the graph the chosen qubits induce. Or pick one input and use its whole graph: right-click a qubit and choose <em>Set as code input</em>.</p>
+            <p class="hint form-text">A code is made from a group (make one in the Groups tab). Its first qubit is the input, the progenitor qubit; the others are the code qubits of an [[n, 1, d]] code, made from the graph the group's qubits induce. To change the input, select another qubit of the group and press <em>Set selected as input</em>, or right-click it.</p>
             <div class="buttons">
-              <button type="button" class="btn btn-sm btn-outline-primary" id="code-use-selection" title="Make the selected qubits the code; the first selected (or the current input, if selected) is its input" disabled>Use selection</button>
-              <select class="form-select form-select-sm inline-select" id="code-use-group" title="Make a group's qubits the code; its input is the current input if it is in the group, else the group's first qubit"><option value="">Use a group…</option></select>
+              <select class="form-select form-select-sm inline-select" id="code-use-group" title="Make a group's qubits the code; its first qubit is the input"><option value="">Pick a group…</option></select>
             </div>
             <div class="buttons">
-              <button type="button" class="btn btn-sm btn-outline-primary" id="code-set-input" title="Make the selected qubit the code's input" disabled>Set selected as input</button>
-              <button type="button" class="btn btn-sm btn-outline-primary" id="code-clear-input" title="Stop treating the graph as a code" disabled>Clear code</button>
+              <button type="button" class="btn btn-sm btn-outline-primary" id="code-set-input" title="Make the selected qubit, one of the code group's, the code's input" disabled>Set selected as input</button>
+              <button type="button" class="btn btn-sm btn-outline-primary" id="code-clear-input" title="Stop treating the group as a code" disabled>Clear code</button>
             </div>
             <p class="form-text text-danger" id="code-error" hidden></p>
             <div id="code-body" hidden>
@@ -300,7 +299,7 @@
 
           <section class="tab" data-tab="loss" hidden>
             <p class="hint form-text">Loss-tolerant measurement of the code's logical qubit: the decoder picks each next qubit and basis from which earlier ones were lost (Bell, Pettersson and Paesani, <a href="https://doi.org/10.1103/PRXQuantum.4.020328" target="_blank" rel="noopener">PRX Quantum 4, 020328</a>). It uses GraphSim's <code>LossDecoder</code> with method <code>register</code>.</p>
-            <p class="form-text text-danger" id="loss-no-code">Set a code input first (Code tab).</p>
+            <p class="form-text text-danger" id="loss-no-code">Pick a group as the code first (Code tab).</p>
             <div id="loss-body" hidden>
               <div class="inline-row">
                 <label class="inline">Basis

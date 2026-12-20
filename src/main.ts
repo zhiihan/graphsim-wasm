@@ -944,11 +944,11 @@ async function main() {
             ]
           : []),
         session.codeInput !== null && qs.length === 1 && qs[0] === session.codeInput
-          ? { label: "Clear code input", run: () => codeTabs?.setInput(null) }
+          ? { label: "Clear code", run: () => codeTabs?.setInput(null) }
           : {
               label: "Set as code input",
-              disabled: qs.length !== 1,
-              hint: "The other qubits form an [[n, 1, d]] code (Code tab)",
+              disabled: qs.length !== 1 || !session.codeQubits?.includes(qs[0]),
+              hint: session.codeQubits ? "One of the code group's qubits (Code tab)" : "Pick a group as the code first (Code tab)",
               run: () => {
                 codeTabs?.setInput(qs[0]);
                 openPanel("code");

@@ -118,24 +118,39 @@ describe("Session codes and LC", () => {
   it("keeps the code input through undo and removal", () => {
     const s = pentagonSession();
     expect(s.codeInfo()).toEqual({ info: null });
+    // A code comes only from a group.
+    expect(s.setCodeInput(3)).toMatchObject({ ok: false, message: expect.stringMatching(/group/) });
+    const g = s.group([0, 1, 2, 3, 4], "P").id!;
+    expect(s.setCodeGroup(g).ok).toBe(true);
+    expect(s.codeInput).toBe(0); // the group's first qubit
     expect(s.setCodeInput(3).ok).toBe(true);
     expect(s.codeInfo().info?.qubits).toEqual([0, 1, 2, 4]);
     expect(s.setCodeInput(3).ok).toBe(false);
     s.apply({ kind: "removeNodes" }, [1]);
     expect(s.codeInput).toBe(2);
+    expect(s.codeQubits).toEqual([0, 1, 2, 3]);
     s.undo();
     expect(s.codeInput).toBe(3);
     s.undo();
+    expect(s.codeInput).toBe(0);
+    s.undo();
     expect(s.codeInput).toBe(null);
+    expect(s.codeGroup).toBe(null);
     s.redo();
+    s.redo();
+    // Removing the input moves it to the group's first qubit.
     s.apply({ kind: "removeNodes" }, [3]);
+    expect(s.codeInput).toBe(0);
+    // Ungrouping clears the code.
+    s.ungroup([0, 1, 2, 3]);
+    expect(s.codeGroup).toBe(null);
     expect(s.codeInput).toBe(null);
   });
 
   it("reports why a qubit can't be the input", () => {
     const s = new Session();
     s.load(ClusterState.fromGraph(3, [[1, 2]]));
-    s.setCodeInput(0);
+    s.setCodeGroup(s.group([0, 1, 2]).id!);
     expect(s.codeInfo()).toMatchObject({ info: null, error: expect.stringMatching(/entangled/) });
   });
 
@@ -173,21 +188,24 @@ describe("Session codes and LC", () => {
   it("sends the code input and LC groups in the meta view", () => {
     const h = new SessionHost();
     h.handle({ id: 1, method: "loadText", args: ["ADD_NODE 0 1 2 3 4 5\nCZ 0 1 1 2 2 0 3 4 3 5"] });
-    const r = h.handle({ id: 2, method: "setCodeInput", args: [1] })!;
-    expect(r.meta?.codeInput).toBe(1);
     const ga = (h.handle({ id: 6, method: "group", args: [[0, 1, 2]] })!.value as { id: string }).id;
     const gb = (h.handle({ id: 7, method: "group", args: [[3, 4, 5]] })!.value as { id: string }).id;
+    const r = h.handle({ id: 2, method: "setCodeGroup", args: [ga, 1] })!;
+    expect(r.meta?.codeInput).toBe(1);
+    expect(r.meta?.codeGroup).toBe(ga);
+    expect(r.meta?.codeQubits).toEqual([0, 1, 2]);
     expect(h.handle({ id: 3, method: "setLcGroups", args: [ga, gb] })!.meta?.lcGroups).toEqual([ga, gb]);
     const info = h.handle({ id: 4, method: "codeInfo", args: [] })!.value as { info: { n: number } };
-    expect(info.info.n).toBe(5);
+    expect(info.info.n).toBe(2);
     expect(h.handle({ id: 5, method: "lcCompare", args: [] })!.value).toMatchObject({ equivalent: true });
   });
 });
 
 describe("Python export", () => {
   it("adds the graph code when an input is set", () => {
-    const py = pythonScript(["IA", "IA"], [[0, 1]], 1);
-    expect(py).toContain("code = graphsim.GraphCode(gr, [1])");
+    const py = pythonScript(["IA", "IA", "YC"], [[0, 1], [1, 2]], 2, [1, 2]);
+    expect(py).toContain("code_qubits = [1, 2]");
+    expect(py).toContain("code = graphsim.GraphCode(code_gr, [idx[2]])");
     expect(pythonScript(["IA"], [])).not.toContain("GraphCode");
   });
 });
@@ -203,8 +221,9 @@ describe("VOP command", () => {
     const s = new Session();
     // A pentagon on 0-4 and an extra qubit 5 joined to 0.
     s.loadText("ADD_NODE 0 1 2 3 4 5\nCZ 0 1 1 2 2 3 3 4 4 0 0 5");
-    expect(s.setCodeQubits([3, 0, 1, 2, 4]).ok).toBe(true);
-    expect(s.codeInput).toBe(3); // the first chosen
+    const g = s.group([0, 1, 2, 3, 4]).id!;
+    expect(s.setCodeGroup(g, 3).ok).toBe(true);
+    expect(s.codeInput).toBe(3);
     expect(s.codeQubits).toEqual([0, 1, 2, 3, 4]);
     const r = s.codeInfo();
     expect(r.info).toMatchObject({ n: 4, k: 1, distance: 2, input: 3, qubits: [0, 1, 2, 4] });
@@ -214,16 +233,13 @@ describe("VOP command", () => {
     const next = s.lossRun!.decoding.next!;
     expect([0, 1, 2, 4]).toContain(next.qubit);
     s.lossStop();
-    // Removing a qubit renumbers; a new input outside the chosen ones goes back to the whole graph.
+    // Removing a qubit outside the group keeps the code; the input must be in the group.
     s.apply({ kind: "removeNodes" }, [5]);
     expect(s.codeQubits).toEqual([0, 1, 2, 3, 4]);
     s.undo();
-    s.setCodeInput(5);
-    expect(s.codeQubits).toBe(null);
-    s.undo();
-    expect(s.codeQubits).toEqual([0, 1, 2, 3, 4]);
-    expect(s.setCodeQubits([1]).ok).toBe(false);
-    expect(s.setCodeQubits(null).ok).toBe(true);
+    expect(s.setCodeInput(5).ok).toBe(false);
+    expect(s.setCodeGroup(s.group([5]).id!).ok).toBe(false); // needs two qubits
+    expect(s.setCodeInput(null).ok).toBe(true);
     expect(s.codeQubits).toBe(null);
   });
 

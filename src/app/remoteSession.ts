@@ -70,6 +70,7 @@ const EMPTY_META: MetaView = {
   canRedo: false,
   stepping: false,
   codeInput: null,
+  codeGroup: null,
   codeQubits: null,
   lcGroups: null,
   lossRun: null,
@@ -192,6 +193,10 @@ export class RemoteSession {
     return this.meta.codeInput;
   }
   /** The qubits the code is made of (sorted), or null for the input's whole graph. */
+  /** The group that is the code, or null. */
+  get codeGroup(): string | null {
+    return this.meta.codeGroup;
+  }
   get codeQubits(): number[] | null {
     return this.meta.codeQubits;
   }
@@ -351,8 +356,8 @@ export class RemoteSession {
   setLcGroups(a: string, b: string) {
     return this.change("setLcGroups", a, b);
   }
-  setCodeQubits(qubits: number[] | null, input?: number) {
-    return this.change("setCodeQubits", qubits, input);
+  setCodeGroup(id: string, input?: number) {
+    return this.change("setCodeGroup", id, input);
   }
   applyLcOperation(oneStep = false) {
     return this.change("applyLcOperation", oneStep);
@@ -384,7 +389,7 @@ export class RemoteSession {
     for (const p of stopped) p.resolve({ id: 0, value: { ok: false, message: "Cancelled" } });
     const data = { ...this.meta, vops: this.state.vertexOperators, edges: this.state.edges() };
     this.post("setDrawn", [this.drawn]);
-    const r = await this.send("restore", [data, this.meta.log, this.meta.codeInput, this.meta.codeQubits], true);
+    const r = await this.send("restore", [data, this.meta.log, this.meta.codeInput, this.meta.codeGroup], true);
     if (r.error) return { ok: false, message: `Error: ${r.error}` };
     return { ok: true, message: "Cancelled. The graph is as it was, but the undo history was cleared." };
   }

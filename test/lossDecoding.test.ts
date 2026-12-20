@@ -16,7 +16,7 @@ const pentagon = () => ClusterState.fromString(PENTAGON_TEXT);
 function pentagonSession() {
   const s = new Session();
   s.loadText(PENTAGON_TEXT);
-  s.setCodeInput(0);
+  s.setCodeGroup(s.group([0, 1, 2, 3, 4]).id!);
   return s;
 }
 
@@ -132,7 +132,8 @@ describe("Session loss runs", () => {
   it("sends the run in the meta view", () => {
     const h = new SessionHost();
     h.handle({ id: 1, method: "loadText", args: [PENTAGON_TEXT] });
-    h.handle({ id: 2, method: "setCodeInput", args: [0] });
+    const g = (h.handle({ id: 6, method: "group", args: [[0, 1, 2, 3, 4]] })!.value as { id: string }).id;
+    h.handle({ id: 2, method: "setCodeGroup", args: [g] });
     const r = h.handle({ id: 3, method: "lossStart", args: ["Z", null] })!;
     expect(r.meta?.lossRun?.basis).toBe("Z");
     const step = h.handle({ id: 4, method: "lossStep", args: [false] })!;
