@@ -1417,6 +1417,8 @@ async function main() {
       codeTabs?.applyMarks();
       view.render(view.selectedQubits);
     },
+    anchor: (q) => view.nodeAnchor(q),
+    onViewChange: (f) => view.onViewChange(f),
   });
   codeTabs = setupCodeTabs({
     lossMarks: () => lossTab?.marks() ?? null,

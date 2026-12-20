@@ -997,6 +997,20 @@ export class GraphView {
     this.cy.$(":selected").unselect();
   }
 
+  /** Where qubit i is drawn, in pixels from the canvas's top left, with its drawn radius; null if it isn't drawn. */
+  nodeAnchor(i: number): { x: number; y: number; r: number } | null {
+    const n = this.cy.getElementById(String(i));
+    if (n.empty()) return null;
+    const p = n.renderedPosition();
+    return { x: p.x, y: p.y, r: n.renderedOuterHeight() / 2 };
+  }
+
+  /** Call `f` whenever the drawing moves on screen: pan, zoom, resize or a dragged node. */
+  onViewChange(f: () => void) {
+    this.cy.on("viewport resize", f);
+    this.cy.on("position", QUBITS, f);
+  }
+
   fit() {
     this.cy.fit(undefined, 40);
     if (this.cy.zoom() > 2) {

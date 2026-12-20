@@ -1077,3 +1077,45 @@ details.clifford summary {
   font-weight: 600;
   color: #9333ea;
 }
+
+.inline-select {
+  width: auto;
+  display: inline-block;
+}
+
+.code-ops .equiv {
+  color: var(--bs-secondary-color);
+  font-size: 0.75rem;
+}
+
+/* The Loss tab's question over the next qubit to measure. */
+.loss-popup {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.3rem 0.45rem;
+  font-size: 0.8rem;
+  pointer-events: auto;
+}
+
+.loss-popup::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 10px;
+  height: 10px;
+  transform: translateX(-50%) rotate(45deg);
+  background: inherit;
+  border-right: 1px solid var(--bs-border-color);
+  border-bottom: 1px solid var(--bs-border-color);
+}
+
+.loss-popup.below::after {
+  top: -6px;
+  bottom: auto;
+  transform: translateX(-50%) rotate(225deg);
+}

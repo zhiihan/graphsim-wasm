@@ -3,10 +3,13 @@
 // and halos on the graph shaded by it.
 
 import { expectedPerShot, NOISE_KINDS, percent, total, type NoiseKind, type QubitNoise } from "../core/noiseChannels";
-import { PAULI_COLORS } from "./palette";
 
-/** One colour per kind of noise: X, Y and Z as in the Code tab, loss grey, flips orange. */
-export const CHANNEL_COLORS: Record<NoiseKind, string> = { X: PAULI_COLORS.X, Y: PAULI_COLORS.Y, Z: PAULI_COLORS.Z, loss: "#6b7280", flip: "#ea580c" };
+/**
+ * One colour per kind of error. Kept apart from PAULI_COLORS (red, blue and
+ * green), which the Code and Loss tabs use for operators and measurement
+ * bases, so an error never looks like a basis.
+ */
+export const CHANNEL_COLORS: Record<NoiseKind, string> = { X: "#ea580c", Y: "#c026d3", Z: "#0891b2", loss: "#6b7280", flip: "#a16207" };
 
 const LABELS: Record<NoiseKind, string> = { X: "X", Y: "Y", Z: "Z", loss: "loss", flip: "flip" };
 

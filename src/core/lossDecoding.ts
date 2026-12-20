@@ -53,18 +53,28 @@ export class Decoder {
     readonly basis: LossBasis,
     /** One transmission per code qubit (in the order of `qubits`), or null for the paper's policy. */
     readonly transmission: number[] | null,
+    /** Labels in `state` to report qubits by (a code made of chosen qubits), or null. */
+    private map: number[] | null,
   ) {
-    this.qubits = code.qubits() as number[];
+    this.qubits = (code.qubits() as number[]).map((q) => this.label(q));
   }
 
-  static create(state: ClusterState, input: number, basis: LossBasis, transmission: number[] | null = null): Decoder {
+  private label(q: number): number {
+    return this.map ? this.map[q] : q;
+  }
+
+  /**
+   * `map[q]`, when given, is the label to report qubit q of `state` by (for a
+   * code read off a renumbered part of a bigger graph).
+   */
+  static create(state: ClusterState, input: number, basis: LossBasis, transmission: number[] | null = null, map: number[] | null = null): Decoder {
     if (!LOSS_BASES.includes(basis)) throw new Error(`Unknown basis ${basis}`);
     const code = state.newCode([input]);
     try {
       if (transmission && transmission.length !== code.n()) throw new Error("transmission needs one value per code qubit");
       const gs = graphsim();
       const dec = transmission ? new gs.LossDecoder(code, basis, 0, transmission) : new gs.LossDecoder(code, basis);
-      return new Decoder(code, dec, basis, transmission);
+      return new Decoder(code, dec, basis, transmission, map);
     } catch (e) {
       code.delete();
       throw e;
@@ -80,7 +90,16 @@ export class Decoder {
   }
 
   decode(outcomes: boolean[]): LossDecoding {
-    return this.dec.decode(outcomes) as LossDecoding;
+    const d = this.dec.decode(outcomes) as LossDecoding;
+    if (!this.map) return d;
+    const at = (a: LossAttempt): LossAttempt => ({ ...a, qubit: this.label(a.qubit) });
+    return {
+      ...d,
+      next: d.next && at(d.next),
+      measured: d.measured.map(at),
+      lost: d.lost.map((q) => this.label(q)),
+      strategy: d.strategy && { ...d.strategy, target: this.label(d.strategy.target), pattern: d.strategy.pattern.map(([q, p]) => [this.label(q), p] as [number, string]) },
+    };
   }
 
   /** Pauli bases, after success: the logical value as a bit (0 for +1). */

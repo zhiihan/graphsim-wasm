@@ -42,6 +42,7 @@ interface Snapshot {
   groupOf: (string | null)[];
   log: string[];
   codeInput: number | null;
+  codeQubits: number[] | null;
 }
 
 /** A decoding being stepped through on the graph (the Loss tab). */
@@ -108,10 +109,22 @@ export class Session {
   log: string[];
   /** The input vertex (progenitor qubit) of the graph code the Code tab reads, or null. */
   codeInput: number | null = null;
+  /**
+   * The qubits that make up the code (sorted, the input among them), or null
+   * for the input's whole graph. A code from a selection or a group is the
+   * graph they induce: edges to other qubits are left out.
+   */
+  codeQubits: number[] | null = null;
   /** The Loss tab's decoding in progress, or null. Any other edit ends it. */
   private lossRunState: LossRun | null = null;
   /** The LC tab's reference state, pinned with pinReference. Not an undo step. */
   lcReference: ClusterState | null = null;
+  /**
+   * Or two groups (ids) to compare in the LC tab: the graph group A induces
+   * against group B's, the i-th qubit of A (by number) matched with the i-th
+   * of B. Steps act on A's qubits.
+   */
+  lcGroups: [string, string] | null = null;
   /**
    * The state is a step of a Stim circuit, shown by circuitStep. Any edit,
    * undo, redo or load clears it.
@@ -148,6 +161,7 @@ export class Session {
       groupOf: [...this.groupOf],
       log: [...this.log],
       codeInput: this.codeInput,
+      codeQubits: this.codeQubits ? [...this.codeQubits] : null,
     };
   }
 
@@ -162,6 +176,7 @@ export class Session {
     this.groupOf = s.groupOf;
     this.log = s.log;
     this.codeInput = s.codeInput;
+    this.codeQubits = s.codeQubits;
   }
 
   private static drop(stack: Snapshot[]) {
@@ -226,6 +241,10 @@ export class Session {
     const used = new Set(this.groupOf);
     this.groups = this.groups.filter((g) => used.has(g.id));
     if (this.codeInput !== null && this.codeInput >= n) this.codeInput = null;
+    if (this.codeQubits) {
+      this.codeQubits = this.codeQubits.filter((q) => q < n);
+      if (this.codeInput === null || !this.codeQubits.includes(this.codeInput) || this.codeQubits.length < 2) this.codeQubits = null;
+    }
   }
 
   /** Moving nodes is not an undo step (matches dragging in the Python app). */
@@ -248,6 +267,7 @@ export class Session {
       this.groupOf = extras.groupOf ? [...extras.groupOf] : [];
       this.log = log ?? [];
       this.codeInput = null;
+      this.codeQubits = null;
       return `${message} (${state.numNodes} qubits)`;
     });
   }
@@ -452,7 +472,11 @@ export class Session {
 
   // ------------------------------------------------------------ graph codes and LC
 
-  /** Make `qubit` the input vertex of the code (null: no code). An undo step. */
+  /**
+   * Make `qubit` the input vertex of the code (null: no code). An undo step.
+   * A code made of chosen qubits keeps them if `qubit` is one of them, and
+   * otherwise becomes the input's whole graph again.
+   */
   setCodeInput(qubit: number | null): Result {
     if (qubit !== null && (!Number.isInteger(qubit) || qubit < 0 || qubit >= this.state.numNodes))
       return { ok: false, message: "Error: selection is out of date" };
@@ -460,43 +484,152 @@ export class Session {
     this.endLossRun();
     return this.transaction(() => {
       this.codeInput = qubit;
+      if (qubit === null || !this.codeQubits?.includes(qubit)) this.codeQubits = null;
       return qubit === null ? "Cleared the code input" : `Qubit ${qubit} is the code's input`;
     });
   }
 
-  /** The code with input codeInput, or why there is none. */
-  codeInfo(): { info: CodeInfo | null; error?: string } {
+  /**
+   * Make `qubits` the code (the graph they induce), with `input` among them
+   * as its input: by default the current input if it is one of them, else
+   * the first. Null goes back to the input's whole graph. An undo step.
+   */
+  setCodeQubits(qubits: number[] | null, input?: number): Result {
+    const n = this.state.numNodes;
+    if (qubits === null) {
+      if (!this.codeQubits) return { ok: false, message: "The code is already the input's whole graph" };
+      this.endLossRun();
+      return this.transaction(() => {
+        this.codeQubits = null;
+        return "The code is the input's whole graph again";
+      });
+    }
+    const qs = [...new Set(qubits)];
+    if (qs.some((q) => !Number.isInteger(q) || q < 0 || q >= n)) return { ok: false, message: "Error: selection is out of date" };
+    if (qs.length < 2) return { ok: false, message: "Choose at least two qubits: the input and a code qubit" };
+    const inp = input ?? (this.codeInput !== null && qs.includes(this.codeInput) ? this.codeInput : qs[0]);
+    if (!qs.includes(inp)) return { ok: false, message: `Qubit ${inp} is not one of the chosen qubits` };
+    this.endLossRun();
+    return this.transaction(() => {
+      this.codeQubits = qs.sort((a, b) => a - b);
+      this.codeInput = inp;
+      return `The code is qubits ${this.codeQubits.join(", ")}, with qubit ${inp} as its input`;
+    });
+  }
+
+  /**
+   * The state the code is read from: the whole state, or the graph the
+   * chosen qubits induce (renumbered; `map` takes its labels back). Call
+   * dispose() when done.
+   */
+  private codeScope(): { state: ClusterState; input: number; map: number[] | null; dispose: () => void } {
+    if (this.codeInput === null) throw new Error("Set a code input first (Code tab)");
+    const qs = this.codeQubits;
+    if (!qs) return { state: this.state, input: this.codeInput, map: null, dispose: () => {} };
+    const sub = this.state.subgraph(qs);
+    return { state: sub, input: qs.indexOf(this.codeInput), map: qs, dispose: () => sub.dispose() };
+  }
+
+  /** Edges from the chosen code qubits to other qubits (left out of the code). */
+  private edgesLeavingCode(): number {
+    if (!this.codeQubits) return 0;
+    const inside = new Set(this.codeQubits);
+    return this.state.edges().filter(([u, v]) => inside.has(u) !== inside.has(v)).length;
+  }
+
+  /** The code with input codeInput, or why there is none. Qubit numbers are the graph's. */
+  codeInfo(): { info: CodeInfo | null; error?: string; scope?: number[] | null; leaving?: number } {
     if (this.codeInput === null) return { info: null };
+    const scope = this.codeScope();
     try {
-      return { info: codeInfo(this.state, this.codeInput) };
+      const info = codeInfo(scope.state, scope.input);
+      if (scope.map) {
+        const map = scope.map;
+        info.input = map[info.input];
+        info.qubits = info.qubits.map((q) => map[q]);
+      }
+      return { info, scope: this.codeQubits ? [...this.codeQubits] : null, leaving: this.edgesLeavingCode() };
     } catch (e) {
-      return { info: null, error: e instanceof Error ? e.message : String(e) };
+      return { info: null, error: e instanceof Error ? e.message : String(e), scope: this.codeQubits ? [...this.codeQubits] : null };
+    } finally {
+      scope.dispose();
     }
   }
 
-  /** The code's encoder circuit as Stim text (throws without a valid code). */
+  /**
+   * The code's encoder circuit as Stim text (throws without a valid code).
+   * A code of chosen qubits is numbered 0, 1, ... in their order.
+   */
   encoderCircuit(): string {
-    if (this.codeInput === null) throw new Error("Set a code input first");
-    return encoderCircuit(this.state, this.codeInput);
+    const scope = this.codeScope();
+    try {
+      return encoderCircuit(scope.state, scope.input);
+    } finally {
+      scope.dispose();
+    }
   }
 
   /** Keep a copy of the current state as the LC tab's reference. */
   pinReference(): Result {
     this.lcReference?.dispose();
     this.lcReference = this.state.copy();
+    this.lcGroups = null;
     return { ok: true, message: `Pinned the current state (${this.state.numNodes} qubits) as the LC reference` };
   }
 
   clearReference(): Result {
-    if (!this.lcReference) return { ok: false, message: "No LC reference is pinned" };
-    this.lcReference.dispose();
+    if (!this.lcReference && !this.lcGroups) return { ok: false, message: "No LC reference is pinned" };
+    this.lcReference?.dispose();
     this.lcReference = null;
+    this.lcGroups = null;
     return { ok: true, message: "Cleared the LC reference" };
   }
 
-  /** The current state against the reference, or null with none pinned. */
-  lcCompare(): LcComparison | null {
-    return this.lcReference ? lcCompare(this.state, this.lcReference) : null;
+  /** Compare group `a` with group `b` in the LC tab (instead of a pinned reference). */
+  setLcGroups(a: string, b: string): Result {
+    const name = (id: string) => this.groups.find((g) => g.id === id)?.name;
+    if (!name(a) || !name(b)) return { ok: false, message: "Error: no such group" };
+    if (a === b) return { ok: false, message: "Pick two different groups" };
+    this.lcReference?.dispose();
+    this.lcReference = null;
+    this.lcGroups = [a, b];
+    return { ok: true, message: `Comparing group ${name(a)} with group ${name(b)}` };
+  }
+
+  private groupMembers(id: string): number[] {
+    return this.groupOf.flatMap((g, q) => (g === id ? [q] : []));
+  }
+
+  /**
+   * The state against the reference, or group A against group B (entries of
+   * `ops` and `remaining` then are for every qubit, identity outside A, and
+   * `sequence` is in the graph's numbers). Null with nothing to compare.
+   */
+  lcCompare(): (LcComparison & { error?: string }) | null {
+    if (this.lcReference) return lcCompare(this.state, this.lcReference);
+    if (!this.lcGroups) return null;
+    const none = { sameSize: false, equivalent: false, ops: null, sequence: null, remaining: null };
+    const [a, b] = this.lcGroups.map((id) => this.groupMembers(id));
+    if (!a.length || !b.length) return { ...none, error: "A group to compare is gone or empty." };
+    if (a.length !== b.length) return { ...none, error: `The groups have different sizes (${a.length} and ${b.length} qubits).` };
+    const inA = new Set(a);
+    if (this.state.edges().some(([u, v]) => inA.has(u) !== inA.has(v)))
+      return { ...none, sameSize: true, error: "Group A has edges to other qubits: make it a graph of its own, so local complementations on it stay inside it." };
+    const subA = this.state.subgraph(a);
+    const subB = this.state.subgraph(b);
+    try {
+      const c = lcCompare(subA, subB);
+      const spread = (ops: string[] | null) => {
+        if (!ops) return null;
+        const out = Array<string>(this.state.numNodes).fill("IA");
+        ops.forEach((o, i) => (out[a[i]] = o));
+        return out;
+      };
+      return { ...c, ops: spread(c.ops), remaining: spread(c.remaining), sequence: c.sequence && c.sequence.map((i) => a[i]) };
+    } finally {
+      subA.dispose();
+      subB.dispose();
+    }
   }
 
   /**
@@ -550,8 +683,12 @@ export class Session {
   }
 
   private decoderFor(basis: LossBasis, transmission: number[] | null): Decoder {
-    if (this.codeInput === null) throw new Error("Set a code input first (Code tab)");
-    return Decoder.create(this.state, this.codeInput, basis, transmission);
+    const scope = this.codeScope();
+    try {
+      return Decoder.create(scope.state, scope.input, basis, transmission, scope.map);
+    } finally {
+      scope.dispose();
+    }
   }
 
   /**
@@ -559,8 +696,12 @@ export class Session {
    * `transmission` has one value per code qubit.
    */
   lossAnalyze(basis: LossBasis, transmission: number[], shots: number, seed: number): LossAnalysis {
-    if (this.codeInput === null) throw new Error("Set a code input first (Code tab)");
-    return analyze(this.state, this.codeInput, basis, transmission, shots, seed);
+    const scope = this.codeScope();
+    try {
+      return analyze(scope.state, scope.input, basis, transmission, shots, seed);
+    } finally {
+      scope.dispose();
+    }
   }
 
   /** The decoding in progress, as plain data, or null. */
@@ -1078,8 +1219,12 @@ export class Session {
           this.styleOf = this.styleOf.filter((_, i) => !drop.has(i));
           this.labelOf = this.labelOf.filter((_, i) => !drop.has(i));
           this.groupOf = this.groupOf.filter((_, i) => !drop.has(i));
-          if (this.codeInput !== null)
-            this.codeInput = drop.has(this.codeInput) ? null : this.codeInput - sel.filter((q) => q < this.codeInput!).length;
+          const shift = (q: number) => q - sel.filter((r) => r < q).length;
+          if (this.codeInput !== null) this.codeInput = drop.has(this.codeInput) ? null : shift(this.codeInput);
+          if (this.codeQubits) {
+            const kept = this.codeQubits.filter((q) => !drop.has(q)).map(shift);
+            this.codeQubits = this.codeInput !== null && kept.length >= 2 ? kept : null;
+          }
           this.log.push(`REMOVE_NODE ${list}`);
           return `Removed ${fmt(sel)}`;
         });
