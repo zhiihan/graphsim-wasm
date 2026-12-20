@@ -348,8 +348,8 @@ export class RemoteSession {
   clearReference() {
     return this.change("clearReference");
   }
-  applyLcOperation() {
-    return this.change("applyLcOperation");
+  applyLcOperation(oneStep = false) {
+    return this.change("applyLcOperation", oneStep);
   }
   lossStart(basis: LossBasis, transmission: number[] | null) {
     return this.change("lossStart", basis, transmission);

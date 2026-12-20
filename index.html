@@ -354,11 +354,14 @@
             </div>
             <p class="lc-result" id="lc-result">No reference pinned.</p>
             <div id="lc-ops-wrap" hidden>
-              <h3 class="section-title">Local Cliffords to the reference</h3>
-              <p class="hint form-text" id="lc-ops-summary"></p>
+              <h3 class="section-title">From this graph to the reference</h3>
+              <p class="hint form-text" id="lc-seq-summary"></p>
+              <ol class="lc-seq" id="lc-seq"></ol>
               <div class="buttons">
-                <button type="button" class="btn btn-sm btn-outline-primary" id="lc-apply" title="Apply these local Cliffords, so the graph shows the reference's state (an undo step, logged as VOP[name] lines)">Apply to graph</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="lc-step" title="Do the next step only: one local complementation (keeping the state), or the local Cliffords once the graphs agree. Each step is an undo step.">Next step</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="lc-apply" title="Do every step at once: the local complementations, then the local Cliffords (one undo step, logged as LCR and VOP[name] lines)">Apply all</button>
               </div>
+              <p class="hint form-text" id="lc-ops-summary"></p>
               <div class="table-wrap">
                 <table id="lc-ops" class="table table-sm">
                   <thead><tr><th>Qubit</th><th>Clifford</th><th>As gates</th></tr></thead>

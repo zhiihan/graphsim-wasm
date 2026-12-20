@@ -7,7 +7,7 @@
 
 import type { Result } from "./sessionData";
 import type { RemoteSession } from "./remoteSession";
-import type { GraphView } from "./graphView";
+import type { GraphView, PauliMark } from "./graphView";
 import { CLIFFORD_ALIASES, CLIFFORDS } from "../core/clifford";
 import { LC_AUTO_LIMIT, support, type CodeInfo, type LcComparison } from "../core/graphCode";
 import { textColorOn } from "./palette";
@@ -61,7 +61,10 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
     const s = session();
     const loss = d.lossMarks();
     if (loss) return view.setMarks(s.codeInput, loss.paulis, loss.lost);
-    const paulis = highlighted && info ? support(highlighted.pauli, info.qubits) : new Map();
+    const paulis = new Map<number, PauliMark>(highlighted && info ? support(highlighted.pauli, info.qubits) : []);
+    // The LC tab marks the vertex of the next local complementation (purple).
+    const next = lcNext();
+    if (next !== null) paulis.set(next, "T");
     view.setMarks(s.codeInput, paulis);
   };
 
@@ -157,6 +160,9 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
 
   let lcSeq = 0;
   let comparison: LcComparison | null = null;
+  function lcNext(): number | null {
+    return d.tabOpen("lc") && comparison?.sequence?.length ? comparison.sequence[0] : null;
+  }
 
   const gatesOf = (name: string) => {
     const c = CLIFFORDS.find((x) => x.name === name);
@@ -187,12 +193,32 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
       result.textContent = "Not LC-equivalent to the reference: no local Clifford on each qubit maps one to the other.";
       return;
     }
-    const ops = comparison.ops!;
+    const seq = comparison.sequence ?? [];
+    const ops = comparison.remaining ?? comparison.ops!;
     const moved = ops.flatMap((name, q) => (name === "IA" ? [] : [{ q, name }]));
     result.classList.add("yes");
-    result.textContent = moved.length ? "LC-equivalent to the reference." : "The same state as the reference.";
-    wrap.hidden = !moved.length;
-    $("#lc-ops-summary").textContent = `${moved.length} of ${ops.length} qubits need a local Clifford; the others need none.`;
+    const same = !seq.length && !moved.length;
+    result.textContent = same ? "The same state as the reference." : "LC-equivalent to the reference.";
+    wrap.hidden = same;
+    if (same) return;
+    $("#lc-seq-summary").textContent = seq.length
+      ? `${seq.length} local complementation${seq.length === 1 ? "" : "s"} turn this graph into the reference's, keeping the state; the next one's qubit is marked in purple. Then local Cliffords finish the job.`
+      : "The graphs already agree: local Cliffords finish the job.";
+    $("#lc-seq").replaceChildren(
+      ...seq.map((v, i) => {
+        const li = document.createElement("li");
+        li.textContent = `Local complementation at qubit ${v}`;
+        if (i === 0) li.className = "next";
+        return li;
+      }),
+      ...(moved.length
+        ? [Object.assign(document.createElement("li"), { textContent: `Local Cliffords on ${moved.length} qubit${moved.length === 1 ? "" : "s"} (below)` })]
+        : []),
+    );
+    $("#lc-ops-summary").textContent = moved.length
+      ? `After the local complementations, ${moved.length} of ${ops.length} qubits need a local Clifford; the others need none.`
+      : "After the local complementations, no local Clifford is needed.";
+    $("#lc-ops").hidden = !moved.length;
     const colors = view.colors.vop as Record<string, string>;
     $("#lc-ops tbody").replaceChildren(
       ...moved.map(({ q, name }) => {
@@ -226,8 +252,14 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
       d.show({ ok: false, message: `Error: ${e instanceof Error ? e.message : String(e)}` });
     }
     if (seq !== lcSeq) return;
+    const before = lcNext();
     comparison = c;
     renderComparison();
+    // Redraw only when the marked qubit changes.
+    if (lcNext() !== before) {
+      applyMarks();
+      view.render(view.selectedQubits);
+    }
   };
 
   const renderLc = () => {
@@ -252,6 +284,7 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
   });
   $("#lc-compare").addEventListener("click", () => void compare());
   $("#lc-apply").addEventListener("click", () => void d.run(session().applyLcOperation()));
+  $("#lc-step").addEventListener("click", () => void d.run(session().applyLcOperation(true)));
 
   // ------------------------------------------------------------ both
 

@@ -70,6 +70,19 @@ describe("LC equivalence", () => {
     expect(canonicalStabilizers(a.stabilizers)).toEqual(canonicalStabilizers(b.stabilizers));
   });
 
+  it("finds local complementations that give the reference's graph", () => {
+    const a = pentagon();
+    const b = a.copy();
+    for (const v of [2, 0, 3]) b.localComplementation(v);
+    const cmp = lcCompare(a, b);
+    expect(cmp.sequence!.length).toBeLessThanOrEqual(10);
+    const c = a.copy();
+    for (const v of cmp.sequence!) c.localComplementationRewrite(v);
+    expect(c.edges()).toEqual(b.edges());
+    for (const [q, name] of cmp.remaining!.entries()) c.applyVOP(q, name);
+    expect(canonicalStabilizers(c.stabilizers)).toEqual(canonicalStabilizers(b.stabilizers));
+  });
+
   it("tells inequivalent states and sizes apart", () => {
     const line = ClusterState.fromGraph(5, [
       [0, 1],
@@ -77,7 +90,7 @@ describe("LC equivalence", () => {
       [2, 3],
       [3, 4],
     ]);
-    expect(lcCompare(pentagon(), line)).toEqual({ sameSize: true, equivalent: false, ops: null });
+    expect(lcCompare(pentagon(), line)).toEqual({ sameSize: true, equivalent: false, ops: null, sequence: null, remaining: null });
     expect(lcCompare(pentagon(), ClusterState.fromGraph(4, [])).sameSize).toBe(false);
   });
 });
@@ -131,6 +144,29 @@ describe("Session codes and LC", () => {
     expect(canonicalStabilizers(s.state.stabilizers)).toEqual(canonicalStabilizers(pentagon().stabilizers));
     expect(s.clearReference().ok).toBe(true);
     expect(s.lcCompare()).toBe(null);
+  });
+
+  it("steps to the reference one local complementation at a time", () => {
+    const s = pentagonSession();
+    s.apply({ kind: "single", gate: "LC" }, [1]);
+    s.apply({ kind: "single", gate: "LC" }, [3]);
+    s.pinReference();
+    const target = s.state.copy();
+    s.undo();
+    s.undo();
+    const { sequence } = s.lcCompare()!;
+    expect(sequence!.length).toBeGreaterThan(0);
+    let steps = 0;
+    while (s.lcCompare()!.sequence!.length || s.lcCompare()!.remaining!.some((o) => o !== "IA")) {
+      expect(s.applyLcOperation(true).ok).toBe(true);
+      expect(++steps).toBeLessThanOrEqual(sequence!.length + 1);
+    }
+    expect(s.state.edges()).toEqual(target.edges());
+    expect(canonicalStabilizers(s.state.stabilizers)).toEqual(canonicalStabilizers(target.stabilizers));
+    expect(s.log.filter((l) => l.startsWith("LCR ")).length).toBe(sequence!.length);
+    // The log replays to the same state.
+    const replay = ClusterState.fromString(s.log.join("\n"));
+    expect(canonicalStabilizers(replay.stabilizers)).toEqual(canonicalStabilizers(s.state.stabilizers));
   });
 
   it("sends the code input and LC pin in the meta view", () => {

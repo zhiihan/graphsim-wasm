@@ -194,6 +194,15 @@ export class ClusterState {
   }
 
   /**
+   * Vertices of local complementations that turn this graph into `other`'s
+   * (VOPs ignored), or null when the graphs are not LC-equivalent. At most
+   * 2n steps, from Bouchet's solution.
+   */
+  lcSequence(other: ClusterState): number[] | null {
+    return (this.reg.lc_sequence(other.reg) as number[] | null) ?? null;
+  }
+
+  /**
    * Run `f` on the GraphCode of this state with the given input vertices
    * (graphsim.GraphCode), and free the code afterwards. Throws the
    * constructor's error when the inputs are not maximally entangled with
