@@ -69,7 +69,10 @@ and Python and will be deprecated.
   dashed and faded and is cut out of the graph, a qubit carrying Pauli noise
   gets an amber halo, and in the Circuit tab erased results are grey and
   struck through, results flipped by noise are amber, and each step shows the
-  noise it fired.
+  noise it fired. The channels themselves are shown too: each noisy step
+  carries chips with its X, Y, Z, loss and flip probabilities (two-qubit
+  channels as each qubit's marginal), and a Noise channels table adds them up
+  per qubit, with a toggle that shades the graph by it.
 - **Qubit styles and labels** (Styles tab), on top of either drawing: named
   styles (Input, Output, Ancilla to start with, or your own) set a shape,
   outline and label that mark what a qubit is for, and each qubit can have
@@ -85,36 +88,44 @@ and Python and will be deprecated.
   rename or recolour it in the Groups tab. Shift+G ungroups. A qubit is in at
   most one group, and copying grouped qubits makes a new group. Groups are
   saved in the JSON export and drawn in the SVG and PNG exports.
-- **Graph codes** (Code tab): right-click a qubit and choose *Set as code
-  input* to read the graph as an [[n, 1, d]] code with that qubit as the input
-  (the progenitor qubit), using GraphSim's `GraphCode`. The tab lists the
-  stabilizer generators and logical X and Z, and the distance (searched up to
-  a weight that keeps large codes quick). Click an operator to highlight it on
-  the graph, one halo per qubit (X red, Y blue, Z green); *Show min-weight
-  logical* highlights a least-weight logical operator, and *Open encoder
-  circuit* steps through the encoder in the Circuit tab. The input has a
-  double border, and the Python snippet builds the code too.
+- **Graph codes** (Code tab): box-select some qubits and press *Use
+  selection* (the first selected is the input, the progenitor qubit), or pick
+  a group, to read the graph they induce as an [[n, 1, d]] code with GraphSim's
+  `GraphCode`; edges to other qubits are left out (the tab says how many). Or
+  right-click a qubit and choose *Set as code input* to use its whole graph.
+  The tab lists the stabilizer generators and logical X, Y and Z, and the
+  distance (searched up to a weight that keeps large codes quick). Click an
+  operator to highlight it on the graph, one halo per qubit (X red, Y blue,
+  Z green); click it again for the next equivalent operator (times the
+  stabilizers, lightest first; a stabilizer times the other generators).
+  *Show min-weight logical* highlights a least-weight logical operator, and
+  *Open encoder circuit* steps through the encoder in the Circuit tab. The
+  input has a double border, and the Python snippet builds the code too.
 - **Loss decoding** (Loss tab), for the code set in the Code tab: GraphSim's
   `LossDecoder` (method `register`) measures the logical X, Y, Z or an
   arbitrary basis while qubits can be lost (Bell, Pettersson and Paesani,
   [PRX Quantum 4, 020328](https://doi.org/10.1103/PRXQuantum.4.020328)).
-  *Analyze* estimates the success probability by Monte Carlo at 20
-  transmissions and plots it against a bare qubit, with the break-even point,
-  the success at the tab's transmission η and the decoder's loss distance.
-  Right-click qubits to give them their own transmission. *Start* steps
-  through a decoding on the graph: the next attempt has a halo in its basis's
-  colour, *There* measures it (an undo step), *Lost* greys it out, *Random* and
-  *To the end* draw at η or take a circuit shot's `HERALDED_ERASE` losses. On
-  success the logical operator (or the arbitrary-basis strategy and its
-  target) is highlighted with the logical value; afterwards the input is in the
-  matching eigenstate. The decision tree opens node by node (*Expand all* up
-  to 10 code qubits), and clicking a node during a decoding replays that
-  branch from the start.
-- **LC equivalence** (LC tab): *Pin current state* keeps a reference, and the
-  tab then says after every edit whether the graph is still LC-equivalent to it
-  (Bouchet's test, qubit numbers kept), with the local Clifford for each qubit
-  and *Apply to graph*, which turns the graph into the reference's state (logged
-  as `VOP[name]` lines). States over 300 qubits are compared on request.
+  *Analyze* estimates the logical error rate by Monte Carlo at 20 loss
+  probabilities and plots it against a bare qubit (error = loss), with the
+  break-even point, the error rate at the tab's transmission η and the
+  decoder's loss distance. Right-click qubits to give them their own
+  transmission. *Start* steps through a decoding on the graph: a popup over
+  the next qubit says which basis to measure it in, and *There* measures it
+  (an undo step), *Lost* greys it out and *Random* draws at η (the same
+  buttons are in the tab, with *To the end*, which can also take a circuit
+  shot's `HERALDED_ERASE` losses). On success the logical operator (or the
+  arbitrary-basis strategy and its target) is highlighted with the logical
+  value; afterwards the input is in the matching eigenstate. The decision tree
+  opens node by node (*Expand all* up to 10 code qubits), and clicking a node
+  during a decoding replays that branch from the start.
+- **LC equivalence** (LC tab): *Pin current state* keeps a reference, or pick
+  two groups (two graphs side by side, matched by qubit number). The tab says
+  whether they are LC-equivalent (Bouchet's test) and lists a short sequence
+  of local complementations (GraphSim's `lc_sequence`) that turns the graph
+  into the reference's, then the local Clifford left on each qubit. *Next
+  step* does one of them (the next qubit has a purple halo), *Apply all* does
+  them all; they keep the state and are logged as `LCR` and `VOP[name]`
+  lines. States over 300 qubits are compared on request.
 - **Import JSON** (File > Import > JSON…): adds the graph in a JSON file next to
   the current one instead of replacing it, with its positions, styles, labels
   and groups. A file with no groups comes in as one new group named after the
@@ -189,6 +200,9 @@ works from a sub-folder. Pushes to `main` deploy it to GitHub Pages.
 | `src/core/graphCode.ts` | Graph codes (`GraphCode`) and LC equivalence (`lc_operation`) as plain data |
 | `src/core/lossDecoding.ts` | `LossDecoder` wrapper: decodings, Monte Carlo analysis, break-even |
 | `src/app/codeTabs.ts` | The Code and LC tabs |
+| `src/core/pauli.ts` | Products of signed Pauli strings, and the operators equivalent to one up to a stabilizer group |
+| `src/core/noiseChannels.ts` | What each Stim noise channel does to each qubit, and the circuit's per-qubit error budget |
+| `src/app/noiseChannelsView.ts` | Noise channel chips, budget table and graph shading in the Circuit tab |
 | `src/app/lossTab.ts` | The Loss tab: plot, stepping through a decoding, decision tree |
 | `src/app/session.ts` | Editing session: state, positions, qubit styles, labels and groups, move log, undo/redo (no DOM) |
 | `src/app/session.worker.ts`, `sessionHost.ts` | Web Worker that owns the `Session` and the WebAssembly simulator, so long operations on large graphs don't freeze the page |

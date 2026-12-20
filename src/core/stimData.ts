@@ -9,6 +9,7 @@ import unrotatedMemoryX from "../examples/stim/surface_code-unrotated_memory_x.s
 import unrotatedMemoryZ from "../examples/stim/surface_code-unrotated_memory_z.stim?raw";
 import colorMemoryXYZ from "../examples/stim/color_code-memory_xyz.stim?raw";
 import steane from "../examples/stim/steane_code.stim?raw";
+import type { QubitNoise } from "./noiseChannels";
 
 export interface CircuitStep {
   /** One line of Stim text, e.g. "CX 0 1" or "MPP X0*X1". */
@@ -19,6 +20,8 @@ export interface CircuitStep {
   qubits: number[];
   /** How many measurement results it records. */
   measurements: number;
+  /** What its noise does to each of `qubits` (noise channels and noisy measurements), when it has any. */
+  noise?: QubitNoise[];
 }
 
 /** One noise event of a shot, placed on the step that fired it. */

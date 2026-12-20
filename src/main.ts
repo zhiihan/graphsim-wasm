@@ -28,6 +28,8 @@ import { initTooltips } from "./app/tooltips";
 import { setupCodeTabs, type CodeTabs } from "./app/codeTabs";
 import { setupLossTab, type LossTab } from "./app/lossTab";
 import { STIM_EXAMPLES, layerEnds, type ShotNoise, type SteppedCircuit, type StepNoise } from "./core/stimData";
+import { noiseBudget, total, type QubitNoise } from "./core/noiseChannels";
+import { channelChips, channelHeat, channelSummary, channelTable } from "./app/noiseChannelsView";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -128,6 +130,8 @@ async function main() {
   // Filled in with the circuit stepper below: leaves the stepper if the graph was edited.
   let checkCircuit = () => {};
   let renderCircuit = () => {};
+  // Filled in with the circuit stepper below: the noise-channel halos, before the graph is drawn.
+  let applyChannelHeat = () => {};
   // Filled in with the Code and LC tabs below.
   let codeTabs: CodeTabs | null = null;
   let lossTab: LossTab | null = null;
@@ -143,6 +147,7 @@ async function main() {
     checkCircuit();
     lossTab?.render();
     codeTabs?.render();
+    applyChannelHeat();
     view.render(keep);
     renderStyles();
     $<HTMLButtonElement>("#undo").disabled = !session.canUndo;
@@ -1295,6 +1300,25 @@ async function main() {
     goToStop(delta < 0 && stops[i] < stepCount ? i : i + delta);
   };
 
+  const channelsShow = $<HTMLInputElement>("#circuit-channels-show");
+  let budgetFor: { circuit: SteppedCircuit; budget: QubitNoise[] } | null = null;
+  /** The circuit's per-qubit error budget, worked out once per circuit. */
+  const circuitBudget = (c: SteppedCircuit) => {
+    if (budgetFor?.circuit !== c) budgetFor = { circuit: c, budget: noiseBudget(c.numQubits, c.steps) };
+    return budgetFor.budget;
+  };
+  applyChannelHeat = () => view.setHeat(channelsShow.checked && circuit ? channelHeat(circuitBudget(circuit)) : null);
+  channelsShow.addEventListener("change", () => refresh());
+
+  const renderChannels = (c: SteppedCircuit) => {
+    const block = $("#circuit-channels");
+    const budget = circuitBudget(c);
+    block.hidden = !budget.some((n) => total(n) > 0);
+    if (block.hidden) return;
+    $("#circuit-channels-summary").textContent = channelSummary(c.steps);
+    $("#circuit-channels-table").replaceChildren(channelTable(budget, (q) => q < session.state.numNodes && refresh([q])));
+  };
+
   renderCircuit = () => {
     $("#circuit-empty").hidden = !!circuit;
     $("#circuit-body").hidden = !circuit;
@@ -1336,6 +1360,7 @@ async function main() {
       num.className = "num";
       num.textContent = String(i + 1);
       row.append(s.text);
+      if (s.noise) row.append(" ", channelChips(s.noise, s.qubits));
       if (s.measurements && m + s.measurements <= measured.length && shown) {
         const out = row.appendChild(document.createElement("span"));
         out.className = "outcome";
@@ -1359,6 +1384,7 @@ async function main() {
       rows.push(note);
     }
     list.replaceChildren(...rows);
+    renderChannels(c);
     list.querySelector(".current")?.scrollIntoView({ block: "nearest" });
   };
 
@@ -1391,6 +1417,8 @@ async function main() {
       codeTabs?.applyMarks();
       view.render(view.selectedQubits);
     },
+    anchor: (q) => view.nodeAnchor(q),
+    onViewChange: (f) => view.onViewChange(f),
   });
   codeTabs = setupCodeTabs({
     lossMarks: () => lossTab?.marks() ?? null,

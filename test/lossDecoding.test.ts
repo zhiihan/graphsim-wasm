@@ -150,6 +150,8 @@ describe("loss plot", () => {
     expect(svg.startsWith("<svg")).toBe(true);
     expect(svg).toContain("<polyline");
     expect((svg.match(/<circle/g) ?? []).length).toBe(21);
+    expect(svg).toContain("logical error rate");
+    expect(svg).toContain("loss probability");
     expect(svg).toContain(a.breakEven === null ? "bare qubit" : "break-even");
   });
 });

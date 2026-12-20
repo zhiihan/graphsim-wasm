@@ -97,11 +97,30 @@ export interface LcComparison {
   equivalent: boolean;
   /** One VOP name per qubit that turns the canvas into the reference, when equivalent. */
   ops: string[] | null;
+  /**
+   * Local complementations, keeping the state, that turn the canvas's graph
+   * into the reference's, when equivalent. After them, `remaining` are the
+   * local Cliffords left (one VOP name per qubit).
+   */
+  sequence: number[] | null;
+  remaining: string[] | null;
 }
 
 /** Whether `state` is LC-equivalent to `reference` (labels kept), and by which local Cliffords. */
 export function lcCompare(state: ClusterState, reference: ClusterState): LcComparison {
   const sameSize = state.numNodes === reference.numNodes;
   const ops = sameSize ? state.lcOperation(reference) : null;
-  return { sameSize, equivalent: ops !== null, ops };
+  if (!ops) return { sameSize, equivalent: false, ops: null, sequence: null, remaining: null };
+  const sequence = state.lcSequence(reference) ?? [];
+  let remaining = ops;
+  if (sequence.length) {
+    const work = state.copy();
+    try {
+      for (const v of sequence) work.localComplementationRewrite(v);
+      remaining = work.lcOperation(reference) ?? ops;
+    } finally {
+      work.dispose();
+    }
+  }
+  return { sameSize, equivalent: true, ops, sequence, remaining };
 }
