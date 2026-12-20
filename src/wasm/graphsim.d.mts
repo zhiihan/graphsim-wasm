@@ -42,6 +42,7 @@ export interface GraphRegister extends ClassHandle {
   stabilizer_list(): any;
   canonical_stabilizers(): any;
   lc_operation(_0: GraphRegister): any;
+  lc_sequence(_0: GraphRegister): any;
 }
 
 export interface ShotResult extends ClassHandle {

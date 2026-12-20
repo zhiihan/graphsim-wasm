@@ -500,29 +500,45 @@ export class Session {
   }
 
   /**
-   * Apply the local Cliffords that turn the state into the reference, logged
-   * as VOP[name] lines (identities left out). The graph and VOPs then match
-   * the reference's state.
+   * Turn the canvas into the reference: the local complementations of
+   * lc_sequence (keeping the state, logged as LCR lines), so the graph becomes
+   * the reference's, then the local Cliffords left (VOP[name] lines,
+   * identities left out). With `oneStep`, only the next of those: one local
+   * complementation, or the local Cliffords once the graphs agree.
    */
-  applyLcOperation(): Result {
+  applyLcOperation(oneStep = false): Result {
     this.stepping = false;
-    this.endLossRun();
     const cmp = this.lcCompare();
     if (!cmp) return { ok: false, message: "Pin an LC reference first" };
-    if (!cmp.ops) return { ok: false, message: "The state is not LC-equivalent to the reference" };
-    const ops = cmp.ops;
+    if (!cmp.equivalent || !cmp.sequence || !cmp.remaining) return { ok: false, message: "The state is not LC-equivalent to the reference" };
+    const sequence = oneStep ? cmp.sequence.slice(0, 1) : cmp.sequence;
+    const cliffords = !oneStep || !cmp.sequence.length;
+    const remaining = cmp.remaining;
     return this.transaction(() => {
-      const byName = new Map<string, number[]>();
-      ops.forEach((name, q) => {
-        if (name === "IA") return;
-        this.state.applyVOP(q, name);
-        byName.set(name, [...(byName.get(name) ?? []), q]);
-      });
-      for (const [name, qs] of byName) this.log.push(`VOP[${name}] ${qs.join(" ")}`);
-      const count = [...byName.values()].reduce((a, qs) => a + qs.length, 0);
-      return count ? `Applied local Cliffords to ${count} qubit${count === 1 ? "" : "s"}: now the reference's state` : "Already the reference's state";
+      for (const v of sequence) {
+        this.state.localComplementationRewrite(v);
+        this.log.push(`LCR ${v}`);
+      }
+      let count = 0;
+      if (cliffords) {
+        const byName = new Map<string, number[]>();
+        remaining.forEach((name, q) => {
+          if (name === "IA") return;
+          this.state.applyVOP(q, name);
+          byName.set(name, [...(byName.get(name) ?? []), q]);
+        });
+        for (const [name, qs] of byName) this.log.push(`VOP[${name}] ${qs.join(" ")}`);
+        count = [...byName.values()].reduce((a, qs) => a + qs.length, 0);
+      }
+      const parts = [
+        sequence.length ? `local complementation at ${sequence.join(", ")}` : "",
+        count ? `local Cliffords on ${count} qubit${count === 1 ? "" : "s"}` : "",
+      ].filter(Boolean);
+      if (!parts.length) return "Already the reference's state";
+      return `Applied ${parts.join(", then ")}${cliffords ? ": now the reference's graph and state" : ""}`;
     });
   }
+
 
   // ------------------------------------------------------------ loss decoding
 

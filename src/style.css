@@ -1066,3 +1066,14 @@ details.clifford summary {
   text-align: left;
   color: var(--bs-secondary-color);
 }
+
+.lc-seq {
+  font-size: 0.85rem;
+  padding-left: 1.6rem;
+  margin-bottom: 0.5rem;
+}
+
+.lc-seq .next {
+  font-weight: 600;
+  color: #9333ea;
+}
