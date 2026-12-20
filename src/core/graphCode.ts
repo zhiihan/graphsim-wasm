@@ -44,7 +44,6 @@ export interface CodeInfo {
   distance: number | null;
   distanceLimit: number;
   /** A logical operator of least weight, or null with the distance. */
-  minWeightLogical: string | null;
 }
 
 /** The code of `state` with `input` as its input vertex. Throws the GraphCode constructor's error. */
@@ -64,7 +63,6 @@ export function codeInfo(state: ClusterState, input: number, maxWeight?: number)
       logicalZ,
       distance,
       distanceLimit: maxWeight,
-      minWeightLogical: distance === null ? null : (code.min_weight_logical(maxWeight) as string | null),
     };
   });
 }

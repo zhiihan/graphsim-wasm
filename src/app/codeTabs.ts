@@ -54,8 +54,7 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
 
   let info: CodeInfo | null = null;
   /**
-   * The operator highlighted on the graph: its row's key ("X0", "Y0", "S3",
-   * "min"), which equivalent of the row it is (clicking the row again steps
+   * The operator highlighted on the graph: its row's key ("X0", "Y0", "S3"), which equivalent of the row it is (clicking the row again steps
    * through them), and the operator itself.
    */
   let highlighted: { key: string; index: number; pauli: string } | null = null;
@@ -138,7 +137,6 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
         ),
       ),
     );
-    $<HTMLButtonElement>("#code-min-weight").disabled = !info.minWeightLogical;
   };
 
   const renderGroupChoices = () => {
@@ -201,9 +199,6 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
     else if (session().codeGroup) setInput(null);
   });
   $("#code-clear-highlight").addEventListener("click", () => highlight(null));
-  $("#code-min-weight").addEventListener("click", () => {
-    if (info?.minWeightLogical) highlight("min", info.minWeightLogical);
-  });
   $("#code-encoder").addEventListener("click", async () => {
     try {
       const text = await session().encoderCircuit();

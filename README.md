@@ -99,7 +99,6 @@ and Python and will be deprecated.
   operator to highlight it on the graph, one halo per qubit (X red, Y blue,
   Z green); click it again for the next equivalent operator (times the
   stabilizers, lightest first; a stabilizer times the other generators).
-  *Show min-weight logical* highlights a least-weight logical operator, and
   *Open encoder circuit* steps through the encoder in the Circuit tab. The
   input has a double border, and the Python snippet builds the code too.
 - **Loss decoding** (Loss tab), for the code set in the Code tab: GraphSim's

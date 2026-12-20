@@ -28,7 +28,6 @@ describe("graph codes", () => {
     expect(info.stabilizers).toHaveLength(3);
     expect(info.logicalX).toHaveLength(1);
     expect(info.logicalZ).toHaveLength(1);
-    expect(info.minWeightLogical!.replace(/[+\-I]/g, "")).toHaveLength(2);
   });
 
   it("refuses an input that is not entangled with the rest", () => {
