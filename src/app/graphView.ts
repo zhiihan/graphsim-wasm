@@ -566,7 +566,11 @@ export class GraphView {
           "background-opacity": 0.08,
           "border-color": "data(color)",
           "border-width": 1.5,
-          "border-style": "dashed",
+          // Solid on purpose: the WebGL renderer draws a dashed border from a texture of the whole
+          // box, which is scaled down (blurry) once the group outgrows the texture atlas row.
+          // Solid borders are drawn as vector shapes, so they stay sharp at any size.
+          "border-style": "solid",
+          "border-opacity": 0.7,
           padding: `${GROUP_PAD}px`,
           label: "data(label)",
           "text-valign": "top",
