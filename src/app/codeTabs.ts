@@ -160,7 +160,6 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
     const s = session();
     const input = s.codeInput;
     $<HTMLButtonElement>("#code-clear-input").disabled = input === null;
-    $<HTMLButtonElement>("#code-whole-graph").disabled = !s.codeQubits;
     renderGroupChoices();
     const seq = ++codeSeq;
     const r = input === null ? { info: null } : await s.codeInfo();
@@ -191,7 +190,6 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
     if (sel.length === 1) setInput(sel[0]);
   });
   $("#code-clear-input").addEventListener("click", () => setInput(null));
-  $("#code-whole-graph").addEventListener("click", () => void d.run(session().setCodeQubits(null)));
   $("#code-use-selection").addEventListener("click", () => {
     const sel = view.selectedQubits;
     void d.run(session().setCodeQubits(sel, session().codeInput !== null && sel.includes(session().codeInput!) ? session().codeInput! : sel[0]));
