@@ -69,7 +69,10 @@ and Python and will be deprecated.
   dashed and faded and is cut out of the graph, a qubit carrying Pauli noise
   gets an amber halo, and in the Circuit tab erased results are grey and
   struck through, results flipped by noise are amber, and each step shows the
-  noise it fired.
+  noise it fired. The channels themselves are shown too: each noisy step
+  carries chips with its X, Y, Z, loss and flip probabilities (two-qubit
+  channels as each qubit's marginal), and a Noise channels table adds them up
+  per qubit, with a toggle that shades the graph by it.
 - **Qubit styles and labels** (Styles tab), on top of either drawing: named
   styles (Input, Output, Ancilla to start with, or your own) set a shape,
   outline and label that mark what a qubit is for, and each qubit can have
@@ -189,6 +192,8 @@ works from a sub-folder. Pushes to `main` deploy it to GitHub Pages.
 | `src/core/graphCode.ts` | Graph codes (`GraphCode`) and LC equivalence (`lc_operation`) as plain data |
 | `src/core/lossDecoding.ts` | `LossDecoder` wrapper: decodings, Monte Carlo analysis, break-even |
 | `src/app/codeTabs.ts` | The Code and LC tabs |
+| `src/core/noiseChannels.ts` | What each Stim noise channel does to each qubit, and the circuit's per-qubit error budget |
+| `src/app/noiseChannelsView.ts` | Noise channel chips, budget table and graph shading in the Circuit tab |
 | `src/app/lossTab.ts` | The Loss tab: plot, stepping through a decoding, decision tree |
 | `src/app/session.ts` | Editing session: state, positions, qubit styles, labels and groups, move log, undo/redo (no DOM) |
 | `src/app/session.worker.ts`, `sessionHost.ts` | Web Worker that owns the `Session` and the WebAssembly simulator, so long operations on large graphs don't freeze the page |

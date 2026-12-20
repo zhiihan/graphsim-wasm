@@ -251,6 +251,13 @@
               <p class="hint form-text font-monospace" id="circuit-record"></p>
               <h3 class="section-title">Noise in this shot</h3>
               <p class="hint form-text" id="circuit-noise-summary"></p>
+              <div id="circuit-channels" hidden>
+                <h3 class="section-title">Noise channels</h3>
+                <p class="hint form-text" id="circuit-channels-summary"></p>
+                <div class="form-check"><input class="form-check-input" type="checkbox" id="circuit-channels-show" /><label class="form-check-label" for="circuit-channels-show" title="Shade each qubit by the noise the circuit's channels put on it: the colour is its most likely error, the strength how much noise it takes">Show on graph</label></div>
+                <p class="hint form-text">Per qubit, the probabilities of the channels that act on it, added up over the circuit. Click a row to select the qubit. Each noisy step below shows its channel.</p>
+                <div id="circuit-channels-table"></div>
+              </div>
               <h3 class="section-title">Steps</h3>
               <p class="hint form-text">Click a step to show the state after it. Annotations such as TICK and DETECTOR are shown in grey.</p>
               <div id="circuit-steps" class="circuit-steps font-monospace"></div>

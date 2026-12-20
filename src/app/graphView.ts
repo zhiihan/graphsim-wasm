@@ -134,6 +134,8 @@ export class GraphView {
    * Code marks: the code's input vertex, with a double border in the selection colour, and
    * a highlighted Pauli operator, a halo per qubit in PAULI_COLORS.
    */
+  /** Halos shaded by how much noise each qubit takes from a circuit's channels (Circuit tab). */
+  private heat = new Map<number, { color: string; opacity: number }>();
   private marks: { input: number | null; paulis: Map<number, PauliMark>; lost: Set<number> } = { input: null, paulis: new Map(), lost: new Set() };
   /** Whether loops and signs are written as phases. */
   get phases(): boolean {
@@ -554,6 +556,15 @@ export class GraphView {
         style: { label: "" },
       },
       {
+        selector: `${QUBITS}.heat`,
+        style: {
+          "underlay-color": "data(heatColor)",
+          "underlay-opacity": "data(heatOpacity)" as unknown as number,
+          "underlay-padding": 6,
+          "underlay-shape": "ellipse",
+        } as cytoscape.Css.Node,
+      },
+      {
         selector: `${QUBITS}.noisy`,
         // An underlay draws a halo behind the node, clear of the border the selection uses.
         style: { "underlay-color": NOISE_COLORS.error, "underlay-padding": 5, "underlay-opacity": 0.85, "underlay-shape": "ellipse" },
@@ -758,6 +769,11 @@ export class GraphView {
     this.marks = { input, paulis, lost };
   }
 
+  /** Shade qubits by a circuit's noise channels (null clears). Takes effect at the next render. */
+  setHeat(heat: Map<number, { color: string; opacity: number }> | null) {
+    this.heat = heat ?? new Map();
+  }
+
   /** Mark lost qubits and the Pauli frame of a circuit shot (null clears). Takes effect at the next render. */
   setNoise(noise: { lost: number[]; frame: string } | null) {
     this.noise = noise && (noise.lost.length || /[XYZ]/.test(noise.frame)) ? { lost: new Set(noise.lost), frame: noise.frame } : null;
@@ -806,12 +822,13 @@ export class GraphView {
     }));
     const nodeSpecs: Spec[] = nodes.map((d, i) => ({
       id: String(i),
-      data: { ...d, ...this.paint(i, d) },
+      data: { ...d, ...this.paint(i, d), heatColor: this.heat.get(i)?.color ?? "#000000", heatOpacity: this.heat.get(i)?.opacity ?? 0 },
       parent: s.groupOf[i] ? groupNodeId(s.groupOf[i]!) : null,
       classes: [
         d.hollow === undefined ? "" : "stabilizer",
         this.labelsHidden ? "nolabel" : "",
         this.noise?.lost.has(i) || this.marks.lost.has(i) ? "lost" : "",
+        this.heat.has(i) ? "heat" : "",
         (this.noise?.frame[i] ?? "I") !== "I" ? "noisy" : "",
         this.marks.input === i ? "code-input" : "",
         this.marks.paulis.has(i) ? `pauli-${this.marks.paulis.get(i)}` : "",
