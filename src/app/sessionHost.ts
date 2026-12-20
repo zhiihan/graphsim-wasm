@@ -54,7 +54,6 @@ export interface MetaView {
   codeInput: number | null;
   codeQubits: number[] | null;
   /** The LC tab has a reference state pinned. */
-  lcPinned: boolean;
   lcGroups: [string, string] | null;
   /** The Loss tab's decoding in progress, or null. */
   lossRun: LossRunView | null;
@@ -92,8 +91,6 @@ const META_METHODS = [
   "updateGroup",
   "setCodeInput",
   "setCodeQubits",
-  "pinReference",
-  "clearReference",
   "setLcGroups",
   "lossStart",
   "lossStop",
@@ -232,7 +229,6 @@ export class SessionHost {
       stepping: s.stepping,
       codeInput: s.codeInput,
       codeQubits: s.codeQubits,
-      lcPinned: s.lcReference !== null || s.lcGroups !== null,
       lcGroups: s.lcGroups,
       lossRun: s.lossRun,
     };

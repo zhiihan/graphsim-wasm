@@ -118,14 +118,15 @@ and Python and will be deprecated.
   value; afterwards the input is in the matching eigenstate. The decision tree
   opens node by node (*Expand all* up to 10 code qubits), and clicking a node
   during a decoding replays that branch from the start.
-- **LC equivalence** (LC tab): *Pin current state* keeps a reference, or pick
-  two groups (two graphs side by side, matched by qubit number). The tab says
-  whether they are LC-equivalent (Bouchet's test) and lists a short sequence
-  of local complementations (GraphSim's `lc_sequence`) that turns the graph
-  into the reference's, then the local Clifford left on each qubit. *Next
-  step* does one of them (the next qubit has a purple halo), *Apply all* does
-  them all; they keep the state and are logged as `LCR` and `VOP[name]`
-  lines. States over 300 qubits are compared on request.
+- **LC equivalence** (LC tab): put two graphs in groups and pick them as A
+  and B (matched by qubit number). The tab says whether they are
+  LC-equivalent (Bouchet's test) and lists the steps from A to B: first a
+  local Clifford on each qubit, so A's vertex operators match B's, then a
+  short sequence of local complementations (GraphSim's `lc_sequence`), each
+  of which changes only the edges. *Next step* does one step (the next
+  complementation's qubit has a purple halo), *Apply all* does them all;
+  they are logged as `VOP[name]` and `LC` lines. Graphs over 300 qubits are
+  compared on request.
 - **Import JSON** (File > Import > JSON…): adds the graph in a JSON file next to
   the current one instead of replacing it, with its positions, styles, labels
   and groups. A file with no groups comes in as one new group named after the

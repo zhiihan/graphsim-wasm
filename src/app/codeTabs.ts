@@ -225,8 +225,12 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
 
   let lcSeq = 0;
   let comparison: (LcComparison & { error?: string }) | null = null;
+  /** The local Cliffords still to apply, before the complementations. */
+  function pendingCliffords(): { q: number; name: string }[] {
+    return (comparison?.cliffords ?? []).flatMap((name, q) => (name === "IA" ? [] : [{ q, name }]));
+  }
   function lcNext(): number | null {
-    return d.tabOpen("lc") && comparison?.sequence?.length ? comparison.sequence[0] : null;
+    return d.tabOpen("lc") && comparison?.sequence?.length && !pendingCliffords().length ? comparison.sequence[0] : null;
   }
 
   const gatesOf = (name: string) => {
@@ -240,8 +244,8 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
     const wrap = $("#lc-ops-wrap");
     result.className = "lc-result";
     wrap.hidden = true;
-    if (!s.lcPinned) {
-      result.textContent = "Nothing to compare: pin a state, or pick two groups.";
+    if (!s.lcGroups) {
+      result.textContent = "Pick two groups and press Compare groups.";
       return;
     }
     if (comparison?.error) {
@@ -250,54 +254,29 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
       return;
     }
     if (!comparison) {
-      result.textContent = "Reference pinned. Press Compare to test this state.";
-      return;
-    }
-    if (!comparison.sameSize) {
-      result.classList.add("no");
-      result.textContent = s.lcGroups
-        ? "Not comparable: the groups have different numbers of qubits."
-        : "Not comparable: the graph and the reference have different numbers of qubits.";
+      result.textContent = "Press Compare to test the groups (large graphs are not compared after every edit).";
       return;
     }
     if (!comparison.equivalent) {
       result.classList.add("no");
-      result.textContent = `Not LC-equivalent${s.lcGroups ? "" : " to the reference"}: no local Clifford on each qubit maps one to the other.`;
+      result.textContent = "Not LC-equivalent: no local Clifford on each qubit maps group A to group B.";
       return;
     }
     const seq = comparison.sequence ?? [];
-    const ops = comparison.remaining ?? comparison.ops!;
-    const moved = ops.flatMap((name, q) => (name === "IA" ? [] : [{ q, name }]));
+    const moved = pendingCliffords();
     result.classList.add("yes");
     const same = !seq.length && !moved.length;
-    result.textContent = s.lcGroups
-      ? same
-        ? "Group A holds the same state as group B."
-        : "The groups are LC-equivalent."
-      : same
-        ? "The same state as the reference."
-        : "LC-equivalent to the reference.";
+    result.textContent = same ? "Group A holds the same state as group B." : "The groups are LC-equivalent.";
     wrap.hidden = same;
     if (same) return;
-    const groups = !!s.lcGroups;
-    $("#lc-steps-title").textContent = groups ? "From group A to group B" : "From this graph to the reference";
-    $("#lc-seq-summary").textContent = seq.length
-      ? `${seq.length} local complementation${seq.length === 1 ? "" : "s"} turn ${groups ? "group A's graph into group B's" : "this graph into the reference's"}, keeping the state; the next one's qubit is marked in purple. Then local Cliffords finish the job.`
-      : "The graphs already agree: local Cliffords finish the job.";
-    $("#lc-seq").replaceChildren(
-      ...seq.map((v, i) => {
-        const li = document.createElement("li");
-        li.textContent = `Local complementation at qubit ${v}`;
-        if (i === 0) li.className = "next";
-        return li;
-      }),
-      ...(moved.length
-        ? [Object.assign(document.createElement("li"), { textContent: `Local Cliffords on ${moved.length} qubit${moved.length === 1 ? "" : "s"} (below)` })]
-        : []),
-    );
-    $("#lc-ops-summary").textContent = moved.length
-      ? `After the local complementations, ${moved.length} qubit${moved.length === 1 ? " needs" : "s need"} a local Clifford${groups ? "" : ` (of ${ops.length})`}; the others need none.`
-      : "After the local complementations, no local Clifford is needed.";
+    $("#lc-seq-summary").textContent =
+      "First local Cliffords give group A's qubits the vertex operators of group B's, then local complementations (each changes only the edges) give it B's graph. The next complementation's qubit is marked in purple.";
+    const items: HTMLLIElement[] = [];
+    if (moved.length) items.push(Object.assign(document.createElement("li"), { textContent: `Local Cliffords on ${moved.length} qubit${moved.length === 1 ? "" : "s"} (below)` }));
+    seq.forEach((v) => items.push(Object.assign(document.createElement("li"), { textContent: `Local complementation at qubit ${v}` })));
+    if (items[0]) items[0].className = "next";
+    $("#lc-seq").replaceChildren(...items);
+    $("#lc-ops-summary").textContent = moved.length ? "The local Cliffords:" : "";
     $("#lc-ops").hidden = !moved.length;
     const colors = view.colors.vop as Record<string, string>;
     $("#lc-ops tbody").replaceChildren(
@@ -327,7 +306,7 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
     const seq = ++lcSeq;
     let c: (LcComparison & { error?: string }) | null = null;
     try {
-      c = s.lcPinned ? await s.lcCompare() : null;
+      c = s.lcGroups ? await s.lcCompare() : null;
     } catch (e) {
       d.show({ ok: false, message: `Error: ${e instanceof Error ? e.message : String(e)}` });
     }
@@ -365,24 +344,15 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
   const renderLc = () => {
     const s = session();
     renderGroupPickers();
-    $<HTMLButtonElement>("#lc-clear").disabled = !s.lcPinned;
     const auto = s.state.numNodes <= LC_AUTO_LIMIT;
-    $("#lc-compare").hidden = !s.lcPinned || auto;
-    if (s.lcPinned && auto) void compare();
+    $("#lc-compare").hidden = !s.lcGroups || auto;
+    if (s.lcGroups && auto) void compare();
     else {
       comparison = null;
       renderComparison();
     }
   };
 
-  $("#lc-pin").addEventListener("click", async () => {
-    await d.run(session().pinReference());
-    renderLc();
-  });
-  $("#lc-clear").addEventListener("click", async () => {
-    await d.run(session().clearReference());
-    renderLc();
-  });
   $("#lc-compare").addEventListener("click", () => void compare());
   $("#lc-compare-groups").addEventListener("click", async () => {
     await d.run(session().setLcGroups($<HTMLSelectElement>("#lc-group-a").value, $<HTMLSelectElement>("#lc-group-b").value));

@@ -71,7 +71,6 @@ const EMPTY_META: MetaView = {
   stepping: false,
   codeInput: null,
   codeQubits: null,
-  lcPinned: false,
   lcGroups: null,
   lossRun: null,
 };
@@ -197,9 +196,6 @@ export class RemoteSession {
     return this.meta.codeQubits;
   }
   /** The LC tab has a reference pinned. */
-  get lcPinned(): boolean {
-    return this.meta.lcPinned;
-  }
   /** The two groups the LC tab compares, or null (a pinned state, or nothing). */
   get lcGroups(): [string, string] | null {
     return this.meta.lcGroups;
@@ -357,12 +353,6 @@ export class RemoteSession {
   }
   setCodeQubits(qubits: number[] | null, input?: number) {
     return this.change("setCodeQubits", qubits, input);
-  }
-  pinReference() {
-    return this.change("pinReference");
-  }
-  clearReference() {
-    return this.change("clearReference");
   }
   applyLcOperation(oneStep = false) {
     return this.change("applyLcOperation", oneStep);

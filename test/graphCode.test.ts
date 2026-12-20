@@ -60,27 +60,40 @@ describe("graph codes", () => {
 });
 
 describe("LC equivalence", () => {
-  it("finds the local Cliffords after a local complementation", () => {
+  it("finds local Cliffords, then local complementations, from one state to the other", () => {
     const a = pentagon();
-    const b = a.copy();
-    b.localComplementation(2);
+    a.applyVOP(1, "XB");
+    a.applyVOP(3, "YC");
+    const b = pentagon();
+    for (const v of [2, 0, 3]) b.localComplementation(v);
+    b.applyVOP(0, "ZD");
     const cmp = lcCompare(a, b);
     expect(cmp.equivalent).toBe(true);
-    for (const [q, name] of cmp.ops!.entries()) a.applyVOP(q, name);
+    expect(cmp.sequence!.length).toBeLessThanOrEqual(10);
+    for (const [q, name] of cmp.cliffords!.entries()) a.applyVOP(q, name);
+    expect(a.vertexOperators).toEqual(b.vertexOperators);
+    for (const v of cmp.sequence!) a.localComplementation(v);
+    expect(a.edges()).toEqual(b.edges());
     expect(canonicalStabilizers(a.stabilizers)).toEqual(canonicalStabilizers(b.stabilizers));
   });
 
-  it("finds local complementations that give the reference's graph", () => {
-    const a = pentagon();
-    const b = a.copy();
-    for (const v of [2, 0, 3]) b.localComplementation(v);
-    const cmp = lcCompare(a, b);
-    expect(cmp.sequence!.length).toBeLessThanOrEqual(10);
-    const c = a.copy();
-    for (const v of cmp.sequence!) c.localComplementationRewrite(v);
-    expect(c.edges()).toEqual(b.edges());
-    for (const [q, name] of cmp.remaining!.entries()) c.applyVOP(q, name);
-    expect(canonicalStabilizers(c.stabilizers)).toEqual(canonicalStabilizers(b.stabilizers));
+  it("takes the complete graph to a star in one step", () => {
+    const k4 = ClusterState.fromGraph(4, [
+      [0, 1],
+      [0, 2],
+      [0, 3],
+      [1, 2],
+      [1, 3],
+      [2, 3],
+    ]);
+    const star = ClusterState.fromGraph(4, [
+      [0, 2],
+      [1, 2],
+      [2, 3],
+    ]);
+    const cmp = lcCompare(k4, star);
+    expect(cmp.cliffords!.every((c) => c === "IA")).toBe(true);
+    expect(cmp.sequence).toEqual([2]);
   });
 
   it("tells inequivalent states and sizes apart", () => {
@@ -90,7 +103,7 @@ describe("LC equivalence", () => {
       [2, 3],
       [3, 4],
     ]);
-    expect(lcCompare(pentagon(), line)).toEqual({ sameSize: true, equivalent: false, ops: null, sequence: null, remaining: null });
+    expect(lcCompare(pentagon(), line)).toEqual({ sameSize: true, equivalent: false, cliffords: null, sequence: null });
     expect(lcCompare(pentagon(), ClusterState.fromGraph(4, [])).sameSize).toBe(false);
   });
 });
@@ -126,57 +139,47 @@ describe("Session codes and LC", () => {
     expect(s.codeInfo()).toMatchObject({ info: null, error: expect.stringMatching(/entangled/) });
   });
 
-  it("applies the local Cliffords to the reference and logs a replayable VOP line", () => {
-    const s = pentagonSession();
+  it("steps group A into group B: local Cliffords first, then one local complementation at a time", () => {
+    const s = new Session();
+    // A pentagon on 0-4, and on 5-9 the same pentagon after local complementations and a Clifford.
+    s.loadText("ADD_NODE 0 1 2 3 4 5 6 7 8 9\nCZ 0 1 1 2 2 3 3 4 4 0 5 6 6 7 7 8 8 9 9 5\nLC 6\nLC 8\nH 5");
+    const a = s.group([0, 1, 2, 3, 4], "A").id!;
+    const b = s.group([5, 6, 7, 8, 9], "B").id!;
     expect(s.lcCompare()).toBe(null);
     expect(s.applyLcOperation().ok).toBe(false);
-    s.pinReference();
-    s.apply({ kind: "single", gate: "LC" }, [2]);
-    s.apply({ kind: "single", gate: "H" }, [0]);
-    const before = s.lcCompare()!;
-    expect(before.equivalent).toBe(true);
-    const r = s.applyLcOperation();
-    expect(r.ok).toBe(true);
-    expect(s.log.some((l) => /^VOP\[[IXYZ][A-F]\] /.test(l))).toBe(true);
-    expect(s.lcCompare()!.ops!.every((o) => o === "IA")).toBe(true);
-    const replay = ClusterState.fromString(s.log.join("\n"));
-    expect(canonicalStabilizers(replay.stabilizers)).toEqual(canonicalStabilizers(s.state.stabilizers));
-    expect(canonicalStabilizers(s.state.stabilizers)).toEqual(canonicalStabilizers(pentagon().stabilizers));
-    expect(s.clearReference().ok).toBe(true);
-    expect(s.lcCompare()).toBe(null);
-  });
-
-  it("steps to the reference one local complementation at a time", () => {
-    const s = pentagonSession();
-    s.apply({ kind: "single", gate: "LC" }, [1]);
-    s.apply({ kind: "single", gate: "LC" }, [3]);
-    s.pinReference();
-    const target = s.state.copy();
-    s.undo();
-    s.undo();
-    const { sequence } = s.lcCompare()!;
+    s.setLcGroups(a, b);
+    const { sequence, cliffords } = s.lcCompare()!;
     expect(sequence!.length).toBeGreaterThan(0);
+    expect(cliffords!.some((c) => c !== "IA")).toBe(true);
+    // First step: the local Cliffords only.
+    expect(s.applyLcOperation(true).ok).toBe(true);
+    expect(s.lcCompare()!.cliffords!.every((c) => c === "IA")).toBe(true);
+    expect(s.lcCompare()!.sequence).toEqual(sequence);
     let steps = 0;
-    while (s.lcCompare()!.sequence!.length || s.lcCompare()!.remaining!.some((o) => o !== "IA")) {
+    while (s.lcCompare()!.sequence!.length) {
       expect(s.applyLcOperation(true).ok).toBe(true);
-      expect(++steps).toBeLessThanOrEqual(sequence!.length + 1);
+      expect(++steps).toBeLessThanOrEqual(sequence!.length);
     }
-    expect(s.state.edges()).toEqual(target.edges());
-    expect(canonicalStabilizers(s.state.stabilizers)).toEqual(canonicalStabilizers(target.stabilizers));
-    expect(s.log.filter((l) => l.startsWith("LCR ")).length).toBe(sequence!.length);
+    const sub = (qs: number[]) => s.state.subgraph(qs);
+    expect(sub([0, 1, 2, 3, 4]).edges()).toEqual(sub([5, 6, 7, 8, 9]).edges());
+    expect(canonicalStabilizers(sub([0, 1, 2, 3, 4]).stabilizers)).toEqual(canonicalStabilizers(sub([5, 6, 7, 8, 9]).stabilizers));
+    expect(s.log.filter((l) => l.startsWith("LC ")).length).toBe(2 + sequence!.length);
+    expect(s.log.some((l) => /^VOP\[[IXYZ][A-F]\] /.test(l))).toBe(true);
     // The log replays to the same state.
     const replay = ClusterState.fromString(s.log.join("\n"));
     expect(canonicalStabilizers(replay.stabilizers)).toEqual(canonicalStabilizers(s.state.stabilizers));
   });
 
-  it("sends the code input and LC pin in the meta view", () => {
+  it("sends the code input and LC groups in the meta view", () => {
     const h = new SessionHost();
-    h.handle({ id: 1, method: "loadText", args: ["ADD_NODE 0 1 2\nCZ 0 1 1 2 2 0"] });
+    h.handle({ id: 1, method: "loadText", args: ["ADD_NODE 0 1 2 3 4 5\nCZ 0 1 1 2 2 0 3 4 3 5"] });
     const r = h.handle({ id: 2, method: "setCodeInput", args: [1] })!;
     expect(r.meta?.codeInput).toBe(1);
-    expect(h.handle({ id: 3, method: "pinReference", args: [] })!.meta?.lcPinned).toBe(true);
+    const ga = (h.handle({ id: 6, method: "group", args: [[0, 1, 2]] })!.value as { id: string }).id;
+    const gb = (h.handle({ id: 7, method: "group", args: [[3, 4, 5]] })!.value as { id: string }).id;
+    expect(h.handle({ id: 3, method: "setLcGroups", args: [ga, gb] })!.meta?.lcGroups).toEqual([ga, gb]);
     const info = h.handle({ id: 4, method: "codeInfo", args: [] })!.value as { info: { n: number } };
-    expect(info.info.n).toBe(2);
+    expect(info.info.n).toBe(5);
     expect(h.handle({ id: 5, method: "lcCompare", args: [] })!.value).toMatchObject({ equivalent: true });
   });
 });
@@ -241,8 +244,6 @@ describe("VOP command", () => {
     // A group joined to the rest can't be stepped.
     s.apply({ kind: "pair", gate: "CZ" }, [3, 4]);
     expect(s.lcCompare()!.error).toMatch(/edges to other qubits/);
-    expect(s.clearReference().ok).toBe(true);
-    expect(s.lcCompare()).toBe(null);
   });
 });
 

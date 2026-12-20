@@ -117,8 +117,6 @@ export class Session {
   codeQubits: number[] | null = null;
   /** The Loss tab's decoding in progress, or null. Any other edit ends it. */
   private lossRunState: LossRun | null = null;
-  /** The LC tab's reference state, pinned with pinReference. Not an undo step. */
-  lcReference: ClusterState | null = null;
   /**
    * Or two groups (ids) to compare in the LC tab: the graph group A induces
    * against group B's, the i-th qubit of A (by number) matched with the i-th
@@ -569,29 +567,11 @@ export class Session {
     }
   }
 
-  /** Keep a copy of the current state as the LC tab's reference. */
-  pinReference(): Result {
-    this.lcReference?.dispose();
-    this.lcReference = this.state.copy();
-    this.lcGroups = null;
-    return { ok: true, message: `Pinned the current state (${this.state.numNodes} qubits) as the LC reference` };
-  }
-
-  clearReference(): Result {
-    if (!this.lcReference && !this.lcGroups) return { ok: false, message: "No LC reference is pinned" };
-    this.lcReference?.dispose();
-    this.lcReference = null;
-    this.lcGroups = null;
-    return { ok: true, message: "Cleared the LC reference" };
-  }
-
-  /** Compare group `a` with group `b` in the LC tab (instead of a pinned reference). */
+  /** Compare group `a` with group `b` in the LC tab. Not an undo step. */
   setLcGroups(a: string, b: string): Result {
     const name = (id: string) => this.groups.find((g) => g.id === id)?.name;
     if (!name(a) || !name(b)) return { ok: false, message: "Error: no such group" };
     if (a === b) return { ok: false, message: "Pick two different groups" };
-    this.lcReference?.dispose();
-    this.lcReference = null;
     this.lcGroups = [a, b];
     return { ok: true, message: `Comparing group ${name(a)} with group ${name(b)}` };
   }
@@ -601,14 +581,13 @@ export class Session {
   }
 
   /**
-   * The state against the reference, or group A against group B (entries of
-   * `ops` and `remaining` then are for every qubit, identity outside A, and
-   * `sequence` is in the graph's numbers). Null with nothing to compare.
+   * Group A against group B, or null with no groups picked. `cliffords` has
+   * an entry for every qubit (identity outside A) and `sequence` is in the
+   * graph's numbers.
    */
   lcCompare(): (LcComparison & { error?: string }) | null {
-    if (this.lcReference) return lcCompare(this.state, this.lcReference);
     if (!this.lcGroups) return null;
-    const none = { sameSize: false, equivalent: false, ops: null, sequence: null, remaining: null };
+    const none = { sameSize: false, equivalent: false, cliffords: null, sequence: null };
     const [a, b] = this.lcGroups.map((id) => this.groupMembers(id));
     if (!a.length || !b.length) return { ...none, error: "A group to compare is gone or empty." };
     if (a.length !== b.length) return { ...none, error: `The groups have different sizes (${a.length} and ${b.length} qubits).` };
@@ -619,13 +598,10 @@ export class Session {
     const subB = this.state.subgraph(b);
     try {
       const c = lcCompare(subA, subB);
-      const spread = (ops: string[] | null) => {
-        if (!ops) return null;
-        const out = Array<string>(this.state.numNodes).fill("IA");
-        ops.forEach((o, i) => (out[a[i]] = o));
-        return out;
-      };
-      return { ...c, ops: spread(c.ops), remaining: spread(c.remaining), sequence: c.sequence && c.sequence.map((i) => a[i]) };
+      if (!c.cliffords || !c.sequence) return c;
+      const cliffords = Array<string>(this.state.numNodes).fill("IA");
+      c.cliffords.forEach((o, i) => (cliffords[a[i]] = o));
+      return { ...c, cliffords, sequence: c.sequence.map((i) => a[i]) };
     } finally {
       subA.dispose();
       subB.dispose();
@@ -633,45 +609,42 @@ export class Session {
   }
 
   /**
-   * Turn the canvas into the reference: the local complementations of
-   * lc_sequence (keeping the state, logged as LCR lines), so the graph becomes
-   * the reference's, then the local Cliffords left (VOP[name] lines,
-   * identities left out). With `oneStep`, only the next of those: one local
-   * complementation, or the local Cliffords once the graphs agree.
+   * Turn group A into group B: first the local Cliffords that give A's
+   * qubits B's VOPs (logged as VOP[name] lines), then the local
+   * complementations that give A B's edges (LC lines; each changes only the
+   * edges, a local Clifford on the qubit and its neighbours). With `oneStep`,
+   * only the next of those: all the local Cliffords, or one local
+   * complementation.
    */
   applyLcOperation(oneStep = false): Result {
     this.stepping = false;
     const cmp = this.lcCompare();
-    if (!cmp) return { ok: false, message: "Pin an LC reference first" };
-    if (!cmp.equivalent || !cmp.sequence || !cmp.remaining) return { ok: false, message: "The state is not LC-equivalent to the reference" };
-    const sequence = oneStep ? cmp.sequence.slice(0, 1) : cmp.sequence;
-    const cliffords = !oneStep || !cmp.sequence.length;
-    const remaining = cmp.remaining;
+    if (!cmp) return { ok: false, message: "Pick two groups to compare first" };
+    if (cmp.error) return { ok: false, message: cmp.error };
+    if (!cmp.equivalent || !cmp.sequence || !cmp.cliffords) return { ok: false, message: "The groups are not LC-equivalent" };
+    const moved = cmp.cliffords.flatMap((name, q) => (name === "IA" ? [] : [{ q, name }]));
+    const full = cmp.sequence;
+    const sequence = oneStep && moved.length ? [] : oneStep ? full.slice(0, 1) : full;
     return this.transaction(() => {
-      for (const v of sequence) {
-        this.state.localComplementationRewrite(v);
-        this.log.push(`LCR ${v}`);
+      const byName = new Map<string, number[]>();
+      for (const { q, name } of moved) {
+        this.state.applyVOP(q, name);
+        byName.set(name, [...(byName.get(name) ?? []), q]);
       }
-      let count = 0;
-      if (cliffords) {
-        const byName = new Map<string, number[]>();
-        remaining.forEach((name, q) => {
-          if (name === "IA") return;
-          this.state.applyVOP(q, name);
-          byName.set(name, [...(byName.get(name) ?? []), q]);
-        });
-        for (const [name, qs] of byName) this.log.push(`VOP[${name}] ${qs.join(" ")}`);
-        count = [...byName.values()].reduce((a, qs) => a + qs.length, 0);
+      for (const [name, qs] of byName) this.log.push(`VOP[${name}] ${qs.join(" ")}`);
+      for (const v of sequence) {
+        this.state.localComplementation(v);
+        this.log.push(`LC ${v}`);
       }
       const parts = [
+        moved.length ? `local Cliffords on ${moved.length} qubit${moved.length === 1 ? "" : "s"}` : "",
         sequence.length ? `local complementation at ${sequence.join(", ")}` : "",
-        count ? `local Cliffords on ${count} qubit${count === 1 ? "" : "s"}` : "",
       ].filter(Boolean);
-      if (!parts.length) return "Already the reference's state";
-      return `Applied ${parts.join(", then ")}${cliffords ? ": now the reference's graph and state" : ""}`;
+      if (!parts.length) return "Group A already holds group B's state";
+      const done = sequence.length === full.length;
+      return `Applied ${parts.join(", then ")}${done ? ": group A now matches group B" : ""}`;
     });
   }
-
 
   // ------------------------------------------------------------ loss decoding
 

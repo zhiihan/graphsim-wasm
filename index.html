@@ -358,26 +358,21 @@
           </section>
 
           <section class="tab" data-tab="lc" hidden>
-            <p class="hint form-text">Pin the current state as a reference, then change the graph (local complementations, pivots, gates). This tab says whether the two states are still related by a local Clifford on each qubit. Qubit numbers must match: no relabelling is tried.</p>
-            <div class="buttons">
-              <button type="button" class="btn btn-sm btn-outline-primary" id="lc-pin" title="Keep a copy of the current state to compare with">Pin current state</button>
-              <button type="button" class="btn btn-sm btn-outline-primary" id="lc-clear" title="Forget the reference" disabled>Clear reference</button>
-              <button type="button" class="btn btn-sm btn-outline-primary" id="lc-compare" title="Compare now (large states are not compared after every edit)" hidden>Compare</button>
-            </div>
-            <p class="hint form-text">Or compare two graphs drawn side by side: put each in a group (Groups tab) and pick them here. The i-th qubit of A, by number, is matched with the i-th of B, and the steps below turn A into B.</p>
+            <p class="hint form-text">Compare two graphs drawn side by side: put each in a group (Groups tab) and pick them here. The i-th qubit of A, by number, is matched with the i-th of B. The tab says whether they are related by a local Clifford on each qubit, and steps A into B.</p>
             <div class="inline-row">
               <label class="inline">A <select class="form-select form-select-sm inline-select" id="lc-group-a"></select></label>
               <label class="inline">B <select class="form-select form-select-sm inline-select" id="lc-group-b"></select></label>
               <button type="button" class="btn btn-sm btn-outline-primary" id="lc-compare-groups" title="Compare group A with group B" disabled>Compare groups</button>
+              <button type="button" class="btn btn-sm btn-outline-primary" id="lc-compare" title="Compare again (large graphs are not compared after every edit)" hidden>Compare</button>
             </div>
-            <p class="lc-result" id="lc-result">No reference pinned.</p>
+            <p class="lc-result" id="lc-result">Pick two groups and press Compare groups.</p>
             <div id="lc-ops-wrap" hidden>
-              <h3 class="section-title" id="lc-steps-title">From this graph to the reference</h3>
+              <h3 class="section-title">From group A to group B</h3>
               <p class="hint form-text" id="lc-seq-summary"></p>
               <ol class="lc-seq" id="lc-seq"></ol>
               <div class="buttons">
-                <button type="button" class="btn btn-sm btn-outline-primary" id="lc-step" title="Do the next step only: one local complementation (keeping the state), or the local Cliffords once the graphs agree. Each step is an undo step.">Next step</button>
-                <button type="button" class="btn btn-sm btn-outline-primary" id="lc-apply" title="Do every step at once: the local complementations, then the local Cliffords (one undo step, logged as LCR and VOP[name] lines)">Apply all</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="lc-step" title="Do the next step only: the local Cliffords, or one local complementation. Each step is an undo step.">Next step</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="lc-apply" title="Do every step at once: the local Cliffords, then the local complementations (one undo step, logged as VOP[name] and LC lines)">Apply all</button>
               </div>
               <p class="hint form-text" id="lc-ops-summary"></p>
               <div class="table-wrap">

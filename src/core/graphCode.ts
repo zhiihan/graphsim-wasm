@@ -2,7 +2,7 @@
 // GraphSim's GraphCode and lc_operation (WebAssembly). Plain data out, so the
 // worker can send it to the page.
 
-import type { ClusterState } from "./clusterState";
+import { ClusterState } from "./clusterState";
 
 /**
  * The distance search tries every Pauli on up to w qubits, about C(n, w) 3^w
@@ -95,32 +95,55 @@ export interface LcComparison {
   /** Both states have the same number of qubits. */
   sameSize: boolean;
   equivalent: boolean;
-  /** One VOP name per qubit that turns the canvas into the reference, when equivalent. */
-  ops: string[] | null;
   /**
-   * Local complementations, keeping the state, that turn the canvas's graph
-   * into the reference's, when equivalent. After them, `remaining` are the
-   * local Cliffords left (one VOP name per qubit).
+   * When equivalent, the steps from the first state to the second: first a
+   * local Clifford on each qubit (one VOP name per qubit, "IA" for none), so
+   * the VOPs match the second state's; then local complementations at
+   * `sequence`, which change only the edges (each is a local Clifford on the
+   * qubit and its neighbours), so the graph matches too.
    */
+  cliffords: string[] | null;
   sequence: number[] | null;
-  remaining: string[] | null;
 }
 
-/** Whether `state` is LC-equivalent to `reference` (labels kept), and by which local Cliffords. */
+/**
+ * The 24 vertex operators by name, and their products: products.get(`b|a`)
+ * is b after a. Worked out once, on one-qubit states (a lone qubit's VOP is
+ * just multiplied).
+ */
+let table: { names: string[]; products: Map<string, string> } | null = null;
+function vopTable() {
+  if (table) return table;
+  const vopAfter = (ops: (string | number)[]) => {
+    const s = ClusterState.fromGraph(1, []);
+    try {
+      for (const op of ops) s.applyVOP(0, op);
+      return s.vertexOperators[0];
+    } finally {
+      s.dispose();
+    }
+  };
+  const names = Array.from({ length: 24 }, (_, i) => vopAfter([i]));
+  const products = new Map<string, string>();
+  for (const x of names) for (const y of names) products.set(`${y}|${x}`, vopAfter([x, y]));
+  table = { names, products };
+  return table;
+}
+
+/** The vertex operator c with c after `from` equal to `to`. */
+export function vopBetween(from: string, to: string): string {
+  const { names, products } = vopTable();
+  const c = names.find((n) => products.get(`${n}|${from}`) === to);
+  if (!c) throw new Error(`No vertex operator takes ${from} to ${to}`);
+  return c;
+}
+
+/** Whether `state` is LC-equivalent to `reference` (labels kept), and the steps from one to the other. */
 export function lcCompare(state: ClusterState, reference: ClusterState): LcComparison {
   const sameSize = state.numNodes === reference.numNodes;
-  const ops = sameSize ? state.lcOperation(reference) : null;
-  if (!ops) return { sameSize, equivalent: false, ops: null, sequence: null, remaining: null };
-  const sequence = state.lcSequence(reference) ?? [];
-  let remaining = ops;
-  if (sequence.length) {
-    const work = state.copy();
-    try {
-      for (const v of sequence) work.localComplementationRewrite(v);
-      remaining = work.lcOperation(reference) ?? ops;
-    } finally {
-      work.dispose();
-    }
-  }
-  return { sameSize, equivalent: true, ops, sequence, remaining };
+  const sequence = sameSize ? state.lcSequence(reference) : null;
+  if (!sequence) return { sameSize, equivalent: false, cliffords: null, sequence: null };
+  const want = reference.vertexOperators;
+  const cliffords = state.vertexOperators.map((v, q) => vopBetween(v, want[q]));
+  return { sameSize, equivalent: true, cliffords, sequence };
 }
