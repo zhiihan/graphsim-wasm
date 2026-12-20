@@ -201,16 +201,16 @@ export class ClusterState {
    * Definition III.1): every VOP is one of IA, ZA, YB, XB, YC, XC, and no edge
    * joins two qubits with an H (YC or XC). Same state, new graph and VOPs.
    */
-  reduce(): void {
-    this.reg.reduce();
+  toReducedForm(): void {
+    this.replace(this.reg.reduced_form()!);
   }
 
   /**
    * Rewrite into canonical form (Definition III.2): reduced, and every
    * neighbor of a qubit with an H has a higher index. Unique for each state.
    */
-  canonicalize(): void {
-    this.reg.canonicalize();
+  toCanonicalForm(): void {
+    this.replace(this.reg.canonical_form()!);
   }
 
   get isReduced(): boolean {
@@ -400,10 +400,10 @@ export class ClusterState {
           for (const q of qubits) s.localComplementationRewrite(q);
           break;
         case "REDUCED_FORM":
-          s.reduce();
+          s.toReducedForm();
           break;
         case "CANONICAL_FORM":
-          s.canonicalize();
+          s.toCanonicalForm();
           break;
         case "CZ":
         case "CX":

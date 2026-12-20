@@ -568,8 +568,8 @@ export class Session {
     const already = form === "reduced" ? s.isReduced : s.isCanonical;
     if (already) return { ok: true, message: `Already in ${form} form` };
     return this.transaction(() => {
-      if (form === "reduced") s.reduce();
-      else s.canonicalize();
+      if (form === "reduced") s.toReducedForm();
+      else s.toCanonicalForm();
       this.log.push(form === "reduced" ? "REDUCED_FORM" : "CANONICAL_FORM");
       return `Rewrote the graph in ${form} form (same state)`;
     });
