@@ -5,7 +5,7 @@
 // the page's side.
 
 import { DrawingTooLargeError, stabilizerGraph, type StabilizerGraph } from "../core/stabilizerGraph";
-import { Session } from "./session";
+import { Session, type LossRunView } from "./session";
 import { sessionJSON, type Position } from "./sessionData";
 import type { QubitGroup } from "./qubitGroups";
 import type { QubitStyle } from "./qubitStyles";
@@ -54,6 +54,8 @@ export interface MetaView {
   codeInput: number | null;
   /** The LC tab has a reference state pinned. */
   lcPinned: boolean;
+  /** The Loss tab's decoding in progress, or null. */
+  lossRun: LossRunView | null;
 }
 
 export interface Request {
@@ -73,7 +75,7 @@ export interface Response {
 }
 
 /** Methods that may change the quantum state, so the page needs a new StateView. */
-const STATE_METHODS = ["apply", "undo", "redo", "loadText", "loadJSON", "importJSON", "reset", "circuitStep", "applyLcOperation"] as const;
+const STATE_METHODS = ["apply", "undo", "redo", "loadText", "loadJSON", "importJSON", "reset", "circuitStep", "applyLcOperation", "lossStep", "lossReplay"] as const;
 /** Methods that change only the drawing's extras. */
 const META_METHODS = [
   "assignStyle",
@@ -89,6 +91,8 @@ const META_METHODS = [
   "setCodeInput",
   "pinReference",
   "clearReference",
+  "lossStart",
+  "lossStop",
 ] as const;
 
 export type StateMethod = (typeof STATE_METHODS)[number];
@@ -152,6 +156,14 @@ export class SessionHost {
         return { value: this.session.encoderCircuit() };
       case "lcCompare":
         return { value: this.session.lcCompare() };
+      case "lossAnalyze": {
+        const [basis, transmission, shots, seed] = args as Parameters<Session["lossAnalyze"]>;
+        return { value: this.session.lossAnalyze(basis, transmission, shots, seed) };
+      }
+      case "lossTree": {
+        const [basis, transmission, prefixes] = args as Parameters<Session["lossTree"]>;
+        return { value: this.session.lossTree(basis, transmission, prefixes) };
+      }
       case "restore": {
         // A fresh session holding a copy of the page's drawing, with no undo
         // history (after the previous worker was stopped mid-operation).
@@ -215,6 +227,7 @@ export class SessionHost {
       stepping: s.stepping,
       codeInput: s.codeInput,
       lcPinned: s.lcReference !== null,
+      lossRun: s.lossRun,
     };
   }
 }

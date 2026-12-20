@@ -11,6 +11,7 @@ import type { GraphView } from "./graphView";
 import { CLIFFORD_ALIASES, CLIFFORDS } from "../core/clifford";
 import { LC_AUTO_LIMIT, support, type CodeInfo, type LcComparison } from "../core/graphCode";
 import { textColorOn } from "./palette";
+import type { LossMarks } from "./lossTab";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -25,9 +26,13 @@ export interface CodeTabsDeps {
   /** Load a Stim circuit into the Circuit tab (replaces the graph). */
   openCircuit: (text: string) => Promise<void>;
   openPanel: (tab: string) => void;
+  /** Marks from the Loss tab, which win over the Code tab's highlight while it has some. */
+  lossMarks: () => LossMarks | null;
 }
 
 export interface CodeTabs {
+  /** Set the marks the graph draws (call before view.render). */
+  applyMarks(): void;
   /**
    * Call before every redraw: sets the code marks the graph draws, and
    * refreshes whichever of the two tabs is open (the Code tab redraws the
@@ -54,6 +59,8 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
 
   const applyMarks = () => {
     const s = session();
+    const loss = d.lossMarks();
+    if (loss) return view.setMarks(s.codeInput, loss.paulis, loss.lost);
     const paulis = highlighted && info ? support(highlighted.pauli, info.qubits) : new Map();
     view.setMarks(s.codeInput, paulis);
   };
@@ -253,6 +260,7 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
   };
 
   return {
+    applyMarks,
     render() {
       // The input ring shows in every tab; a highlighted operator only while the Code tab is open.
       if (!d.tabOpen("code") && highlighted) {

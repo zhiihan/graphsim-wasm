@@ -192,10 +192,11 @@ export const NOISE_COLORS = { error: "#f59e0b", lost: "#9ca3af" } as const;
 
 /**
  * The Pauli each qubit of a highlighted operator carries (Code and Loss tabs),
- * drawn as a halo: X red and Z green after the ZX spider colours, Y blue.
+ * drawn as a halo: X red and Z green after the ZX spider colours, Y blue, and
+ * purple (T) for the target of an arbitrary-basis measurement.
  * Fixed in every theme, like NOISE_COLORS.
  */
-export const PAULI_COLORS = { X: "#dc2626", Y: "#2563eb", Z: "#16a34a" } as const;
+export const PAULI_COLORS = { X: "#dc2626", Y: "#2563eb", Z: "#16a34a", T: "#9333ea" } as const;
 
 export interface Preset {
   name: string;

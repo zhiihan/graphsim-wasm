@@ -942,3 +942,79 @@ details.clifford summary {
   text-align: center;
   font-family: var(--bs-font-monospace);
 }
+
+/* Loss tab */
+.loss-plot svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.loss-status {
+  font-size: 0.875rem;
+}
+
+.loss-status.success {
+  color: var(--bs-success-text-emphasis);
+}
+
+.loss-status.failure {
+  color: var(--bs-danger-text-emphasis);
+}
+
+.loss-tree {
+  font-size: 0.8rem;
+}
+
+.loss-tree ul {
+  list-style: none;
+  margin: 0;
+  padding-left: 1.1em;
+  border-left: 1px dotted var(--bs-border-color);
+}
+
+.loss-tree > ul {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.loss-tree .node {
+  display: inline-flex;
+  gap: 0.3em;
+  align-items: baseline;
+  padding: 0 0.25rem;
+  border-radius: var(--bs-border-radius-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.loss-tree .node:hover {
+  background: var(--bs-tertiary-bg);
+}
+
+.loss-tree .node.current {
+  background: rgba(var(--bs-primary-rgb), 0.15);
+  color: var(--bs-emphasis-color);
+  font-weight: 600;
+}
+
+.loss-tree .branch {
+  color: var(--bs-tertiary-color);
+}
+
+.loss-tree .toggle {
+  width: 1em;
+  color: var(--bs-secondary-color);
+}
+
+.loss-tree .ok {
+  color: var(--bs-success-text-emphasis);
+}
+
+.loss-tree .fail {
+  color: var(--bs-danger-text-emphasis);
+}
+
+.pauli-key.pauli-T {
+  background: #9333ea;
+}

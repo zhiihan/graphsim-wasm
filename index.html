@@ -139,6 +139,7 @@
               <button type="button" class="nav-link" role="tab" data-tab="groups" title="Groups of qubits that move together" aria-selected="false">Groups</button>
               <button type="button" class="nav-link" role="tab" data-tab="circuit" title="The imported Stim circuit, gate by gate" aria-selected="false">Circuit</button>
               <button type="button" class="nav-link" role="tab" data-tab="code" title="The graph as an [[n, 1, d]] code: pick an input qubit" aria-selected="false">Code</button>
+              <button type="button" class="nav-link" role="tab" data-tab="loss" title="Measure the code's logical qubit when qubits can be lost" aria-selected="false">Loss</button>
               <button type="button" class="nav-link" role="tab" data-tab="lc" title="Compare the graph with a pinned reference up to local Cliffords" aria-selected="false">LC</button>
             </nav>
             <button type="button" id="close-panel" class="btn-close" aria-label="Close the side panel" title="Close (Ctrl+Shift+P)"></button>
@@ -275,6 +276,65 @@
               <div id="code-logicals" class="code-ops font-monospace"></div>
               <h3 class="section-title">Stabilizer generators</h3>
               <div id="code-stabilizers" class="code-ops font-monospace"></div>
+            </div>
+          </section>
+
+          <section class="tab" data-tab="loss" hidden>
+            <p class="hint form-text">Loss-tolerant measurement of the code's logical qubit: the decoder picks each next qubit and basis from which earlier ones were lost (Bell, Pettersson and Paesani, <a href="https://doi.org/10.1103/PRXQuantum.4.020328" target="_blank" rel="noopener">PRX Quantum 4, 020328</a>). It uses GraphSim's <code>LossDecoder</code> with method <code>register</code>.</p>
+            <p class="form-text text-danger" id="loss-no-code">Set a code input first (Code tab).</p>
+            <div id="loss-body" hidden>
+              <div class="inline-row">
+                <label class="inline">Basis
+                  <select class="form-select form-select-sm" id="loss-basis" title="The logical measurement: a Pauli, or any basis (the arbitrary-basis decoder)">
+                    <option value="X">X</option>
+                    <option value="Y">Y</option>
+                    <option value="Z" selected>Z</option>
+                    <option value="arbitrary">Arbitrary</option>
+                  </select>
+                </label>
+                <label class="inline">Transmission η
+                  <input type="number" class="form-control form-control-sm" id="loss-eta" min="0" max="1" step="0.01" value="0.8" title="The probability that each qubit is there (1 − loss)" />
+                </label>
+              </div>
+              <input type="range" class="form-range" id="loss-eta-range" min="0" max="1" step="0.01" value="0.8" aria-label="Transmission" />
+              <p class="hint form-text" id="loss-overrides"></p>
+
+              <h3 class="section-title">Analysis</h3>
+              <div class="inline-row">
+                <label class="inline">Shots per point
+                  <select class="form-select form-select-sm" id="loss-shots">
+                    <option value="500">500</option>
+                    <option value="2000" selected>2,000</option>
+                    <option value="10000">10,000</option>
+                  </select>
+                </label>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="loss-analyze" title="Estimate the success probability by Monte Carlo at 20 transmissions, and the loss distance">Analyze</button>
+              </div>
+              <div id="loss-analysis" hidden>
+                <div id="loss-plot" class="loss-plot"></div>
+                <p class="hint form-text" id="loss-summary"></p>
+              </div>
+
+              <h3 class="section-title">Step through a decoding</h3>
+              <p class="hint form-text" id="loss-run-hint">The decoder asks for one qubit at a time. Say whether it was there (it is then measured) or lost. Lost qubits are greyed out.</p>
+              <div class="buttons">
+                <button type="button" class="btn btn-sm btn-outline-primary" id="loss-start" title="Start a decoding on the graph as it is now">Start</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="loss-there" title="The qubit was there: measure it (T)" disabled>There</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="loss-lost" title="The qubit was lost (L)" disabled>Lost</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="loss-random" title="Draw there or lost at the transmission η" disabled>Random</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="loss-to-end" title="Draw every remaining attempt at η, or take the losses from the circuit shot" disabled>To the end</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="loss-stop" title="Stop stepping (the graph stays as it is)" disabled>Stop</button>
+              </div>
+              <div class="form-check" id="loss-shot-row" hidden><input class="form-check-input" type="checkbox" id="loss-use-shot" /><label class="form-check-label" for="loss-use-shot" title="Random steps take the circuit shot's lost qubits (HERALDED_ERASE) instead of drawing at η">Use the circuit shot's losses</label></div>
+              <p class="loss-status" id="loss-status"></p>
+
+              <h3 class="section-title">Decision tree</h3>
+              <p class="hint form-text">Each node is the next attempt; its branches are <em>there</em> and <em>lost</em>. Click ▸ to open a node, or a node to replay that branch on the graph (during a decoding).</p>
+              <div class="buttons">
+                <button type="button" class="btn btn-sm btn-outline-primary" id="loss-tree-expand" title="Open every node (codes of up to 10 qubits)">Expand all</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="loss-tree-collapse" title="Close every node">Collapse</button>
+              </div>
+              <div id="loss-tree" class="loss-tree font-monospace"></div>
             </div>
           </section>
 

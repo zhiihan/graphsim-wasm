@@ -9,6 +9,8 @@
 import type { StabilizerGraph } from "../core/stabilizerGraph";
 import type { ShotNoise, SteppedCircuit } from "../core/stimCircuit";
 import type { CodeInfo, LcComparison } from "../core/graphCode";
+import type { LossAnalysis, LossBasis, LossDecoding } from "../core/lossDecoding";
+import type { LossRunView } from "./session";
 import type { QubitGroup } from "./qubitGroups";
 import type { QubitStyle } from "./qubitStyles";
 import { edgesOf, pythonScript, sessionJSON, type Operation, type Position, type Result } from "./sessionData";
@@ -69,6 +71,7 @@ const EMPTY_META: MetaView = {
   stepping: false,
   codeInput: null,
   lcPinned: false,
+  lossRun: null,
 };
 
 interface Pending {
@@ -190,6 +193,23 @@ export class RemoteSession {
   /** The LC tab has a reference pinned. */
   get lcPinned(): boolean {
     return this.meta.lcPinned;
+  }
+  /** The Loss tab's decoding in progress, or null. */
+  get lossRun(): LossRunView | null {
+    return this.meta.lossRun;
+  }
+
+  /** Monte Carlo loss analysis of the code (blocking, so it can be cancelled). */
+  async lossAnalyze(basis: LossBasis, transmission: number[], shots: number, seed: number): Promise<LossAnalysis> {
+    const r = await this.send("lossAnalyze", [basis, transmission, shots, seed], true);
+    if (r.error) throw new Error(r.error);
+    return r.value as LossAnalysis;
+  }
+  /** Decodings for decision-tree nodes, one per prefix of outcomes. */
+  async lossTree(basis: LossBasis, transmission: number[] | null, prefixes: boolean[][]): Promise<LossDecoding[]> {
+    const r = await this.send("lossTree", [basis, transmission, prefixes], false);
+    if (r.error) throw new Error(r.error);
+    return r.value as LossDecoding[];
   }
 
   /**
@@ -330,6 +350,18 @@ export class RemoteSession {
   }
   applyLcOperation() {
     return this.change("applyLcOperation");
+  }
+  lossStart(basis: LossBasis, transmission: number[] | null) {
+    return this.change("lossStart", basis, transmission);
+  }
+  lossStop() {
+    return this.change("lossStop");
+  }
+  lossStep(there: boolean) {
+    return this.change("lossStep", there);
+  }
+  lossReplay(outcomes: boolean[]) {
+    return this.change("lossReplay", outcomes);
   }
 
   /**
