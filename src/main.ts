@@ -26,6 +26,7 @@ import type { LayoutName } from "./app/layouts";
 import { GRAPHSIM_DOCS, versionRows, versionText } from "./app/version";
 import { initTooltips } from "./app/tooltips";
 import { setupCodeTabs, type CodeTabs } from "./app/codeTabs";
+import { setupLossTab, type LossTab } from "./app/lossTab";
 import { STIM_EXAMPLES, layerEnds, type ShotNoise, type SteppedCircuit, type StepNoise } from "./core/stimData";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -129,6 +130,7 @@ async function main() {
   let renderCircuit = () => {};
   // Filled in with the Code and LC tabs below.
   let codeTabs: CodeTabs | null = null;
+  let lossTab: LossTab | null = null;
 
   // Filled in with the Notation tab controls below.
   let switchToVopMode = (_reason: string) => {};
@@ -139,6 +141,7 @@ async function main() {
     if (view.nodeStyle === "stabilizer" && session.drawingTooLarge) return switchToVopMode(session.drawingError ?? "");
     menu.close();
     checkCircuit();
+    lossTab?.render();
     codeTabs?.render();
     view.render(keep);
     renderStyles();
@@ -292,6 +295,7 @@ async function main() {
     savePanel();
     renderStateTable();
     if (open && codeTabs) {
+      lossTab?.render();
       codeTabs.render();
       view.render(view.selectedQubits);
     }
@@ -307,6 +311,7 @@ async function main() {
     renderStateTable();
     renderCircuit();
     if (codeTabs) {
+      lossTab?.render();
       codeTabs.render();
       view.render(view.selectedQubits);
     }
@@ -919,6 +924,20 @@ async function main() {
         { kind: "separator" },
         { kind: "submenu", label: "Group", items: [...groupMenu(qs), { kind: "separator" }, { label: "Edit groups…", run: () => openPanel("groups") }] },
         { kind: "separator" },
+        ...(session.codeInput !== null && !qs.includes(session.codeInput)
+          ? [
+              {
+                kind: "input",
+                label: "Transmission η",
+                value: "",
+                placeholder: "0 to 1, empty for the tab's",
+                hint: "Enter to apply · for the Loss tab",
+                submit: (text: string) => {
+                  lossTab?.setTransmission(qs, text);
+                },
+              } as MenuItem,
+            ]
+          : []),
         session.codeInput !== null && qs.length === 1 && qs[0] === session.codeInput
           ? { label: "Clear code input", run: () => codeTabs?.setInput(null) }
           : {
@@ -1361,12 +1380,25 @@ async function main() {
     goToStep(0, "import");
   };
 
+  const tabOpen = (name: string) => !$("#panel").hidden && !$(`#panel .tab[data-tab="${name}"]`).hidden;
+  lossTab = setupLossTab({
+    session: () => session,
+    run: (r) => run(r),
+    show,
+    tabOpen,
+    circuitLost: () => (shown && shotNoise?.lost.length ? shotNoise.lost : null),
+    redraw: () => {
+      codeTabs?.applyMarks();
+      view.render(view.selectedQubits);
+    },
+  });
   codeTabs = setupCodeTabs({
+    lossMarks: () => lossTab?.marks() ?? null,
     session: () => session,
     view,
     run: (r) => run(r),
     show,
-    tabOpen: (name) => !$("#panel").hidden && !$(`#panel .tab[data-tab="${name}"]`).hidden,
+    tabOpen,
     openCircuit: importStim,
     openPanel,
   });

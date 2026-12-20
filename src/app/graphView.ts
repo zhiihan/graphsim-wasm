@@ -50,6 +50,9 @@ const GROUPS = "node:parent";
 /** Space between a group's box and its qubits. */
 const GROUP_PAD = 14;
 /** Cytoscape id of a group's box: not a number, so it can't be taken for a qubit. */
+/** A halo on a qubit: a Pauli, or T for the target of an arbitrary-basis measurement. */
+export type PauliMark = "X" | "Y" | "Z" | "T";
+
 const groupNodeId = (id: string) => `group:${id}`;
 
 /** An element as render wants it; see GraphView.syncElements. */
@@ -131,7 +134,7 @@ export class GraphView {
    * Code marks: the code's input vertex, with a double border in the selection colour, and
    * a highlighted Pauli operator, a halo per qubit in PAULI_COLORS.
    */
-  private marks: { input: number | null; paulis: Map<number, "X" | "Y" | "Z"> } = { input: null, paulis: new Map() };
+  private marks: { input: number | null; paulis: Map<number, PauliMark>; lost: Set<number> } = { input: null, paulis: new Map(), lost: new Set() };
   /** Whether loops and signs are written as phases. */
   get phases(): boolean {
     return this.zxColors || this.showPhases;
@@ -555,7 +558,7 @@ export class GraphView {
         // An underlay draws a halo behind the node, clear of the border the selection uses.
         style: { "underlay-color": NOISE_COLORS.error, "underlay-padding": 5, "underlay-opacity": 0.85, "underlay-shape": "ellipse" },
       },
-      ...(["X", "Y", "Z"] as const).map((p) => ({
+      ...(["X", "Y", "Z", "T"] as const).map((p) => ({
         selector: `${QUBITS}.pauli-${p}`,
         style: { "underlay-color": PAULI_COLORS[p], "underlay-padding": 6, "underlay-opacity": 0.55, "underlay-shape": "ellipse" } as cytoscape.Css.Node,
       })),
@@ -751,8 +754,8 @@ export class GraphView {
   }
 
   /** Mark the code's input and a Pauli operator to highlight (see `marks`). Takes effect at the next render. */
-  setMarks(input: number | null, paulis: Map<number, "X" | "Y" | "Z"> = new Map()) {
-    this.marks = { input, paulis };
+  setMarks(input: number | null, paulis: Map<number, PauliMark> = new Map(), lost: Set<number> = new Set()) {
+    this.marks = { input, paulis, lost };
   }
 
   /** Mark lost qubits and the Pauli frame of a circuit shot (null clears). Takes effect at the next render. */
@@ -808,7 +811,7 @@ export class GraphView {
       classes: [
         d.hollow === undefined ? "" : "stabilizer",
         this.labelsHidden ? "nolabel" : "",
-        this.noise?.lost.has(i) ? "lost" : "",
+        this.noise?.lost.has(i) || this.marks.lost.has(i) ? "lost" : "",
         (this.noise?.frame[i] ?? "I") !== "I" ? "noisy" : "",
         this.marks.input === i ? "code-input" : "",
         this.marks.paulis.has(i) ? `pauli-${this.marks.paulis.get(i)}` : "",

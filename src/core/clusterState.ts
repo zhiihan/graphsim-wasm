@@ -200,12 +200,17 @@ export class ClusterState {
    * the other qubits.
    */
   withCode<T>(inputs: number[], f: (code: GraphCode) => T): T {
-    const code = new (graphsim().GraphCode)(this.reg, inputs);
+    const code = this.newCode(inputs);
     try {
       return f(code);
     } finally {
       code.delete();
     }
+  }
+
+  /** A new GraphCode of this state with the given inputs, for the caller to delete(). */
+  newCode(inputs: number[]): GraphCode {
+    return new (graphsim().GraphCode)(this.reg, inputs);
   }
 
   /** Local complementation: changes the state. */

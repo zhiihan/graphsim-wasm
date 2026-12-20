@@ -94,6 +94,22 @@ and Python and will be deprecated.
   logical* highlights a least-weight logical operator, and *Open encoder
   circuit* steps through the encoder in the Circuit tab. The input has a
   double border, and the Python snippet builds the code too.
+- **Loss decoding** (Loss tab), for the code set in the Code tab: GraphSim's
+  `LossDecoder` (method `register`) measures the logical X, Y, Z or an
+  arbitrary basis while qubits can be lost (Bell, Pettersson and Paesani,
+  [PRX Quantum 4, 020328](https://doi.org/10.1103/PRXQuantum.4.020328)).
+  *Analyze* estimates the success probability by Monte Carlo at 20
+  transmissions and plots it against a bare qubit, with the break-even point,
+  the success at the tab's transmission η and the decoder's loss distance.
+  Right-click qubits to give them their own transmission. *Start* steps
+  through a decoding on the graph: the next attempt has a halo in its basis's
+  colour, *There* measures it (an undo step), *Lost* greys it out, *Random* and
+  *To the end* draw at η or take a circuit shot's `HERALDED_ERASE` losses. On
+  success the logical operator (or the arbitrary-basis strategy and its
+  target) is highlighted with the logical value; afterwards the input is in the
+  matching eigenstate. The decision tree opens node by node (*Expand all* up
+  to 10 code qubits), and clicking a node during a decoding replays that
+  branch from the start.
 - **LC equivalence** (LC tab): *Pin current state* keeps a reference, and the
   tab then says after every edit whether the graph is still LC-equivalent to it
   (Bouchet's test, qubit numbers kept), with the local Clifford for each qubit
@@ -171,7 +187,9 @@ works from a sub-folder. Pushes to `main` deploy it to GitHub Pages.
 | `src/core/stabilizerGraph.ts` | Turns a state into an Elliott–Eastin–Caves stabilizer graph |
 | `src/core/zxExport.ts` | The stabilizer graph as a ZX diagram: PyZX JSON and TikZ |
 | `src/core/graphCode.ts` | Graph codes (`GraphCode`) and LC equivalence (`lc_operation`) as plain data |
+| `src/core/lossDecoding.ts` | `LossDecoder` wrapper: decodings, Monte Carlo analysis, break-even |
 | `src/app/codeTabs.ts` | The Code and LC tabs |
+| `src/app/lossTab.ts` | The Loss tab: plot, stepping through a decoding, decision tree |
 | `src/app/session.ts` | Editing session: state, positions, qubit styles, labels and groups, move log, undo/redo (no DOM) |
 | `src/app/session.worker.ts`, `sessionHost.ts` | Web Worker that owns the `Session` and the WebAssembly simulator, so long operations on large graphs don't freeze the page |
 | `src/app/remoteSession.ts` | The page's side: a synchronous copy of the worker's state for drawing, async operations, busy state and Cancel |

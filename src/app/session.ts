@@ -22,6 +22,7 @@ import {
 import { DECORATIONS, stabilizerGraph } from "../core/stabilizerGraph";
 import { runSteps, stepCircuit, type ShotNoise, type SteppedCircuit } from "../core/stimCircuit";
 import { codeInfo, encoderCircuit, lcCompare, type CodeInfo, type LcComparison } from "../core/graphCode";
+import { analyze, Decoder, type LossAnalysis, type LossBasis, type LossDecoding } from "../core/lossDecoding";
 import { SPACING } from "./layouts";
 import { csvTable, pythonScript, sessionJSON, type Operation, type Position, type Result } from "./sessionData";
 
@@ -41,6 +42,30 @@ interface Snapshot {
   groupOf: (string | null)[];
   log: string[];
   codeInput: number | null;
+}
+
+/** A decoding being stepped through on the graph (the Loss tab). */
+interface LossRun {
+  decoder: Decoder;
+  /** The state when the run started, for replaying a branch. */
+  start: ClusterState;
+  /** Whether each attempt's qubit was there. */
+  outcomes: boolean[];
+  /** The result bit of each successful Pauli measurement (-1 for an arbitrary-basis target). */
+  results: number[];
+}
+
+/** A loss run as the page sees it. */
+export interface LossRunView {
+  basis: LossBasis;
+  /** The code qubits, in the decoder's column order. */
+  qubits: number[];
+  transmission: number[] | null;
+  outcomes: boolean[];
+  results: number[];
+  decoding: LossDecoding;
+  /** Pauli bases, after success: the logical measurement's value as a bit (0 for +1). */
+  logicalOutcome: number | null;
 }
 
 /** What can be read back from a JSON export besides the state. */
@@ -83,6 +108,8 @@ export class Session {
   log: string[];
   /** The input vertex (progenitor qubit) of the graph code the Code tab reads, or null. */
   codeInput: number | null = null;
+  /** The Loss tab's decoding in progress, or null. Any other edit ends it. */
+  private lossRunState: LossRun | null = null;
   /** The LC tab's reference state, pinned with pinReference. Not an undo step. */
   lcReference: ClusterState | null = null;
   /**
@@ -166,6 +193,7 @@ export class Session {
 
   undo(): Result {
     this.stepping = false;
+    this.endLossRun();
     const s = this.undoStack.pop();
     if (!s) return { ok: false, message: "Nothing to undo" };
     this.redoStack.push(this.snapshot());
@@ -175,6 +203,7 @@ export class Session {
 
   redo(): Result {
     this.stepping = false;
+    this.endLossRun();
     const s = this.redoStack.pop();
     if (!s) return { ok: false, message: "Nothing to redo" };
     this.undoStack.push(this.snapshot());
@@ -207,6 +236,7 @@ export class Session {
   /** Replace everything with a new state (undoable). */
   load(state: ClusterState, extras: Extras = {}, log?: string[], message = "Loaded graph"): Result {
     this.stepping = false;
+    this.endLossRun();
     return this.transaction(() => {
       this.state.dispose();
       this.state = state;
@@ -255,6 +285,7 @@ export class Session {
     seed: number,
     mode: "show" | "resume" | "import",
   ): Result & { measurements?: number[]; shot?: ShotNoise } {
+    this.endLossRun();
     let circuit: SteppedCircuit;
     let shot: ReturnType<typeof runSteps>;
     try {
@@ -313,6 +344,7 @@ export class Session {
    */
   importJSON(text: string, name = "Imported"): Result {
     this.stepping = false;
+    this.endLossRun();
     let other: ClusterState;
     let extras: Extras;
     try {
@@ -425,6 +457,7 @@ export class Session {
     if (qubit !== null && (!Number.isInteger(qubit) || qubit < 0 || qubit >= this.state.numNodes))
       return { ok: false, message: "Error: selection is out of date" };
     if (qubit === this.codeInput) return { ok: false, message: qubit === null ? "No code input is set" : `Qubit ${qubit} is already the input` };
+    this.endLossRun();
     return this.transaction(() => {
       this.codeInput = qubit;
       return qubit === null ? "Cleared the code input" : `Qubit ${qubit} is the code's input`;
@@ -473,6 +506,7 @@ export class Session {
    */
   applyLcOperation(): Result {
     this.stepping = false;
+    this.endLossRun();
     const cmp = this.lcCompare();
     if (!cmp) return { ok: false, message: "Pin an LC reference first" };
     if (!cmp.ops) return { ok: false, message: "The state is not LC-equivalent to the reference" };
@@ -488,6 +522,154 @@ export class Session {
       const count = [...byName.values()].reduce((a, qs) => a + qs.length, 0);
       return count ? `Applied local Cliffords to ${count} qubit${count === 1 ? "" : "s"}: now the reference's state` : "Already the reference's state";
     });
+  }
+
+  // ------------------------------------------------------------ loss decoding
+
+  private endLossRun() {
+    if (!this.lossRunState) return;
+    this.lossRunState.decoder.dispose();
+    this.lossRunState.start.dispose();
+    this.lossRunState = null;
+  }
+
+  private decoderFor(basis: LossBasis, transmission: number[] | null): Decoder {
+    if (this.codeInput === null) throw new Error("Set a code input first (Code tab)");
+    return Decoder.create(this.state, this.codeInput, basis, transmission);
+  }
+
+  /**
+   * Monte Carlo analysis of the code's loss tolerance (see lossDecoding.analyze).
+   * `transmission` has one value per code qubit.
+   */
+  lossAnalyze(basis: LossBasis, transmission: number[], shots: number, seed: number): LossAnalysis {
+    if (this.codeInput === null) throw new Error("Set a code input first (Code tab)");
+    return analyze(this.state, this.codeInput, basis, transmission, shots, seed);
+  }
+
+  /** The decoding in progress, as plain data, or null. */
+  get lossRun(): LossRunView | null {
+    const r = this.lossRunState;
+    if (!r) return null;
+    const decoding = r.decoder.decode(r.outcomes);
+    const pauli = r.decoder.basis !== "arbitrary";
+    return {
+      basis: r.decoder.basis,
+      qubits: r.decoder.qubits,
+      transmission: r.decoder.transmission,
+      outcomes: [...r.outcomes],
+      results: [...r.results],
+      decoding,
+      logicalOutcome: pauli && decoding.finished && decoding.success ? r.decoder.logicalOutcome(r.outcomes, r.results.filter((b) => b >= 0)) : null,
+    };
+  }
+
+  /**
+   * Start stepping through a decoding on the graph: the decoder is built from
+   * the code as it is now, and kept while the qubits are measured.
+   */
+  lossStart(basis: LossBasis, transmission: number[] | null = null): Result {
+    this.stepping = false;
+    this.endLossRun();
+    try {
+      const decoder = this.decoderFor(basis, transmission);
+      this.lossRunState = { decoder, start: this.state.copy(), outcomes: [], results: [] };
+    } catch (e) {
+      return { ok: false, message: `Error: ${e instanceof Error ? e.message : String(e)}` };
+    }
+    const next = this.lossRun!.decoding.next;
+    return { ok: true, message: next ? `Decoding started: measure qubit ${next.qubit} in ${next.basis}` : "Decoding started" };
+  }
+
+  /** Stop stepping. */
+  lossStop(): Result {
+    if (!this.lossRunState) return { ok: false, message: "No decoding in progress" };
+    this.endLossRun();
+    return { ok: true, message: "Stopped decoding" };
+  }
+
+  /**
+   * The next attempt of the run: its qubit was there (measured in the basis
+   * asked for, an undo step that ends the run if undone) or lost (nothing is
+   * measured). An arbitrary-basis target is not measured: the decoder only
+   * needs to know it is there.
+   */
+  lossStep(there: boolean): Result {
+    const r = this.lossRunState;
+    if (!r) return { ok: false, message: "Start a decoding first" };
+    const d = r.decoder.decode(r.outcomes);
+    if (d.finished || !d.next) return { ok: false, message: "Decoding has finished" };
+    const { qubit, basis } = d.next;
+    const run = this.lossRunState!;
+    this.lossRunState = null; // so transaction's helpers don't see a half-made step
+    const result = this.transaction(() => {
+      if (!there) {
+        this.log.push(`# LOST ${qubit}`);
+        return `Qubit ${qubit} was lost`;
+      }
+      if (basis === "arbitrary") {
+        this.log.push(`# TARGET ${qubit}`);
+        return `Qubit ${qubit} is there: the target of the arbitrary-basis measurement`;
+      }
+      const bit = this.state.measure(qubit, -1, basis as "X" | "Y" | "Z");
+      this.log.push(`M${basis} ${qubit}`, `# OUTCOME ${bit}`);
+      run.results.push(bit);
+      return `Measured qubit ${qubit} in ${basis}: outcome ${bit}`;
+    });
+    this.lossRunState = run;
+    if (!result.ok) return result;
+    if (there && basis === "arbitrary") run.results.push(-1);
+    run.outcomes.push(there);
+    const after = run.decoder.decode(run.outcomes);
+    if (after.finished) return { ok: true, message: `${result.message}. Decoding ${after.success ? "succeeded" : "failed"}` };
+    return { ok: true, message: `${result.message}. Next: qubit ${after.next!.qubit} in ${after.next!.basis}` };
+  }
+
+  /**
+   * Go back to the state the run started from and replay the branch of the
+   * decision tree given by `outcomes` (measurement results are random). An undo step.
+   */
+  lossReplay(outcomes: boolean[]): Result {
+    const r = this.lossRunState;
+    if (!r) return { ok: false, message: "Start a decoding first" };
+    const end = r.decoder.decode(outcomes); // throws on outcomes past the end
+    const run = r;
+    this.lossRunState = null;
+    const result = this.transaction(() => {
+      this.state.dispose();
+      this.state = run.start.copy();
+      run.outcomes = [];
+      run.results = [];
+      this.log.push(`# REPLAY decoding branch ${outcomes.map((o) => (o ? "T" : "L")).join("") || "(start)"}`);
+      for (const there of outcomes) {
+        const d = run.decoder.decode(run.outcomes);
+        const { qubit, basis } = d.next!;
+        if (there && basis !== "arbitrary") {
+          const bit = this.state.measure(qubit, -1, basis as "X" | "Y" | "Z");
+          this.log.push(`M${basis} ${qubit}`, `# OUTCOME ${bit}`);
+          run.results.push(bit);
+        } else if (there) run.results.push(-1);
+        else this.log.push(`# LOST ${qubit}`);
+        run.outcomes.push(there);
+      }
+      return `Replayed a branch of ${outcomes.length} attempt${outcomes.length === 1 ? "" : "s"}${end.finished ? (end.success ? ": success" : ": failure") : ""}`;
+    });
+    this.lossRunState = run;
+    return result;
+  }
+
+  /**
+   * Decodings for the decision tree, one per prefix of outcomes: from the run
+   * in progress, or else from a decoder for the code as it is now.
+   */
+  lossTree(basis: LossBasis, transmission: number[] | null, prefixes: boolean[][]): LossDecoding[] {
+    if (this.lossRunState) return prefixes.map((p) => this.lossRunState!.decoder.decode(p));
+    const dec = this.decoderFor(basis, transmission);
+    try {
+      return prefixes.map((p) => dec.decode(p));
+    } finally {
+      dec.dispose();
+    }
   }
 
   // ------------------------------------------------------------ styles and labels
@@ -776,6 +958,7 @@ export class Session {
    */
   apply(op: Operation, selected: number[], selectedEdges: [number, number][] = []): Result {
     this.stepping = false;
+    this.endLossRun();
     if (op.kind === "transform") return this.transform(op.form);
     const sel = [...new Set(selected)];
     const n = this.state.numNodes;
