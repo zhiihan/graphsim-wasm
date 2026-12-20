@@ -523,18 +523,17 @@ export class Session {
   }
 
   /**
-   * The state the code is read from: the whole state, or the graph the
-   * chosen qubits induce (renumbered; `map` takes its labels back). Call
-   * dispose() when done.
+   * The state the code is read from: the graph the code group's qubits
+   * induce (renumbered; `map` takes its labels back). Call dispose() when done.
    */
-  private codeScope(): { state: ClusterState; input: number; map: number[] | null; dispose: () => void } {
+  private codeScope(): { state: ClusterState; input: number; map: number[]; dispose: () => void } {
     const qs = this.codeQubits;
     if (this.codeInput === null || !qs) throw new Error("Pick a group as the code first (Code tab)");
     const sub = this.state.subgraph(qs);
     return { state: sub, input: qs.indexOf(this.codeInput), map: qs, dispose: () => sub.dispose() };
   }
 
-  /** Edges from the chosen code qubits to other qubits (left out of the code). */
+  /** Edges from the code group to other qubits (left out of the code). */
   private edgesLeavingCode(): number {
     const inside = new Set(this.codeQubits ?? []);
     return this.state.edges().filter(([u, v]) => inside.has(u) !== inside.has(v)).length;
@@ -546,11 +545,9 @@ export class Session {
     const scope = this.codeScope();
     try {
       const info = codeInfo(scope.state, scope.input);
-      if (scope.map) {
-        const map = scope.map;
-        info.input = map[info.input];
-        info.qubits = info.qubits.map((q) => map[q]);
-      }
+      const map = scope.map;
+      info.input = map[info.input];
+      info.qubits = info.qubits.map((q) => map[q]);
       return { info, scope: this.codeQubits, leaving: this.edgesLeavingCode() };
     } catch (e) {
       return { info: null, error: e instanceof Error ? e.message : String(e), scope: this.codeQubits };

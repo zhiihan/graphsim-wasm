@@ -192,7 +192,7 @@ export class RemoteSession {
   get codeInput(): number | null {
     return this.meta.codeInput;
   }
-  /** The qubits the code is made of (sorted), or null for the input's whole graph. */
+  /** The code group's qubits (sorted), or null when there is no code. */
   /** The group that is the code, or null. */
   get codeGroup(): string | null {
     return this.meta.codeGroup;

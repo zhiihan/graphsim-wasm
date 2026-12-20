@@ -52,9 +52,11 @@ export interface MetaView {
   stepping: boolean;
   /** The input vertex of the Code tab's graph code, or null. */
   codeInput: number | null;
+  /** The group that is the code, or null. */
   codeGroup: string | null;
+  /** The code group's qubits (sorted), or null. */
   codeQubits: number[] | null;
-  /** The LC tab has a reference state pinned. */
+  /** The two groups the LC tab compares, or null. */
   lcGroups: [string, string] | null;
   /** The Loss tab's decoding in progress, or null. */
   lossRun: LossRunView | null;

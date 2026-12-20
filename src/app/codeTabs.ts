@@ -1,9 +1,9 @@
 // The Code and LC tabs of the side panel.
 //
-// Code: the graph as an [[n, 1, d]] code with one input vertex (GraphSim's
-// GraphCode), its stabilizers and logical operators, highlighted on the graph
-// when clicked. LC: a pinned reference state, and whether the graph is still
-// LC-equivalent to it, with the local Cliffords that map one to the other.
+// Code: a group's induced graph as an [[n, 1, d]] code with one input vertex
+// (GraphSim's GraphCode), its stabilizers and logical operators, highlighted
+// on the graph when clicked. LC: whether two groups are LC-equivalent, with
+// the local Cliffords and local complementations that step one into the other.
 
 import type { Result } from "./sessionData";
 import type { RemoteSession } from "./remoteSession";
