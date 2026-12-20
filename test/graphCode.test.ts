@@ -70,6 +70,19 @@ describe("LC equivalence", () => {
     expect(canonicalStabilizers(a.stabilizers)).toEqual(canonicalStabilizers(b.stabilizers));
   });
 
+  it("finds local complementations that give the reference's graph", () => {
+    const a = pentagon();
+    const b = a.copy();
+    for (const v of [2, 0, 3]) b.localComplementation(v);
+    const cmp = lcCompare(a, b);
+    expect(cmp.sequence!.length).toBeLessThanOrEqual(10);
+    const c = a.copy();
+    for (const v of cmp.sequence!) c.localComplementationRewrite(v);
+    expect(c.edges()).toEqual(b.edges());
+    for (const [q, name] of cmp.remaining!.entries()) c.applyVOP(q, name);
+    expect(canonicalStabilizers(c.stabilizers)).toEqual(canonicalStabilizers(b.stabilizers));
+  });
+
   it("tells inequivalent states and sizes apart", () => {
     const line = ClusterState.fromGraph(5, [
       [0, 1],
@@ -77,7 +90,7 @@ describe("LC equivalence", () => {
       [2, 3],
       [3, 4],
     ]);
-    expect(lcCompare(pentagon(), line)).toEqual({ sameSize: true, equivalent: false, ops: null });
+    expect(lcCompare(pentagon(), line)).toEqual({ sameSize: true, equivalent: false, ops: null, sequence: null, remaining: null });
     expect(lcCompare(pentagon(), ClusterState.fromGraph(4, [])).sameSize).toBe(false);
   });
 });
@@ -133,6 +146,29 @@ describe("Session codes and LC", () => {
     expect(s.lcCompare()).toBe(null);
   });
 
+  it("steps to the reference one local complementation at a time", () => {
+    const s = pentagonSession();
+    s.apply({ kind: "single", gate: "LC" }, [1]);
+    s.apply({ kind: "single", gate: "LC" }, [3]);
+    s.pinReference();
+    const target = s.state.copy();
+    s.undo();
+    s.undo();
+    const { sequence } = s.lcCompare()!;
+    expect(sequence!.length).toBeGreaterThan(0);
+    let steps = 0;
+    while (s.lcCompare()!.sequence!.length || s.lcCompare()!.remaining!.some((o) => o !== "IA")) {
+      expect(s.applyLcOperation(true).ok).toBe(true);
+      expect(++steps).toBeLessThanOrEqual(sequence!.length + 1);
+    }
+    expect(s.state.edges()).toEqual(target.edges());
+    expect(canonicalStabilizers(s.state.stabilizers)).toEqual(canonicalStabilizers(target.stabilizers));
+    expect(s.log.filter((l) => l.startsWith("LCR ")).length).toBe(sequence!.length);
+    // The log replays to the same state.
+    const replay = ClusterState.fromString(s.log.join("\n"));
+    expect(canonicalStabilizers(replay.stabilizers)).toEqual(canonicalStabilizers(s.state.stabilizers));
+  });
+
   it("sends the code input and LC pin in the meta view", () => {
     const h = new SessionHost();
     h.handle({ id: 1, method: "loadText", args: ["ADD_NODE 0 1 2\nCZ 0 1 1 2 2 0"] });
@@ -159,4 +195,54 @@ describe("VOP command", () => {
     expect(s.vertexOperators).toEqual(["YC", "YC"]);
     expect(() => ClusterState.fromString("ADD_NODE 0\nVOP[QQ] 0")).toThrow(/VOP needs a name/);
   });
+
+  it("makes a code from chosen qubits, numbered as in the graph", () => {
+    const s = new Session();
+    // A pentagon on 0-4 and an extra qubit 5 joined to 0.
+    s.loadText("ADD_NODE 0 1 2 3 4 5\nCZ 0 1 1 2 2 3 3 4 4 0 0 5");
+    expect(s.setCodeQubits([3, 0, 1, 2, 4]).ok).toBe(true);
+    expect(s.codeInput).toBe(3); // the first chosen
+    expect(s.codeQubits).toEqual([0, 1, 2, 3, 4]);
+    const r = s.codeInfo();
+    expect(r.info).toMatchObject({ n: 4, k: 1, distance: 2, input: 3, qubits: [0, 1, 2, 4] });
+    expect(r.leaving).toBe(1);
+    // The loss decoder reports the graph's qubit numbers.
+    expect(s.lossStart("Z").ok).toBe(true);
+    const next = s.lossRun!.decoding.next!;
+    expect([0, 1, 2, 4]).toContain(next.qubit);
+    s.lossStop();
+    // Removing a qubit renumbers; a new input outside the chosen ones goes back to the whole graph.
+    s.apply({ kind: "removeNodes" }, [5]);
+    expect(s.codeQubits).toEqual([0, 1, 2, 3, 4]);
+    s.undo();
+    s.setCodeInput(5);
+    expect(s.codeQubits).toBe(null);
+    s.undo();
+    expect(s.codeQubits).toEqual([0, 1, 2, 3, 4]);
+    expect(s.setCodeQubits([1]).ok).toBe(false);
+    expect(s.setCodeQubits(null).ok).toBe(true);
+    expect(s.codeQubits).toBe(null);
+  });
+
+  it("compares two groups and steps the first into the second", () => {
+    const s = new Session();
+    // A line 0-1-2-3 and, apart, a square on 4-7 (a pivot of the line).
+    s.loadText("ADD_NODE 0 1 2 3 4 5 6 7\nCZ 0 1 1 2 2 3 4 6 4 7 5 6 5 7");
+    const a = s.group([0, 1, 2, 3], "A").id!;
+    const b = s.group([4, 5, 6, 7], "B").id!;
+    expect(s.setLcGroups(a, b).ok).toBe(true);
+    const c = s.lcCompare()!;
+    expect(c.equivalent).toBe(true);
+    expect(c.sequence!.every((q) => q < 4)).toBe(true);
+    expect(s.applyLcOperation().ok).toBe(true);
+    const sub = (qs: number[]) => s.state.subgraph(qs);
+    expect(sub([0, 1, 2, 3]).edges()).toEqual(sub([4, 5, 6, 7]).edges());
+    expect(canonicalStabilizers(sub([0, 1, 2, 3]).stabilizers)).toEqual(canonicalStabilizers(sub([4, 5, 6, 7]).stabilizers));
+    // A group joined to the rest can't be stepped.
+    s.apply({ kind: "pair", gate: "CZ" }, [3, 4]);
+    expect(s.lcCompare()!.error).toMatch(/edges to other qubits/);
+    expect(s.clearReference().ok).toBe(true);
+    expect(s.lcCompare()).toBe(null);
+  });
 });
+

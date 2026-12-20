@@ -52,8 +52,10 @@ export interface MetaView {
   stepping: boolean;
   /** The input vertex of the Code tab's graph code, or null. */
   codeInput: number | null;
+  codeQubits: number[] | null;
   /** The LC tab has a reference state pinned. */
   lcPinned: boolean;
+  lcGroups: [string, string] | null;
   /** The Loss tab's decoding in progress, or null. */
   lossRun: LossRunView | null;
 }
@@ -89,8 +91,10 @@ const META_METHODS = [
   "deleteGroup",
   "updateGroup",
   "setCodeInput",
+  "setCodeQubits",
   "pinReference",
   "clearReference",
+  "setLcGroups",
   "lossStart",
   "lossStop",
 ] as const;
@@ -167,10 +171,11 @@ export class SessionHost {
       case "restore": {
         // A fresh session holding a copy of the page's drawing, with no undo
         // history (after the previous worker was stopped mid-operation).
-        const [data, log, codeInput] = args as [Parameters<typeof sessionJSON>[0], string[], number | null | undefined];
+        const [data, log, codeInput, codeQubits] = args as [Parameters<typeof sessionJSON>[0], string[], number | null | undefined, number[] | null | undefined];
         this.session = new Session();
         const value = this.session.loadJSON(sessionJSON(data), log, "Restored");
         if (codeInput != null) this.session.setCodeInput(codeInput);
+        if (codeInput != null && codeQubits) this.session.setCodeQubits(codeQubits, codeInput);
         this.session.clearHistory();
         return { value, state: this.stateView(true), meta: this.metaView() };
       }
@@ -226,7 +231,9 @@ export class SessionHost {
       canRedo: s.canRedo,
       stepping: s.stepping,
       codeInput: s.codeInput,
-      lcPinned: s.lcReference !== null,
+      codeQubits: s.codeQubits,
+      lcPinned: s.lcReference !== null || s.lcGroups !== null,
+      lcGroups: s.lcGroups,
       lossRun: s.lossRun,
     };
   }

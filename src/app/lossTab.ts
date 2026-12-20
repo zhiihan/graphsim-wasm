@@ -29,6 +29,10 @@ export interface LossTabDeps {
   circuitLost: () => number[] | null;
   /** Redraw the graph with the current marks. */
   redraw: () => void;
+  /** Where qubit q is drawn, in pixels from the canvas's top left, or null. */
+  anchor: (q: number) => { x: number; y: number; r: number } | null;
+  /** Call `f` whenever the drawing moves on screen. */
+  onViewChange: (f: () => void) => void;
 }
 
 export interface LossTab {
@@ -53,6 +57,7 @@ export function lossPlot(a: LossAnalysis, eta: number): string {
   const R = 10;
   const T = 10;
   const B = 34;
+  // Loss (1 − η) across, logical error (1 − success) up.
   const x = (v: number) => L + v * (W - L - R);
   const y = (v: number) => T + (1 - v) * (H - T - B);
   const color = "var(--bs-primary)";
@@ -63,28 +68,33 @@ export function lossPlot(a: LossAnalysis, eta: number): string {
     parts.push(`<text x="${L - 5}" y="${y(g) + 3.5}" text-anchor="end" font-size="10" fill="var(--bs-secondary-color)">${g}</text>`);
     parts.push(`<text x="${x(g)}" y="${H - B + 14}" text-anchor="middle" font-size="10" fill="var(--bs-secondary-color)">${g}</text>`);
   }
-  parts.push(`<text x="${(x(0) + x(1)) / 2}" y="${H - 4}" text-anchor="middle" font-size="11" fill="var(--bs-body-color)">transmission η (1 − loss)</text>`);
-  parts.push(`<text x="11" y="${(y(0) + y(1)) / 2}" text-anchor="middle" font-size="11" fill="var(--bs-body-color)" transform="rotate(-90 11 ${(y(0) + y(1)) / 2})">logical success</text>`);
-  // A bare qubit: P = eta.
+  parts.push(`<text x="${(x(0) + x(1)) / 2}" y="${H - 4}" text-anchor="middle" font-size="11" fill="var(--bs-body-color)">loss probability (1 − η)</text>`);
+  parts.push(`<text x="11" y="${(y(0) + y(1)) / 2}" text-anchor="middle" font-size="11" fill="var(--bs-body-color)" transform="rotate(-90 11 ${(y(0) + y(1)) / 2})">logical error rate</text>`);
+  // A bare qubit fails when it is lost: error = loss.
   parts.push(`<line x1="${x(0)}" y1="${y(0)}" x2="${x(1)}" y2="${y(1)}" stroke="var(--bs-secondary-color)" stroke-dasharray="4 3" stroke-width="1"/>`);
-  // Labelled low on the left, above the line, where a code's curve runs below it.
-  parts.push(`<text x="${x(0.1)}" y="${y(0.1) - 9}" font-size="10" fill="var(--bs-secondary-color)">bare qubit (P = η)</text>`);
+  // Labelled below the line on the right, where a code's curve runs above it.
+  parts.push(`<text x="${x(0.97)}" y="${y(0.55)}" text-anchor="end" font-size="10" fill="var(--bs-secondary-color)">bare qubit (error = loss)</text>`);
   if (a.breakEven !== null) {
-    const bx = x(a.breakEven);
-    parts.push(`<line x1="${bx}" x2="${bx}" y1="${y(0)}" y2="${y(a.breakEven)}" stroke="var(--bs-secondary-color)" stroke-width="1"/>`);
-    parts.push(`<text x="${bx - 4}" y="${y(0) - 6}" text-anchor="end" font-size="10" fill="var(--bs-body-color)">break-even</text>`);
+    const loss = 1 - a.breakEven;
+    const bx = x(loss);
+    parts.push(`<line x1="${bx}" x2="${bx}" y1="${y(0)}" y2="${y(loss)}" stroke="var(--bs-secondary-color)" stroke-width="1"/>`);
+    parts.push(`<text x="${bx + 4}" y="${y(0) - 6}" font-size="10" fill="var(--bs-body-color)">break-even</text>`);
   }
-  const pts = a.curve.map((p) => ({ eta: p.eta, rate: p.successes / p.shots, se: Math.sqrt(((p.successes / p.shots) * (1 - p.successes / p.shots)) / p.shots) }));
-  parts.push(`<polyline fill="none" stroke="${color}" stroke-width="1.5" points="${pts.map((p) => `${x(p.eta).toFixed(1)},${y(p.rate).toFixed(1)}`).join(" ")}"/>`);
+  const pts = a.curve.map((p) => {
+    const rate = 1 - p.successes / p.shots;
+    return { loss: 1 - p.eta, rate, se: Math.sqrt((rate * (1 - rate)) / p.shots) };
+  });
+  parts.push(`<polyline fill="none" stroke="${color}" stroke-width="1.5" points="${pts.map((p) => `${x(p.loss).toFixed(1)},${y(p.rate).toFixed(1)}`).join(" ")}"/>`);
   for (const p of pts) {
     const lo = Math.max(0, p.rate - 1.96 * p.se);
     const hi = Math.min(1, p.rate + 1.96 * p.se);
-    if (hi - lo > 0.004) parts.push(`<line x1="${x(p.eta)}" x2="${x(p.eta)}" y1="${y(lo)}" y2="${y(hi)}" stroke="${color}" stroke-width="1"/>`);
-    parts.push(`<circle cx="${x(p.eta)}" cy="${y(p.rate)}" r="2.2" fill="${color}"/>`);
+    if (hi - lo > 0.004) parts.push(`<line x1="${x(p.loss)}" x2="${x(p.loss)}" y1="${y(lo)}" y2="${y(hi)}" stroke="${color}" stroke-width="1"/>`);
+    parts.push(`<circle cx="${x(p.loss)}" cy="${y(p.rate)}" r="2.2" fill="${color}"/>`);
   }
-  const here = a.here.successes / a.here.shots;
-  parts.push(`<circle cx="${x(eta)}" cy="${y(here)}" r="4" fill="none" stroke="var(--bs-body-color)" stroke-width="1.5"><title>η = ${eta}: ${here.toFixed(3)}</title></circle>`);
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Logical success probability against transmission">${parts.join("")}</svg>`;
+  const here = 1 - a.here.successes / a.here.shots;
+  const hereLoss = +(1 - eta).toFixed(4);
+  parts.push(`<circle cx="${x(hereLoss)}" cy="${y(here)}" r="4" fill="none" stroke="var(--bs-body-color)" stroke-width="1.5"><title>loss ${hereLoss}: error ${here.toFixed(3)}</title></circle>`);
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Logical error rate against loss probability">${parts.join("")}</svg>`;
 }
 
 interface TreeEntry {
@@ -116,7 +126,8 @@ export function setupLossTab(d: LossTabDeps): LossTab {
   };
   const qubits = () => {
     const s = session();
-    return s.codeInput === null ? [] : codeQubits(s.state.numNodes, s.codeInput);
+    if (s.codeInput === null) return [];
+    return s.codeQubits ? s.codeQubits.filter((q) => q !== s.codeInput) : codeQubits(s.state.numNodes, s.codeInput);
   };
   /** One transmission per code qubit. */
   const transmission = () => qubits().map((q) => overrides.get(q) ?? eta());
@@ -177,8 +188,8 @@ export function setupLossTab(d: LossTabDeps): LossTab {
     const p = a.here.successes / a.here.shots;
     const err = 1.96 * Math.sqrt((p * (1 - p)) / a.here.shots);
     const parts = [
-      `Success at η = ${analysisEta}${overrides.size ? " (with the qubits' own transmissions)" : ""}: ${p.toFixed(3)} ± ${err.toFixed(3)} (95%, ${a.here.shots.toLocaleString("en-US")} shots).`,
-      a.breakEven === null ? "The code never beats a bare qubit on this grid." : `Break-even near ${(100 * (1 - a.breakEven)).toFixed(1)}% loss (η ≈ ${a.breakEven.toFixed(3)}).`,
+      `Logical error rate at ${+(100 * (1 - analysisEta)).toFixed(2)}% loss${overrides.size ? " (with the qubits' own transmissions)" : ""}: ${(1 - p).toFixed(3)} ± ${err.toFixed(3)} (95%, ${a.here.shots.toLocaleString("en-US")} shots).`,
+      a.breakEven === null ? "The code never beats a bare qubit on this grid." : `Break-even near ${(100 * (1 - a.breakEven)).toFixed(1)}% loss: below it the code's error rate is lower than a bare qubit's.`,
       a.lossDistance === null
         ? `It survives every pattern of up to ${a.lossDistanceLimit} losses.`
         : `Loss distance ${a.lossDistance}: some ${a.lossDistance} losses make this decoder fail, and fewer never do. This belongs to the decoder, not the code distance.`,
@@ -241,6 +252,50 @@ export function setupLossTab(d: LossTabDeps): LossTab {
     }
   };
 
+  // The popup over the qubit the decoder asks for next: measure it in a basis,
+  // and say whether it is there, lost, or draw it.
+  const popup = $("#loss-popup");
+  const placePopup = () => {
+    const next = runOf()?.decoding;
+    const q = next && !next.finished ? next.next : null;
+    const at = q ? d.anchor(q.qubit) : null;
+    if (!q || !at) {
+      popup.hidden = true;
+      return;
+    }
+    const canvas = $("#canvas").getBoundingClientRect();
+    const host = popup.offsetParent?.getBoundingClientRect() ?? canvas;
+    popup.hidden = false;
+    const w = popup.offsetWidth;
+    const h = popup.offsetHeight;
+    const left = Math.max(4, Math.min(canvas.width - w - 4, at.x - w / 2)) + canvas.left - host.left;
+    let top = at.y - at.r - h - 10;
+    const below = top < 4; // no room above: below the qubit
+    if (below) top = at.y + at.r + 10;
+    popup.classList.toggle("below", below);
+    popup.style.left = `${left}px`;
+    popup.style.top = `${top + canvas.top - host.top}px`;
+  };
+  const renderPopup = () => {
+    const dec = runOf()?.decoding;
+    const next = dec && !dec.finished ? dec.next : null;
+    if (!next) {
+      popup.hidden = true;
+      return;
+    }
+    const text = $("#loss-popup-text");
+    if (next.basis === "arbitrary") {
+      text.replaceChildren(`Qubit ${next.qubit}: the target. Is it there?`);
+    } else {
+      const b = document.createElement("span");
+      b.className = `pauli-key pauli-${next.basis}`;
+      b.textContent = next.basis;
+      text.replaceChildren(`Measure qubit ${next.qubit} in `, b, " here");
+    }
+    placePopup();
+  };
+  d.onViewChange(placePopup);
+
   const step = async (there: boolean) => {
     await d.run(session().lossStep(there));
     lossRender();
@@ -263,12 +318,16 @@ export function setupLossTab(d: LossTabDeps): LossTab {
     resetTree();
     lossRender();
   });
-  $("#loss-there").addEventListener("click", () => void step(true));
-  $("#loss-lost").addEventListener("click", () => void step(false));
-  $("#loss-random").addEventListener("click", () => {
+  const randomStep = () => {
     const next = runOf()?.decoding.next;
     if (next) void step(draw(next.qubit));
-  });
+  };
+  $("#loss-there").addEventListener("click", () => void step(true));
+  $("#loss-lost").addEventListener("click", () => void step(false));
+  $("#loss-random").addEventListener("click", randomStep);
+  $("#loss-popup-there").addEventListener("click", () => void step(true));
+  $("#loss-popup-lost").addEventListener("click", () => void step(false));
+  $("#loss-popup-random").addEventListener("click", randomStep);
   $("#loss-to-end").addEventListener("click", async () => {
     for (let i = 0; i < 200; i++) {
       const next = runOf()?.decoding.next;
@@ -422,6 +481,7 @@ export function setupLossTab(d: LossTabDeps): LossTab {
   const lossRender = () => {
     renderRun();
     d.redraw();
+    renderPopup();
     if (d.tabOpen("loss")) void renderTree();
   };
 
@@ -430,7 +490,7 @@ export function setupLossTab(d: LossTabDeps): LossTab {
     const hasCode = s.codeInput !== null;
     $("#loss-no-code").hidden = hasCode;
     $("#loss-body").hidden = !hasCode;
-    const key = `${s.codeInput}/${s.state.numNodes}`;
+    const key = `${s.codeInput}/${s.codeQubits?.join(",") ?? "all"}/${s.state.numNodes}`;
     if (key !== codeKey) {
       codeKey = key;
       overrides.clear();
@@ -439,6 +499,7 @@ export function setupLossTab(d: LossTabDeps): LossTab {
       resetTree();
     }
     renderOverrides();
+    renderPopup();
     if (!d.tabOpen("loss") || !hasCode) return;
     renderRun();
     renderAnalysis();
