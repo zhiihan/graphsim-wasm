@@ -3,7 +3,8 @@
 // that only need the VOPs, edges, positions, styles and groups. Nothing here
 // touches the WebAssembly simulator, so the page can use it directly.
 
-import type { Basis, Force, FusionForce, FusionMode, FusionType, NodeLinkJSON } from "../core/clusterState";
+import type { Basis, Force, NodeLinkJSON } from "../core/clusterState";
+import type { FailureParity, FusionForce, FusionMode, FusionType } from "../core/fusion";
 import { cloneGroups, type QubitGroup } from "./qubitGroups";
 import { cloneStyles, sameStyles, starterStyles, type QubitStyle } from "./qubitStyles";
 
@@ -14,7 +15,7 @@ export interface Position {
 
 export type Operation =
   | { kind: "measure"; basis: Basis; force: Force }
-  | { kind: "fusion"; type: FusionType; mode: FusionMode; force: FusionForce }
+  | { kind: "fusion"; type: FusionType; mode: FusionMode; force: FusionForce; failure?: FailureParity }
   /** `drawn`: for LCR, rewrite the stabilizer graph as drawn (see drawnRewrite). */
   | { kind: "single"; gate: SingleGate; drawn?: boolean }
   /**

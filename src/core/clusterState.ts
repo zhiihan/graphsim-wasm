@@ -4,15 +4,22 @@
 // GraphSim compiled to WebAssembly. Qubits are numbered 0..n-1.
 
 import { graphsim, track, untrack, type GraphCode, type GraphRegister } from "./graphsim";
+import {
+  DEFAULT_FAILURE,
+  fusionParities,
+  parseFusion,
+  type FailureParity,
+  type Fusion,
+  type FusionForce,
+  type FusionMode,
+  type FusionResult,
+  type FusionType,
+} from "./fusion";
 import { formatOp, parseOps } from "./parser";
 
 export type Basis = "X" | "Y" | "Z";
 /** -1 = random outcome, 0 or 1 = forced outcome (ignored if the outcome is determined). */
 export type Force = -1 | 0 | 1;
-export type FusionType = "XXZZ" | "XZZX" | "XYYZ";
-export type FusionMode = "success" | "failure" | "random";
-/** 0: (0,0), 1: (0,1), 2: (1,0), 3: (1,1), -1: random. */
-export type FusionForce = -1 | 0 | 1 | 2 | 3;
 export type Edge = [number, number];
 
 /** Upper bound for states built from user input, so a typo can't freeze the tab. */
@@ -24,6 +31,16 @@ const FUSION_FORCES: Record<FusionForce, [Force, Force]> = {
   2: [1, 0],
   3: [1, 1],
   [-1]: [-1, -1],
+};
+
+/** Gates, in order, that take the first Pauli to +X and the second to +Z. */
+const TO_XZ: Record<string, readonly ("H" | "S_DAG" | "SQRT_X" | "SQRT_X_DAG")[]> = {
+  XZ: [],
+  ZX: ["H"],
+  YZ: ["S_DAG"],
+  XY: ["SQRT_X"],
+  ZY: ["H", "SQRT_X_DAG"],
+  YX: ["S_DAG", "SQRT_X_DAG"],
 };
 
 export interface NodeLinkJSON {
@@ -269,8 +286,11 @@ export class ClusterState {
   }
 
   /**
-   * Fusion gate (see arXiv:2312.02377). Measures both qubits.
-   * Returns the two measurement outcomes.
+   * Fusion of two qubits (see fusion.ts), which measures them both. Success
+   * measures the parities in the type's name; failure measures each qubit in
+   * the bases of the parity picked by `failure`; loss measures nothing that
+   * can be read, so both qubits are removed by Z measurements with random
+   * outcomes that are not reported. Returns what happened.
    */
   fusionGate(
     q1: number,
@@ -278,26 +298,31 @@ export class ClusterState {
     type: FusionType = "XXZZ",
     mode: FusionMode = "success",
     force: FusionForce = 0,
-  ): [number, number] {
+    failure: FailureParity = DEFAULT_FAILURE,
+  ): Fusion {
     const pair = FUSION_FORCES[force];
     if (!pair) throw new Error(`Invalid fusion force ${force}`);
+    if (q1 === q2) throw new Error("A fusion needs two different qubits");
     const [f1, f2] = pair;
-    if (mode === "random") mode = Math.random() < 0.5 ? "success" : "failure";
+    const parities = fusionParities(type);
+    const result: FusionResult = mode === "random" ? (Math.random() < 0.5 ? "success" : "failure") : mode;
 
-    if (mode === "success") {
-      if (type === "XXZZ") this.H(q2);
-      else if (type === "XYYZ") this.S_DAG(q2);
-      else if (type !== "XZZX") throw new Error(`Unknown fusion type ${type}`);
-      this.CZ(q1, q2);
-      return [this.MX(q1, f1), this.MX(q2, f2)];
+    if (result === "loss") {
+      this.MZ(q1);
+      this.MZ(q2);
+      return { type, result, failure, outcomes: null };
     }
-    if (mode === "failure") {
-      if (type === "XXZZ") return [this.MZ(q1, f1), this.MZ(q2, f2)];
-      if (type === "XZZX") return [this.MX(q1, f1), this.MZ(q2, f2)];
-      if (type === "XYYZ") return [this.MZ(q1, f1), this.MY(q2, f2)];
-      throw new Error(`Unknown fusion type ${type}`);
+    if (result === "failure") {
+      const [b1, b2] = parities[failure] as unknown as [Basis, Basis];
+      return { type, result, failure, outcomes: [this.measure(q1, f1, b1), this.measure(q2, f2, b2)] };
     }
-    throw new Error(`Unknown fusion mode ${mode}`);
+    // CZ and then X measurements read X1 Z2 and Z1 X2, so rotate the first
+    // parity to XZ and the second to ZX.
+    const [[p1, p2], [q1Basis, q2Basis]] = parities;
+    for (const gate of TO_XZ[`${p1}${q1Basis}`]) this[gate](q1);
+    for (const gate of TO_XZ[`${q2Basis}${p2}`]) this[gate](q2);
+    this.CZ(q1, q2);
+    return { type, result, failure, outcomes: [this.MX(q1, f1), this.MX(q2, f2)] };
   }
 
   // ------------------------------------------------------------ graph edits
@@ -460,10 +485,13 @@ export class ClusterState {
             for (let j = i + 1; j < qubits.length; j++) s[method](qubits[i], qubits[j]);
           break;
         }
-        case "FUSION_GATE":
+        case "FUSION_GATE": {
           // Consecutive pairs, matching how the app applies fusions to a selection.
-          for (const [a, b] of pairs(name, qubits)) s.fusionGate(a, b, (arg ?? "XXZZ") as FusionType);
+          const f = parseFusion(arg);
+          const force = f.outcomes ? ((2 * f.outcomes[0] + f.outcomes[1]) as FusionForce) : -1;
+          for (const [a, b] of pairs(name, qubits)) s.fusionGate(a, b, f.type, f.result, force, f.failure);
           break;
+        }
         case "DUPLICATE": {
           if (s.numNodes + qubits.length > MAX_QUBITS) throw new Error(`At most ${MAX_QUBITS} qubits are supported`);
           s.replace(s.duplicate(qubits).detach());

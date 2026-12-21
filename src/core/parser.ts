@@ -3,7 +3,7 @@
 //   ADD_NODE 0 1 2      # comments are allowed
 //   CZ 0 1 1 2
 //   MX[0] 1
-//   FUSION_GATE[XXZZ] 0 2
+//   FUSION_GATE[XXZZ-success-01] 0 2
 //
 // Each command is NAME, an optional [ARG], then qubit indices.
 

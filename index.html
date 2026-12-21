@@ -50,15 +50,16 @@
         <section class="group">
           <h2 class="section-title">Fusion</h2>
           <div class="inline-row">
-            <label class="inline">Mode
-              <select class="form-select form-select-sm" id="fusion-mode">
+            <label class="inline">Result
+              <select class="form-select form-select-sm" id="fusion-mode" title="Success measures the two parities, failure measures each qubit, loss removes both qubits with no outcomes, random is success or failure (50/50)">
                 <option value="success">Success</option>
                 <option value="failure">Failure</option>
+                <option value="loss">Loss</option>
                 <option value="random">Random</option>
               </select>
             </label>
             <label class="inline">Force
-              <select class="form-select form-select-sm" id="fusion-force" title="Outcomes for the two qubits">
+              <select class="form-select form-select-sm" id="fusion-force" title="Outcomes to force when they are random: the two parities on success, the two qubits on failure">
                 <option value="0">00</option>
                 <option value="1">01</option>
                 <option value="2">10</option>
@@ -66,11 +67,21 @@
                 <option value="-1">Random</option>
               </select>
             </label>
+            <label class="inline">Fails in
+              <select class="form-select form-select-sm" id="fusion-failure" title="Bases a failed fusion measures the two qubits in: those of the first parity, the second, or their product (XX, ZZ or YY for XXZZ)">
+                <option value="1">2nd parity</option>
+                <option value="0">1st parity</option>
+                <option value="2">Product</option>
+              </select>
+            </label>
           </div>
           <div class="btn-group btn-group-sm" role="group">
-            <button type="button" class="btn btn-sm btn-outline-primary" data-op="F-XXZZ" title="Fusion gate XXZZ on pairs, in selection order">XXZZ</button>
-            <button type="button" class="btn btn-sm btn-outline-primary" data-op="F-XZZX" title="Fusion gate XZZX on pairs, in selection order">XZZX</button>
-            <button type="button" class="btn btn-sm btn-outline-primary" data-op="F-XYYZ" title="Fusion gate XYYZ on pairs, in selection order">XYYZ</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-op="F-XXZZ" title="Fusion measuring X₁X₂ and Z₁Z₂ on pairs, in selection order">XXZZ</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-op="F-XYYX" title="Fusion measuring X₁Y₂ and Y₁X₂ on pairs, in selection order">XYYX</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-op="F-XZZX" title="Fusion measuring X₁Z₂ and Z₁X₂ on pairs, in selection order">XZZX</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-op="F-YZZY" title="Fusion measuring Y₁Z₂ and Z₁Y₂ on pairs, in selection order">YZZY</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-op="F-XYYZ" title="Fusion measuring X₁Y₂ and Y₁Z₂ on pairs, in selection order">XYYZ</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-op="F-YXZY" title="Fusion measuring Y₁X₂ and Z₁Y₂ on pairs, in selection order">YXZY</button>
           </div>
         </section>
 
@@ -493,7 +504,11 @@
   VOP[YC] 0 1          # multiply a vertex operator onto qubits
   REDUCED_FORM  CANONICAL_FORM  # same state, graph in reduced / canonical form
   ADD_EDGE 0 2  REMOVE_EDGE 0 2  TOGGLE_EDGE 0 2
-  FUSION_GATE[XXZZ] 0 1
+  FUSION_GATE[XXZZ] 0 1             # measure XX and ZZ, outcomes 00
+                       # also XYYX, XZZX, YZZY, XYYZ, YXZY
+  FUSION_GATE[XXZZ-success-01] 0 1  # with outcomes 0 and 1
+  FUSION_GATE[XXZZ-failure-ZZ-10] 0 1  # failed: measures Z and Z
+  FUSION_GATE[XXZZ-loss] 0 1        # both lost, no outcomes
   DUPLICATE 0 1  REMOVE_NODE 2</pre>
         <p class="hint form-text">Simulation runs entirely in your browser using <a href="https://github.com/zhiihan/GraphSim" target="_blank" rel="noopener">GraphSim</a> (S. Anders and H. J. Briegel, <a href="https://arxiv.org/abs/quant-ph/0504117" target="_blank" rel="noopener">quant-ph/0504117</a>), compiled to WebAssembly and licensed under the GPL. <a href="https://graphsim.readthedocs.io/en/latest/" target="_blank" rel="noopener">GraphSim documentation</a> · <a href="https://github.com/zhiihan/graphsim-wasm" target="_blank" rel="noopener">Source code</a>.</p>
       </div>
