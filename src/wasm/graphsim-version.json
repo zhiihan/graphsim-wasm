@@ -1,7 +1,7 @@
 {
   "package": "graphstatesim",
-  "version": "0.5.0",
-  "commit": "970b1fe6506ac76c1d1ffdfaccb3689089b3f9d0",
-  "commitDate": "2026-12-19",
+  "version": "0.6.0",
+  "commit": "7a759234e67f223dd5ccbca312ec15c921419e6f",
+  "commitDate": "2026-12-20",
   "emscripten": "7.0.5"
 }

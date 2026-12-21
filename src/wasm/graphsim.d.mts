@@ -18,10 +18,9 @@ export interface GraphRegister extends ClassHandle {
   merge(_0: GraphRegister): GraphRegister | null;
   reduced_form(): GraphRegister | null;
   canonical_form(): GraphRegister | null;
-  reduce(): void;
-  canonicalize(): void;
   is_reduced(): boolean;
   is_canonical(): boolean;
+  lc_equivalent(_0: GraphRegister): boolean;
   num_qubits(): number;
   H(_0: number): void;
   S(_0: number): void;
@@ -42,6 +41,8 @@ export interface GraphRegister extends ClassHandle {
   vop_list(): any;
   stabilizer_list(): any;
   canonical_stabilizers(): any;
+  lc_operation(_0: GraphRegister): any;
+  lc_sequence(_0: GraphRegister): any;
 }
 
 export interface ShotResult extends ClassHandle {
@@ -52,6 +53,7 @@ export interface ShotResult extends ClassHandle {
   readonly erased: any;
   readonly errors: any;
   readonly flipped: any;
+  readonly lost: any;
   register(): GraphRegister | null;
 }
 
@@ -84,6 +86,40 @@ export interface Circuit extends ClassHandle {
   append(_0: EmbindString, _1: any, _2: any): void;
 }
 
+export interface GraphCode extends ClassHandle {
+  register(): GraphRegister | null;
+  encoder_circuit(): Circuit | null;
+  n(): number;
+  k(): number;
+  inputs(): any;
+  qubits(): any;
+  stabilizers(): any;
+  logical_x(): any;
+  logical_z(): any;
+  canonical_logicals(): any;
+  distance(): any;
+  distance(_0: any): any;
+  min_weight_logical(): any;
+  min_weight_logical(_0: any): any;
+}
+
+export interface LossDecoder extends ClassHandle {
+  logical(): number;
+  basis(): string;
+  method(): string;
+  policy(): string;
+  transmission(): any;
+  decode(): any;
+  decode(_0: any): any;
+  logical_outcome(_0: any, _1: any): number;
+  sample(_0: any, _1: number): any;
+  sample_shot(_0: any, _1: number, _2: number): any;
+  sample_shots(_0: any, _1: number, _2: number): any;
+  sample_shots(_0: any, _1: number, _2: number, _3: number): any;
+  loss_distance(): any;
+  loss_distance(_0: any): any;
+}
+
 interface EmbindModule {
   GraphRegister: {
     new(_0: number): GraphRegister;
@@ -95,6 +131,18 @@ interface EmbindModule {
   Circuit: {
     new(): Circuit;
     new(_0: EmbindString): Circuit;
+  };
+  GraphCode: {
+    new(_0: GraphRegister, _1: any): GraphCode;
+    from_circuit(_0: Circuit, _1: number): GraphCode | null;
+    from_circuit(_0: Circuit, _1: number, _2: number): GraphCode | null;
+    from_edges(_0: any, _1: number): GraphCode | null;
+    from_edges(_0: any, _1: number, _2: any): GraphCode | null;
+  };
+  LossDecoder: {
+    new(_0: GraphCode, _1: EmbindString): LossDecoder;
+    new(_0: GraphCode, _1: EmbindString, _2: any): LossDecoder;
+    new(_0: GraphCode, _1: EmbindString, _2: any, _3: any): LossDecoder;
   };
   set_default_fast_cphase(_0: boolean): void;
   default_fast_cphase(): boolean;

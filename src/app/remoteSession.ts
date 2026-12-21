@@ -8,6 +8,9 @@
 
 import type { StabilizerGraph } from "../core/stabilizerGraph";
 import type { ShotNoise, SteppedCircuit } from "../core/stimCircuit";
+import type { CodeInfo, LcComparison } from "../core/graphCode";
+import type { LossAnalysis, LossBasis, LossDecoding } from "../core/lossDecoding";
+import type { LossRunView } from "./session";
 import type { QubitGroup } from "./qubitGroups";
 import type { QubitStyle } from "./qubitStyles";
 import { edgesOf, pythonScript, sessionJSON, type Operation, type Position, type Result } from "./sessionData";
@@ -66,6 +69,11 @@ const EMPTY_META: MetaView = {
   canUndo: false,
   canRedo: false,
   stepping: false,
+  codeInput: null,
+  codeGroup: null,
+  codeQubits: null,
+  lcGroups: null,
+  lossRun: null,
 };
 
 interface Pending {
@@ -177,7 +185,64 @@ export class RemoteSession {
   }
 
   toPython(): string {
-    return pythonScript(this.state.vertexOperators, this.state.edges());
+    return pythonScript(this.state.vertexOperators, this.state.edges(), this.codeInput);
+  }
+
+  /** The input vertex of the Code tab's graph code, or null. */
+  get codeInput(): number | null {
+    return this.meta.codeInput;
+  }
+  /** The code group's qubits (sorted), or null when there is no code. */
+  /** The group that is the code, or null. */
+  get codeGroup(): string | null {
+    return this.meta.codeGroup;
+  }
+  get codeQubits(): number[] | null {
+    return this.meta.codeQubits;
+  }
+  /** The LC tab has a reference pinned. */
+  /** The two groups the LC tab compares, or null (a pinned state, or nothing). */
+  get lcGroups(): [string, string] | null {
+    return this.meta.lcGroups;
+  }
+  /** The Loss tab's decoding in progress, or null. */
+  get lossRun(): LossRunView | null {
+    return this.meta.lossRun;
+  }
+
+  /** Monte Carlo loss analysis of the code (blocking, so it can be cancelled). */
+  async lossAnalyze(basis: LossBasis, transmission: number[], shots: number, seed: number): Promise<LossAnalysis> {
+    const r = await this.send("lossAnalyze", [basis, transmission, shots, seed], true);
+    if (r.error) throw new Error(r.error);
+    return r.value as LossAnalysis;
+  }
+  /** Decodings for decision-tree nodes, one per prefix of outcomes. */
+  async lossTree(basis: LossBasis, transmission: number[] | null, prefixes: boolean[][]): Promise<LossDecoding[]> {
+    const r = await this.send("lossTree", [basis, transmission, prefixes], false);
+    if (r.error) throw new Error(r.error);
+    return r.value as LossDecoding[];
+  }
+
+  /**
+   * The graph code with input codeInput, computed in the worker. Blocking, so
+   * a slow distance search can be cancelled like any long operation.
+   */
+  async codeInfo(): Promise<{ info: CodeInfo | null; error?: string; scope?: number[] | null; leaving?: number }> {
+    const r = await this.send("codeInfo", [], true);
+    if (r.error) return { info: null, error: r.error };
+    return r.value as { info: CodeInfo | null; error?: string; scope?: number[] | null; leaving?: number };
+  }
+  /** The code's encoder circuit as Stim text. Throws without a valid code. */
+  async encoderCircuit(): Promise<string> {
+    const r = await this.send("encoderCircuit", [], false);
+    if (r.error) throw new Error(r.error);
+    return r.value as string;
+  }
+  /** The state against the pinned LC reference (null: none pinned). Blocking, like codeInfo. */
+  async lcCompare(): Promise<(LcComparison & { error?: string }) | null> {
+    const r = await this.send("lcCompare", [], true);
+    if (r.error) throw new Error(r.error);
+    return r.value as (LcComparison & { error?: string }) | null;
   }
 
   /** The State tab as CSV. Stabilizers of a large state are computed in the worker. */
@@ -285,6 +350,30 @@ export class RemoteSession {
   updateGroup(id: string, fields: { name?: string; color?: string }) {
     return this.change("updateGroup", id, fields);
   }
+  setCodeInput(qubit: number | null) {
+    return this.change("setCodeInput", qubit);
+  }
+  setLcGroups(a: string, b: string) {
+    return this.change("setLcGroups", a, b);
+  }
+  setCodeGroup(id: string, input?: number) {
+    return this.change("setCodeGroup", id, input);
+  }
+  applyLcOperation(oneStep = false) {
+    return this.change("applyLcOperation", oneStep);
+  }
+  lossStart(basis: LossBasis, transmission: number[] | null) {
+    return this.change("lossStart", basis, transmission);
+  }
+  lossStop() {
+    return this.change("lossStop");
+  }
+  lossStep(there: boolean) {
+    return this.change("lossStep", there);
+  }
+  lossReplay(outcomes: boolean[]) {
+    return this.change("lossReplay", outcomes);
+  }
 
   /**
    * Stop the running operation: the worker is replaced by a new one holding
@@ -300,7 +389,7 @@ export class RemoteSession {
     for (const p of stopped) p.resolve({ id: 0, value: { ok: false, message: "Cancelled" } });
     const data = { ...this.meta, vops: this.state.vertexOperators, edges: this.state.edges() };
     this.post("setDrawn", [this.drawn]);
-    const r = await this.send("restore", [data, this.meta.log], true);
+    const r = await this.send("restore", [data, this.meta.log, this.meta.codeInput, this.meta.codeGroup], true);
     if (r.error) return { ok: false, message: `Error: ${r.error}` };
     return { ok: true, message: "Cancelled. The graph is as it was, but the undo history was cleared." };
   }

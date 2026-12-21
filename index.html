@@ -116,6 +116,14 @@
 
       <div class="workspace">
         <main id="canvas" class="canvas" aria-label="Graph state"></main>
+        <div id="loss-popup" class="loss-popup bg-body border rounded shadow-sm" role="group" aria-label="Next measurement of the loss decoding" hidden>
+          <div class="loss-popup-text" id="loss-popup-text"></div>
+          <div class="btn-group btn-group-sm" role="group">
+            <button type="button" class="btn btn-sm btn-outline-success" id="loss-popup-there" title="The qubit is there: measure it (T)">There</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="loss-popup-lost" title="The qubit was lost (L)">Lost</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="loss-popup-random" title="Draw there or lost at the qubit's transmission">Random</button>
+          </div>
+        </div>
         <div id="stepper" class="stepper bg-body border rounded shadow-sm" role="group" aria-label="Circuit steps" hidden>
           <div class="btn-group btn-group-sm" role="group">
             <button type="button" class="btn btn-sm btn-outline-primary" id="step-first" title="Back to the start (Home)" aria-label="First step"><i class="bi bi-skip-backward-fill" aria-hidden="true"></i></button>
@@ -138,6 +146,9 @@
               <button type="button" class="nav-link" role="tab" data-tab="styles" id="styles-tab" title="Named node styles and labels" aria-selected="false">Styles</button>
               <button type="button" class="nav-link" role="tab" data-tab="groups" title="Groups of qubits that move together" aria-selected="false">Groups</button>
               <button type="button" class="nav-link" role="tab" data-tab="circuit" title="The imported Stim circuit, gate by gate" aria-selected="false">Circuit</button>
+              <button type="button" class="nav-link" role="tab" data-tab="code" title="The graph as an [[n, 1, d]] code: pick an input qubit" aria-selected="false">Code</button>
+              <button type="button" class="nav-link" role="tab" data-tab="loss" title="Measure the code's logical qubit when qubits can be lost" aria-selected="false">Loss</button>
+              <button type="button" class="nav-link" role="tab" data-tab="lc" title="Compare the graph with a pinned reference up to local Cliffords" aria-selected="false">LC</button>
             </nav>
             <button type="button" id="close-panel" class="btn-close" aria-label="Close the side panel" title="Close (Ctrl+Shift+P)"></button>
           </div>
@@ -248,9 +259,120 @@
               <p class="hint form-text font-monospace" id="circuit-record"></p>
               <h3 class="section-title">Noise in this shot</h3>
               <p class="hint form-text" id="circuit-noise-summary"></p>
+              <div id="circuit-channels" hidden>
+                <h3 class="section-title">Noise channels</h3>
+                <p class="hint form-text" id="circuit-channels-summary"></p>
+                <div class="form-check"><input class="form-check-input" type="checkbox" id="circuit-channels-show" /><label class="form-check-label" for="circuit-channels-show" title="Shade each qubit by the noise the circuit's channels put on it: the colour is its most likely error, the strength how much noise it takes">Show on graph</label></div>
+                <p class="hint form-text">Per qubit, the probabilities of the channels that act on it, added up over the circuit. Click a row to select the qubit. Each noisy step below shows its channel.</p>
+                <div id="circuit-channels-table"></div>
+              </div>
               <h3 class="section-title">Steps</h3>
               <p class="hint form-text">Click a step to show the state after it. Annotations such as TICK and DETECTOR are shown in grey.</p>
               <div id="circuit-steps" class="circuit-steps font-monospace"></div>
+            </div>
+          </section>
+
+          <section class="tab" data-tab="code" hidden>
+            <p class="hint form-text">Group some qubits (G), then right-click one of them and choose <em>Set as code input</em>. That qubit is the input, the progenitor qubit; the group's other qubits are the code qubits of an [[n, 1, d]] code, made from the graph the group induces. The group is renamed <em>Code 1</em>, <em>Code 2</em>, …. Right-click another qubit to move the input, or a qubit of another group to make that group the code.</p>
+            <div class="buttons">
+              <button type="button" class="btn btn-sm btn-outline-primary" id="code-set-input" title="Make the selected qubit the code's input (it must be in a group)" disabled>Set selected as input</button>
+              <button type="button" class="btn btn-sm btn-outline-primary" id="code-clear-input" title="Stop treating the group as a code" disabled>Clear code</button>
+            </div>
+            <p class="form-text text-danger" id="code-error" hidden></p>
+            <div id="code-body" hidden>
+              <p class="hint form-text" id="code-summary"></p>
+              <div class="buttons">
+                <button type="button" class="btn btn-sm btn-outline-primary" id="code-clear-highlight" title="Remove the highlighted operator" disabled>Clear highlight</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="code-encoder" title="Open the encoder circuit in the Circuit tab, to step through it. It replaces the graph (undo brings it back)">Open encoder circuit</button>
+              </div>
+              <p class="hint form-text">Click an operator to highlight it on the graph: <span class="pauli-key pauli-X">X</span> <span class="pauli-key pauli-Y">Y</span> <span class="pauli-key pauli-Z">Z</span>. Columns are the code qubits in increasing order.</p>
+              <h3 class="section-title">Logical operators</h3>
+              <div id="code-logicals" class="code-ops font-monospace"></div>
+              <h3 class="section-title">Stabilizer generators</h3>
+              <div id="code-stabilizers" class="code-ops font-monospace"></div>
+            </div>
+          </section>
+
+          <section class="tab" data-tab="loss" hidden>
+            <p class="hint form-text">Loss-tolerant measurement of the code's logical qubit: the decoder picks each next qubit and basis from which earlier ones were lost (Bell, Pettersson and Paesani, <a href="https://doi.org/10.1103/PRXQuantum.4.020328" target="_blank" rel="noopener">PRX Quantum 4, 020328</a>). It uses GraphSim's <code>LossDecoder</code> with method <code>greedy</code>.</p>
+            <p class="form-text text-danger" id="loss-no-code">Right-click a qubit in a group and choose Set as code input first.</p>
+            <div id="loss-body" hidden>
+              <div class="inline-row">
+                <label class="inline">Basis
+                  <select class="form-select form-select-sm" id="loss-basis" title="The logical measurement: a Pauli, or any basis (the arbitrary-basis decoder)">
+                    <option value="X">X</option>
+                    <option value="Y">Y</option>
+                    <option value="Z" selected>Z</option>
+                    <option value="arbitrary">Arbitrary</option>
+                  </select>
+                </label>
+                <label class="inline">Transmission η
+                  <input type="number" class="form-control form-control-sm" id="loss-eta" min="0" max="1" step="0.01" value="0.8" title="The probability that each qubit is there (1 − loss)" />
+                </label>
+              </div>
+              <input type="range" class="form-range" id="loss-eta-range" min="0" max="1" step="0.01" value="0.8" aria-label="Transmission" />
+              <p class="hint form-text" id="loss-overrides"></p>
+
+              <h3 class="section-title">Analysis</h3>
+              <div class="inline-row">
+                <label class="inline">Shots per point
+                  <select class="form-select form-select-sm" id="loss-shots">
+                    <option value="500">500</option>
+                    <option value="2000" selected>2,000</option>
+                    <option value="10000">10,000</option>
+                  </select>
+                </label>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="loss-analyze" title="Estimate the logical error rate by Monte Carlo at 20 loss probabilities, and the loss distance">Analyze</button>
+              </div>
+              <div id="loss-analysis" hidden>
+                <div id="loss-plot" class="loss-plot"></div>
+                <p class="hint form-text" id="loss-summary"></p>
+              </div>
+
+              <h3 class="section-title">Step through a decoding</h3>
+              <p class="hint form-text" id="loss-run-hint">The decoder asks for one qubit at a time: a popup over that qubit on the graph asks whether it was there (it is then measured), lost, or drawn at random. Lost qubits are greyed out.</p>
+              <div class="buttons">
+                <button type="button" class="btn btn-sm btn-outline-primary" id="loss-start" title="Start a decoding on the graph as it is now">Start</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="loss-to-end" title="Draw every remaining attempt at η, or take the losses from the circuit shot" disabled>To the end</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="loss-stop" title="Stop stepping (the graph stays as it is)" disabled>Stop</button>
+              </div>
+              <div class="form-check" id="loss-shot-row" hidden><input class="form-check-input" type="checkbox" id="loss-use-shot" /><label class="form-check-label" for="loss-use-shot" title="Random steps take the circuit shot's lost qubits (HERALDED_ERASE) instead of drawing at η">Use the circuit shot's losses</label></div>
+              <p class="loss-status" id="loss-status"></p>
+
+              <h3 class="section-title">Decision tree</h3>
+              <p class="hint form-text">Each node is the next attempt; its branches are <em>there</em> and <em>lost</em>. Click ▸ to open a node, or a node to replay that branch on the graph (during a decoding).</p>
+              <div class="buttons">
+                <button type="button" class="btn btn-sm btn-outline-primary" id="loss-tree-expand" title="Open every node (codes of up to 10 qubits)">Expand all</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="loss-tree-collapse" title="Close every node">Collapse</button>
+              </div>
+              <div id="loss-tree" class="loss-tree font-monospace"></div>
+            </div>
+          </section>
+
+          <section class="tab" data-tab="lc" hidden>
+            <p class="hint form-text">Compare two graphs drawn side by side: put each in a group (Groups tab) and pick them here. The i-th qubit of A, by number, is matched with the i-th of B. The tab says whether they are related by a local Clifford on each qubit, and steps A into B.</p>
+            <div class="inline-row">
+              <label class="inline">A <select class="form-select form-select-sm inline-select" id="lc-group-a"></select></label>
+              <label class="inline">B <select class="form-select form-select-sm inline-select" id="lc-group-b"></select></label>
+              <button type="button" class="btn btn-sm btn-outline-primary" id="lc-compare-groups" title="Compare group A with group B" disabled>Compare groups</button>
+              <button type="button" class="btn btn-sm btn-outline-primary" id="lc-compare" title="Compare again (large graphs are not compared after every edit)" hidden>Compare</button>
+            </div>
+            <p class="lc-result" id="lc-result">Pick two groups and press Compare groups.</p>
+            <div id="lc-ops-wrap" hidden>
+              <h3 class="section-title">From group A to group B</h3>
+              <p class="hint form-text" id="lc-seq-summary"></p>
+              <ol class="lc-seq" id="lc-seq"></ol>
+              <div class="buttons">
+                <button type="button" class="btn btn-sm btn-outline-primary" id="lc-step" title="Do the next step only: the local Cliffords, or one local complementation. Each step is an undo step.">Next step</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="lc-apply" title="Do every step at once: the local Cliffords, then the local complementations (one undo step, logged as VOP[name] and LC lines)">Apply all</button>
+              </div>
+              <p class="hint form-text" id="lc-ops-summary"></p>
+              <div class="table-wrap">
+                <table id="lc-ops" class="table table-sm">
+                  <thead><tr><th>Qubit</th><th>Clifford</th><th>As gates</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
             </div>
           </section>
 
@@ -368,6 +490,7 @@
   MX[0] 1              # measure, forcing outcome 0
   MZ 2                 # measure, random outcome
   LC 0  LCR 1          # local complementation (rewrite)
+  VOP[YC] 0 1          # multiply a vertex operator onto qubits
   REDUCED_FORM  CANONICAL_FORM  # same state, graph in reduced / canonical form
   ADD_EDGE 0 2  REMOVE_EDGE 0 2  TOGGLE_EDGE 0 2
   FUSION_GATE[XXZZ] 0 1

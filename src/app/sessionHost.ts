@@ -5,7 +5,7 @@
 // the page's side.
 
 import { DrawingTooLargeError, stabilizerGraph, type StabilizerGraph } from "../core/stabilizerGraph";
-import { Session } from "./session";
+import { Session, type LossRunView } from "./session";
 import { sessionJSON, type Position } from "./sessionData";
 import type { QubitGroup } from "./qubitGroups";
 import type { QubitStyle } from "./qubitStyles";
@@ -50,6 +50,16 @@ export interface MetaView {
   canRedo: boolean;
   /** The state is a step of a Stim circuit (see Session.circuitStep). */
   stepping: boolean;
+  /** The input vertex of the Code tab's graph code, or null. */
+  codeInput: number | null;
+  /** The group that is the code, or null. */
+  codeGroup: string | null;
+  /** The code group's qubits (sorted), or null. */
+  codeQubits: number[] | null;
+  /** The two groups the LC tab compares, or null. */
+  lcGroups: [string, string] | null;
+  /** The Loss tab's decoding in progress, or null. */
+  lossRun: LossRunView | null;
 }
 
 export interface Request {
@@ -69,7 +79,7 @@ export interface Response {
 }
 
 /** Methods that may change the quantum state, so the page needs a new StateView. */
-const STATE_METHODS = ["apply", "undo", "redo", "loadText", "loadJSON", "importJSON", "reset", "circuitStep"] as const;
+const STATE_METHODS = ["apply", "undo", "redo", "loadText", "loadJSON", "importJSON", "reset", "circuitStep", "applyLcOperation", "lossStep", "lossReplay"] as const;
 /** Methods that change only the drawing's extras. */
 const META_METHODS = [
   "assignStyle",
@@ -82,6 +92,11 @@ const META_METHODS = [
   "ungroup",
   "deleteGroup",
   "updateGroup",
+  "setCodeInput",
+  "setCodeGroup",
+  "setLcGroups",
+  "lossStart",
+  "lossStop",
 ] as const;
 
 export type StateMethod = (typeof STATE_METHODS)[number];
@@ -139,12 +154,27 @@ export class SessionHost {
         return { value: this.session.parseCircuit(args[0] as string, args[1] as boolean) };
       case "toCSV":
         return { value: this.session.toCSV() };
+      case "codeInfo":
+        return { value: this.session.codeInfo() };
+      case "encoderCircuit":
+        return { value: this.session.encoderCircuit() };
+      case "lcCompare":
+        return { value: this.session.lcCompare() };
+      case "lossAnalyze": {
+        const [basis, transmission, shots, seed] = args as Parameters<Session["lossAnalyze"]>;
+        return { value: this.session.lossAnalyze(basis, transmission, shots, seed) };
+      }
+      case "lossTree": {
+        const [basis, transmission, prefixes] = args as Parameters<Session["lossTree"]>;
+        return { value: this.session.lossTree(basis, transmission, prefixes) };
+      }
       case "restore": {
         // A fresh session holding a copy of the page's drawing, with no undo
         // history (after the previous worker was stopped mid-operation).
-        const [data, log] = args as [Parameters<typeof sessionJSON>[0], string[]];
+        const [data, log, codeInput, codeGroup] = args as [Parameters<typeof sessionJSON>[0], string[], number | null | undefined, string | null | undefined];
         this.session = new Session();
         const value = this.session.loadJSON(sessionJSON(data), log, "Restored");
+        if (codeGroup) this.session.setCodeGroup(codeGroup, codeInput ?? undefined);
         this.session.clearHistory();
         return { value, state: this.stateView(true), meta: this.metaView() };
       }
@@ -199,6 +229,11 @@ export class SessionHost {
       canUndo: s.canUndo,
       canRedo: s.canRedo,
       stepping: s.stepping,
+      codeInput: s.codeInput,
+      codeGroup: s.codeGroup,
+      codeQubits: s.codeQubits,
+      lcGroups: s.lcGroups,
+      lossRun: s.lossRun,
     };
   }
 }

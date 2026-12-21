@@ -12,6 +12,7 @@
 // numbers in program order, so the cuts all follow the same shot: a
 // measurement keeps its outcome as you step past it.
 
+import { stepNoise } from "./noiseChannels";
 import { graphsim } from "./graphsim";
 import { ClusterState, MAX_QUBITS } from "./clusterState";
 import type { CircuitOptions, CircuitStep, ShotNoise, SteppedCircuit, StepNoise } from "./stimData";
@@ -139,11 +140,14 @@ export function stepCircuit(text: string, options: CircuitOptions = {}): Stepped
   let tick = 0;
   let hasNoise = false;
 
-  const push = (text: string, qubits: number[], measurements: number) => {
+  let current: Parsed | null = null;
+  let currentArgs: number[] = [];
+  const push = (text: string, qubits: number[], measurements: number, targets: string[] = []) => {
     if (steps.length >= MAX_STEPS) throw new Error(`The circuit has more than ${MAX_STEPS} steps`);
     before.push(pending.join("\n"));
     pending = [];
-    steps.push({ text, tick, qubits, measurements });
+    const noise = current ? stepNoise(current.name, currentArgs, targets, qubits) : null;
+    steps.push(noise ? { text, tick, qubits, measurements, noise } : { text, tick, qubits, measurements });
   };
 
   for (const line of unroll(canonical)) {
@@ -171,20 +175,22 @@ export function stepCircuit(text: string, options: CircuitOptions = {}): Stepped
     if (!keepNoise && MEASUREMENTS.has(p.name)) args = [];
 
     const measures = MEASUREMENTS.has(p.name) || HERALDED.has(p.name);
+    current = p;
+    currentArgs = args;
     if (p.name === "MPP") {
-      for (const prod of products(p.targets)) push(format(p, [prod.join("*")], args), prod.map(qubitOf).filter((q) => q !== null), 1);
+      for (const prod of products(p.targets)) push(format(p, [prod.join("*")], args), prod.map(qubitOf).filter((q) => q !== null), 1, prod);
     } else if (p.name === "E" || p.name === "ELSE_CORRELATED_ERROR") {
       // A correlated error is one event on all its targets.
-      push(format(p, p.targets, args), p.targets.map(qubitOf).filter((q) => q !== null), 0);
+      push(format(p, p.targets, args), p.targets.map(qubitOf).filter((q) => q !== null), 0, p.targets);
     } else if (PAIR_GATES.has(p.name)) {
       for (let i = 0; i + 1 < p.targets.length; i += 2) {
         const pair = p.targets.slice(i, i + 2);
-        push(format(p, pair, args), pair.map(qubitOf).filter((q) => q !== null), measures ? 1 : 0);
+        push(format(p, pair, args), pair.map(qubitOf).filter((q) => q !== null), measures ? 1 : 0, pair);
       }
     } else if (p.targets.length === 0) {
       push(format(p, [], args), [], 0);
     } else {
-      for (const t of p.targets) push(format(p, [t], args), [qubitOf(t)].filter((q) => q !== null), measures ? 1 : 0);
+      for (const t of p.targets) push(format(p, [t], args), [qubitOf(t)].filter((q) => q !== null), measures ? 1 : 0, [t]);
     }
   }
   before.push(pending.join("\n"));

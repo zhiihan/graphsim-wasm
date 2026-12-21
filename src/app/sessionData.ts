@@ -111,9 +111,15 @@ export function csvTable(vops: string[], adjacency: number[][], stabilizers: str
  * (`pip install graphstatesim`) and prints its VOPs, adjacency list and
  * stabilizers. It rebuilds the state itself, not the move log: every qubit
  * is put in |+>, the edges are added, then each VOP is applied, so
- * `vop_list()` and `adjacency_list()` match this app exactly.
+ * `vop_list()` and `adjacency_list()` match this app exactly. With a code
+ * input set (the Code tab), it also builds the graph code and prints it.
  */
-export function pythonScript(vopList: string[], edgeList: [number, number][]): string {
+export function pythonScript(
+  vopList: string[],
+  edgeList: [number, number][],
+  codeInput: number | null = null,
+  codeQubits: number[] | null = null,
+): string {
   const n = vopList.length;
   const wrap = (items: string[], open: string, close: string) => {
     if (!items.length) return open + close;
@@ -163,5 +169,27 @@ export function pythonScript(vopList: string[], edgeList: [number, number][]): s
     "for row in gr.stabilizer_list():",
     "    print(row)",
     "",
+    ...(codeInput === null || !codeQubits
+      ? []
+      : [
+          "# The graph code: the graph that the code group's qubits induce, renumbered",
+          `# 0..${codeQubits.length - 1}, with qubit ${codeInput} as its input (the progenitor qubit).`,
+          `code_qubits = [${codeQubits.join(", ")}]`,
+          "idx = {q: i for i, q in enumerate(code_qubits)}",
+          "code_gr = graphsim.GraphRegister(len(code_qubits))",
+          "for i in range(len(code_qubits)):",
+          "    code_gr.H(i)",
+          "for u, v in edges:",
+          "    if u in idx and v in idx:",
+          "        code_gr.add_edge(idx[u], idx[v])",
+          "for q, vop in vops.items():",
+          "    if q in idx:",
+          "        code_gr.VOP(idx[q], graphsim.LocCliffOp(vop))",
+          `code = graphsim.GraphCode(code_gr, [idx[${codeInput}]])`,
+          'print("n, k, d:", code.n, code.k, code.distance())',
+          'print("Stabilizers:", code.stabilizers())',
+          'print("Logical X, Z:", code.logical_x(), code.logical_z())',
+          "",
+        ]),
   ].join("\n");
 }

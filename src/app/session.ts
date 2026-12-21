@@ -21,6 +21,8 @@ import {
 } from "./qubitStyles";
 import { DECORATIONS, stabilizerGraph } from "../core/stabilizerGraph";
 import { runSteps, stepCircuit, type ShotNoise, type SteppedCircuit } from "../core/stimCircuit";
+import { codeInfo, encoderCircuit, lcCompare, type CodeInfo, type LcComparison } from "../core/graphCode";
+import { analyze, Decoder, type LossAnalysis, type LossBasis, type LossDecoding } from "../core/lossDecoding";
 import { SPACING } from "./layouts";
 import { csvTable, pythonScript, sessionJSON, type Operation, type Position, type Result } from "./sessionData";
 
@@ -39,6 +41,32 @@ interface Snapshot {
   groups: QubitGroup[];
   groupOf: (string | null)[];
   log: string[];
+  codeInput: number | null;
+  codeGroup: string | null;
+}
+
+/** A decoding being stepped through on the graph (the Loss tab). */
+interface LossRun {
+  decoder: Decoder;
+  /** The state when the run started, for replaying a branch. */
+  start: ClusterState;
+  /** Whether each attempt's qubit was there. */
+  outcomes: boolean[];
+  /** The result bit of each successful Pauli measurement (-1 for an arbitrary-basis target). */
+  results: number[];
+}
+
+/** A loss run as the page sees it. */
+export interface LossRunView {
+  basis: LossBasis;
+  /** The code qubits, in the decoder's column order. */
+  qubits: number[];
+  transmission: number[] | null;
+  outcomes: boolean[];
+  results: number[];
+  decoding: LossDecoding;
+  /** Pauli bases, after success: the logical measurement's value as a bit (0 for +1). */
+  logicalOutcome: number | null;
 }
 
 /** What can be read back from a JSON export besides the state. */
@@ -79,6 +107,28 @@ export class Session {
   /** groupOf[i] is the id of qubit i's group, or null. */
   groupOf: (string | null)[];
   log: string[];
+  /** The input vertex (progenitor qubit) of the graph code the Code tab reads, or null. */
+  codeInput: number | null = null;
+  /**
+   * The group whose qubits make up the code (the graph they induce: edges to
+   * other qubits are left out), with codeInput one of them. Both null, or
+   * both set.
+   */
+  codeGroup: string | null = null;
+
+  /** The code's qubits (sorted, the input among them), or null with no code. */
+  get codeQubits(): number[] | null {
+    const id = this.codeGroup;
+    return id === null ? null : this.groupOf.flatMap((g, q) => (g === id ? [q] : []));
+  }
+  /** The Loss tab's decoding in progress, or null. Any other edit ends it. */
+  private lossRunState: LossRun | null = null;
+  /**
+   * Or two groups (ids) to compare in the LC tab: the graph group A induces
+   * against group B's, the i-th qubit of A (by number) matched with the i-th
+   * of B. Steps act on A's qubits.
+   */
+  lcGroups: [string, string] | null = null;
   /**
    * The state is a step of a Stim circuit, shown by circuitStep. Any edit,
    * undo, redo or load clears it.
@@ -114,6 +164,8 @@ export class Session {
       groups: cloneGroups(this.groups),
       groupOf: [...this.groupOf],
       log: [...this.log],
+      codeInput: this.codeInput,
+      codeGroup: this.codeGroup,
     };
   }
 
@@ -127,6 +179,8 @@ export class Session {
     this.groups = s.groups;
     this.groupOf = s.groupOf;
     this.log = s.log;
+    this.codeInput = s.codeInput;
+    this.codeGroup = s.codeGroup;
   }
 
   private static drop(stack: Snapshot[]) {
@@ -158,6 +212,7 @@ export class Session {
 
   undo(): Result {
     this.stepping = false;
+    this.endLossRun();
     const s = this.undoStack.pop();
     if (!s) return { ok: false, message: "Nothing to undo" };
     this.redoStack.push(this.snapshot());
@@ -167,6 +222,7 @@ export class Session {
 
   redo(): Result {
     this.stepping = false;
+    this.endLossRun();
     const s = this.redoStack.pop();
     if (!s) return { ok: false, message: "Nothing to redo" };
     this.undoStack.push(this.snapshot());
@@ -188,6 +244,12 @@ export class Session {
     this.groupOf = fit(this.groupOf).map((id) => (id !== null && groupIds.has(id) ? id : null));
     const used = new Set(this.groupOf);
     this.groups = this.groups.filter((g) => used.has(g.id));
+    // The code follows its group: gone with it, and a new input if the old one left it.
+    const members = this.codeQubits;
+    if (!members?.length) {
+      this.codeGroup = null;
+      this.codeInput = null;
+    } else if (this.codeInput === null || !members.includes(this.codeInput)) this.codeInput = members[0];
   }
 
   /** Moving nodes is not an undo step (matches dragging in the Python app). */
@@ -198,6 +260,7 @@ export class Session {
   /** Replace everything with a new state (undoable). */
   load(state: ClusterState, extras: Extras = {}, log?: string[], message = "Loaded graph"): Result {
     this.stepping = false;
+    this.endLossRun();
     return this.transaction(() => {
       this.state.dispose();
       this.state = state;
@@ -208,6 +271,8 @@ export class Session {
       this.groups = extras.groups ? cloneGroups(extras.groups) : [];
       this.groupOf = extras.groupOf ? [...extras.groupOf] : [];
       this.log = log ?? [];
+      this.codeInput = null;
+      this.codeGroup = null;
       return `${message} (${state.numNodes} qubits)`;
     });
   }
@@ -245,6 +310,7 @@ export class Session {
     seed: number,
     mode: "show" | "resume" | "import",
   ): Result & { measurements?: number[]; shot?: ShotNoise } {
+    this.endLossRun();
     let circuit: SteppedCircuit;
     let shot: ReturnType<typeof runSteps>;
     try {
@@ -303,6 +369,7 @@ export class Session {
    */
   importJSON(text: string, name = "Imported"): Result {
     this.stepping = false;
+    this.endLossRun();
     let other: ClusterState;
     let extras: Extras;
     try {
@@ -405,7 +472,346 @@ export class Session {
    * applied, so `vop_list()` and `adjacency_list()` match this app exactly.
    */
   toPython() {
-    return pythonScript(this.state.vertexOperators, this.state.edges());
+    return pythonScript(this.state.vertexOperators, this.state.edges(), this.codeInput, this.codeQubits);
+  }
+
+  // ------------------------------------------------------------ graph codes and LC
+
+  /**
+   * Make `qubit` the code's input. The qubit must be in a group: if that is
+   * not the code's group, its group becomes the code (renamed "Code i").
+   * Null clears the code. An undo step.
+   */
+  setCodeInput(qubit: number | null): Result {
+    if (qubit === null) {
+      if (this.codeGroup === null) return { ok: false, message: "No code is set" };
+      this.endLossRun();
+      return this.transaction(() => {
+        this.codeGroup = null;
+        this.codeInput = null;
+        return "Cleared the code";
+      });
+    }
+    if (!Number.isInteger(qubit) || qubit < 0 || qubit >= this.state.numNodes) return { ok: false, message: "Error: selection is out of date" };
+    const id = this.groupOf[qubit];
+    if (!id) return { ok: false, message: `Qubit ${qubit} is not in a group: group the code's qubits first` };
+    if (id !== this.codeGroup) return this.setCodeGroup(id, qubit);
+    if (qubit === this.codeInput) return { ok: false, message: `Qubit ${qubit} is already the input` };
+    this.endLossRun();
+    return this.transaction(() => {
+      this.codeInput = qubit;
+      return `Qubit ${qubit} is the code's input`;
+    });
+  }
+
+  /**
+   * Make group `id` the code, with `input` among its qubits as the input
+   * (default: the group's first qubit). The group is renamed "Code i" unless
+   * its name already has that form. An undo step.
+   */
+  setCodeGroup(id: string, input?: number): Result {
+    const gi = this.groups.findIndex((x) => x.id === id);
+    if (gi < 0) return { ok: false, message: "Error: no such group" };
+    const g = this.groups[gi];
+    const members = this.groupOf.flatMap((x, q) => (x === id ? [q] : []));
+    if (members.length < 2) return { ok: false, message: `Group ${g.name} needs at least two qubits: the input and a code qubit` };
+    const inp = input ?? members[0];
+    if (!members.includes(inp)) return { ok: false, message: `Qubit ${inp} is not in group ${g.name}` };
+    if (id === this.codeGroup && inp === this.codeInput) return { ok: false, message: `Group ${g.name} is already the code` };
+    this.endLossRun();
+    return this.transaction(() => {
+      if (!/^Code \d+$/.test(g.name)) {
+        const taken = new Set(this.groups.map((x) => x.name));
+        let i = 1;
+        while (taken.has(`Code ${i}`)) i++;
+        this.groups[gi] = { ...g, name: `Code ${i}` };
+      }
+      this.codeGroup = id;
+      this.codeInput = inp;
+      return `The code is group ${this.groups[gi].name}, with qubit ${inp} as its input`;
+    });
+  }
+
+  /**
+   * The state the code is read from: the graph the code group's qubits
+   * induce (renumbered; `map` takes its labels back). Call dispose() when done.
+   */
+  private codeScope(): { state: ClusterState; input: number; map: number[]; dispose: () => void } {
+    const qs = this.codeQubits;
+    if (this.codeInput === null || !qs) throw new Error("No code: right-click a qubit in a group and choose Set as code input");
+    const sub = this.state.subgraph(qs);
+    return { state: sub, input: qs.indexOf(this.codeInput), map: qs, dispose: () => sub.dispose() };
+  }
+
+  /** Edges from the code group to other qubits (left out of the code). */
+  private edgesLeavingCode(): number {
+    const inside = new Set(this.codeQubits ?? []);
+    return this.state.edges().filter(([u, v]) => inside.has(u) !== inside.has(v)).length;
+  }
+
+  /** The code with input codeInput, or why there is none. Qubit numbers are the graph's. */
+  codeInfo(): { info: CodeInfo | null; error?: string; scope?: number[] | null; leaving?: number } {
+    if (this.codeInput === null) return { info: null };
+    const scope = this.codeScope();
+    try {
+      const info = codeInfo(scope.state, scope.input);
+      const map = scope.map;
+      info.input = map[info.input];
+      info.qubits = info.qubits.map((q) => map[q]);
+      return { info, scope: this.codeQubits, leaving: this.edgesLeavingCode() };
+    } catch (e) {
+      return { info: null, error: e instanceof Error ? e.message : String(e), scope: this.codeQubits };
+    } finally {
+      scope.dispose();
+    }
+  }
+
+  /**
+   * The code's encoder circuit as Stim text (throws without a valid code).
+   * A code of chosen qubits is numbered 0, 1, ... in their order.
+   */
+  encoderCircuit(): string {
+    const scope = this.codeScope();
+    try {
+      return encoderCircuit(scope.state, scope.input);
+    } finally {
+      scope.dispose();
+    }
+  }
+
+  /** Compare group `a` with group `b` in the LC tab. Not an undo step. */
+  setLcGroups(a: string, b: string): Result {
+    const name = (id: string) => this.groups.find((g) => g.id === id)?.name;
+    if (!name(a) || !name(b)) return { ok: false, message: "Error: no such group" };
+    if (a === b) return { ok: false, message: "Pick two different groups" };
+    this.lcGroups = [a, b];
+    return { ok: true, message: `Comparing group ${name(a)} with group ${name(b)}` };
+  }
+
+  private groupMembers(id: string): number[] {
+    return this.groupOf.flatMap((g, q) => (g === id ? [q] : []));
+  }
+
+  /**
+   * Group A against group B, or null with no groups picked. `cliffords` has
+   * an entry for every qubit (identity outside A) and `sequence` is in the
+   * graph's numbers.
+   */
+  lcCompare(): (LcComparison & { error?: string }) | null {
+    if (!this.lcGroups) return null;
+    const none = { sameSize: false, equivalent: false, cliffords: null, sequence: null };
+    const [a, b] = this.lcGroups.map((id) => this.groupMembers(id));
+    if (!a.length || !b.length) return { ...none, error: "A group to compare is gone or empty." };
+    if (a.length !== b.length) return { ...none, error: `The groups have different sizes (${a.length} and ${b.length} qubits).` };
+    const inA = new Set(a);
+    if (this.state.edges().some(([u, v]) => inA.has(u) !== inA.has(v)))
+      return { ...none, sameSize: true, error: "Group A has edges to other qubits: make it a graph of its own, so local complementations on it stay inside it." };
+    const subA = this.state.subgraph(a);
+    const subB = this.state.subgraph(b);
+    try {
+      const c = lcCompare(subA, subB);
+      if (!c.cliffords || !c.sequence) return c;
+      const cliffords = Array<string>(this.state.numNodes).fill("IA");
+      c.cliffords.forEach((o, i) => (cliffords[a[i]] = o));
+      return { ...c, cliffords, sequence: c.sequence.map((i) => a[i]) };
+    } finally {
+      subA.dispose();
+      subB.dispose();
+    }
+  }
+
+  /**
+   * Turn group A into group B: first the local Cliffords that give A's
+   * qubits B's VOPs (logged as VOP[name] lines), then the local
+   * complementations that give A B's edges (LC lines; each changes only the
+   * edges, a local Clifford on the qubit and its neighbours). With `oneStep`,
+   * only the next of those: all the local Cliffords, or one local
+   * complementation.
+   */
+  applyLcOperation(oneStep = false): Result {
+    this.stepping = false;
+    const cmp = this.lcCompare();
+    if (!cmp) return { ok: false, message: "Pick two groups to compare first" };
+    if (cmp.error) return { ok: false, message: cmp.error };
+    if (!cmp.equivalent || !cmp.sequence || !cmp.cliffords) return { ok: false, message: "The groups are not LC-equivalent" };
+    const moved = cmp.cliffords.flatMap((name, q) => (name === "IA" ? [] : [{ q, name }]));
+    const full = cmp.sequence;
+    const sequence = oneStep && moved.length ? [] : oneStep ? full.slice(0, 1) : full;
+    return this.transaction(() => {
+      const byName = new Map<string, number[]>();
+      for (const { q, name } of moved) {
+        this.state.applyVOP(q, name);
+        byName.set(name, [...(byName.get(name) ?? []), q]);
+      }
+      for (const [name, qs] of byName) this.log.push(`VOP[${name}] ${qs.join(" ")}`);
+      for (const v of sequence) {
+        this.state.localComplementation(v);
+        this.log.push(`LC ${v}`);
+      }
+      const parts = [
+        moved.length ? `local Cliffords on ${moved.length} qubit${moved.length === 1 ? "" : "s"}` : "",
+        sequence.length ? `local complementation at ${sequence.join(", ")}` : "",
+      ].filter(Boolean);
+      if (!parts.length) return "Group A already holds group B's state";
+      const done = sequence.length === full.length;
+      return `Applied ${parts.join(", then ")}${done ? ": group A now matches group B" : ""}`;
+    });
+  }
+
+  // ------------------------------------------------------------ loss decoding
+
+  private endLossRun() {
+    if (!this.lossRunState) return;
+    this.lossRunState.decoder.dispose();
+    this.lossRunState.start.dispose();
+    this.lossRunState = null;
+  }
+
+  private decoderFor(basis: LossBasis, transmission: number[] | null): Decoder {
+    const scope = this.codeScope();
+    try {
+      return Decoder.create(scope.state, scope.input, basis, transmission, scope.map);
+    } finally {
+      scope.dispose();
+    }
+  }
+
+  /**
+   * Monte Carlo analysis of the code's loss tolerance (see lossDecoding.analyze).
+   * `transmission` has one value per code qubit.
+   */
+  lossAnalyze(basis: LossBasis, transmission: number[], shots: number, seed: number): LossAnalysis {
+    const scope = this.codeScope();
+    try {
+      return analyze(scope.state, scope.input, basis, transmission, shots, seed);
+    } finally {
+      scope.dispose();
+    }
+  }
+
+  /** The decoding in progress, as plain data, or null. */
+  get lossRun(): LossRunView | null {
+    const r = this.lossRunState;
+    if (!r) return null;
+    const decoding = r.decoder.decode(r.outcomes);
+    const pauli = r.decoder.basis !== "arbitrary";
+    return {
+      basis: r.decoder.basis,
+      qubits: r.decoder.qubits,
+      transmission: r.decoder.transmission,
+      outcomes: [...r.outcomes],
+      results: [...r.results],
+      decoding,
+      logicalOutcome: pauli && decoding.finished && decoding.success ? r.decoder.logicalOutcome(r.outcomes, r.results.filter((b) => b >= 0)) : null,
+    };
+  }
+
+  /**
+   * Start stepping through a decoding on the graph: the decoder is built from
+   * the code as it is now, and kept while the qubits are measured.
+   */
+  lossStart(basis: LossBasis, transmission: number[] | null = null): Result {
+    this.stepping = false;
+    this.endLossRun();
+    try {
+      const decoder = this.decoderFor(basis, transmission);
+      this.lossRunState = { decoder, start: this.state.copy(), outcomes: [], results: [] };
+    } catch (e) {
+      return { ok: false, message: `Error: ${e instanceof Error ? e.message : String(e)}` };
+    }
+    const next = this.lossRun!.decoding.next;
+    return { ok: true, message: next ? `Decoding started: measure qubit ${next.qubit} in ${next.basis}` : "Decoding started" };
+  }
+
+  /** Stop stepping. */
+  lossStop(): Result {
+    if (!this.lossRunState) return { ok: false, message: "No decoding in progress" };
+    this.endLossRun();
+    return { ok: true, message: "Stopped decoding" };
+  }
+
+  /**
+   * The next attempt of the run: its qubit was there (measured in the basis
+   * asked for, an undo step that ends the run if undone) or lost (nothing is
+   * measured). An arbitrary-basis target is not measured: the decoder only
+   * needs to know it is there.
+   */
+  lossStep(there: boolean): Result {
+    const r = this.lossRunState;
+    if (!r) return { ok: false, message: "Start a decoding first" };
+    const d = r.decoder.decode(r.outcomes);
+    if (d.finished || !d.next) return { ok: false, message: "Decoding has finished" };
+    const { qubit, basis } = d.next;
+    const run = this.lossRunState!;
+    this.lossRunState = null; // so transaction's helpers don't see a half-made step
+    const result = this.transaction(() => {
+      if (!there) {
+        this.log.push(`# LOST ${qubit}`);
+        return `Qubit ${qubit} was lost`;
+      }
+      if (basis === "arbitrary") {
+        this.log.push(`# TARGET ${qubit}`);
+        return `Qubit ${qubit} is there: the target of the arbitrary-basis measurement`;
+      }
+      const bit = this.state.measure(qubit, -1, basis as "X" | "Y" | "Z");
+      this.log.push(`M${basis} ${qubit}`, `# OUTCOME ${bit}`);
+      run.results.push(bit);
+      return `Measured qubit ${qubit} in ${basis}: outcome ${bit}`;
+    });
+    this.lossRunState = run;
+    if (!result.ok) return result;
+    if (there && basis === "arbitrary") run.results.push(-1);
+    run.outcomes.push(there);
+    const after = run.decoder.decode(run.outcomes);
+    if (after.finished) return { ok: true, message: `${result.message}. Decoding ${after.success ? "succeeded" : "failed"}` };
+    return { ok: true, message: `${result.message}. Next: qubit ${after.next!.qubit} in ${after.next!.basis}` };
+  }
+
+  /**
+   * Go back to the state the run started from and replay the branch of the
+   * decision tree given by `outcomes` (measurement results are random). An undo step.
+   */
+  lossReplay(outcomes: boolean[]): Result {
+    const r = this.lossRunState;
+    if (!r) return { ok: false, message: "Start a decoding first" };
+    const end = r.decoder.decode(outcomes); // throws on outcomes past the end
+    const run = r;
+    this.lossRunState = null;
+    const result = this.transaction(() => {
+      this.state.dispose();
+      this.state = run.start.copy();
+      run.outcomes = [];
+      run.results = [];
+      this.log.push(`# REPLAY decoding branch ${outcomes.map((o) => (o ? "T" : "L")).join("") || "(start)"}`);
+      for (const there of outcomes) {
+        const d = run.decoder.decode(run.outcomes);
+        const { qubit, basis } = d.next!;
+        if (there && basis !== "arbitrary") {
+          const bit = this.state.measure(qubit, -1, basis as "X" | "Y" | "Z");
+          this.log.push(`M${basis} ${qubit}`, `# OUTCOME ${bit}`);
+          run.results.push(bit);
+        } else if (there) run.results.push(-1);
+        else this.log.push(`# LOST ${qubit}`);
+        run.outcomes.push(there);
+      }
+      return `Replayed a branch of ${outcomes.length} attempt${outcomes.length === 1 ? "" : "s"}${end.finished ? (end.success ? ": success" : ": failure") : ""}`;
+    });
+    this.lossRunState = run;
+    return result;
+  }
+
+  /**
+   * Decodings for the decision tree, one per prefix of outcomes: from the run
+   * in progress, or else from a decoder for the code as it is now.
+   */
+  lossTree(basis: LossBasis, transmission: number[] | null, prefixes: boolean[][]): LossDecoding[] {
+    if (this.lossRunState) return prefixes.map((p) => this.lossRunState!.decoder.decode(p));
+    const dec = this.decoderFor(basis, transmission);
+    try {
+      return prefixes.map((p) => dec.decode(p));
+    } finally {
+      dec.dispose();
+    }
   }
 
   // ------------------------------------------------------------ styles and labels
@@ -694,6 +1100,7 @@ export class Session {
    */
   apply(op: Operation, selected: number[], selectedEdges: [number, number][] = []): Result {
     this.stepping = false;
+    this.endLossRun();
     if (op.kind === "transform") return this.transform(op.form);
     const sel = [...new Set(selected)];
     const n = this.state.numNodes;
@@ -797,6 +1204,7 @@ export class Session {
           this.styleOf = this.styleOf.filter((_, i) => !drop.has(i));
           this.labelOf = this.labelOf.filter((_, i) => !drop.has(i));
           this.groupOf = this.groupOf.filter((_, i) => !drop.has(i));
+          if (this.codeInput !== null) this.codeInput = drop.has(this.codeInput) ? null : this.codeInput - sel.filter((q) => q < this.codeInput!).length;
           this.log.push(`REMOVE_NODE ${list}`);
           return `Removed ${fmt(sel)}`;
         });
