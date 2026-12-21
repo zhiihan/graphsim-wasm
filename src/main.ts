@@ -947,8 +947,8 @@ async function main() {
           ? { label: "Clear code", run: () => codeTabs?.setInput(null) }
           : {
               label: "Set as code input",
-              disabled: qs.length !== 1 || !session.codeQubits?.includes(qs[0]),
-              hint: session.codeQubits ? "One of the code group's qubits (Code tab)" : "Pick a group as the code first (Code tab)",
+              disabled: qs.length !== 1 || !session.groupOf[qs[0]],
+              hint: qs.length === 1 && !session.groupOf[qs[0]] ? "Group the code's qubits first (G)" : "Its group becomes the code (Code tab)",
               run: () => {
                 codeTabs?.setInput(qs[0]);
                 openPanel("code");

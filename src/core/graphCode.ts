@@ -43,7 +43,6 @@ export interface CodeInfo {
   /** The code distance, or null when it is more than `distanceLimit`. */
   distance: number | null;
   distanceLimit: number;
-  /** A logical operator of least weight, or null with the distance. */
 }
 
 /** The code of `state` with `input` as its input vertex. Throws the GraphCode constructor's error. */

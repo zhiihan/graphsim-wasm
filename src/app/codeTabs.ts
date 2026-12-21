@@ -139,27 +139,10 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
     );
   };
 
-  const renderGroupChoices = () => {
-    const s = session();
-    const sel = $<HTMLSelectElement>("#code-use-group");
-    const counts = new Map<string, number>();
-    for (const id of s.groupOf) if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
-    const want = ["", ...s.groups.map((g) => `${g.id}\u0000${g.name} (${counts.get(g.id) ?? 0})`)].join("\n");
-    if (sel.dataset.options === want) return;
-    sel.dataset.options = want;
-    sel.replaceChildren(
-      Object.assign(document.createElement("option"), { value: "", textContent: s.groups.length ? "Pick a group…" : "No groups yet (Groups tab)" }),
-      ...s.groups.map((g) => Object.assign(document.createElement("option"), { value: g.id, textContent: `${g.name} (${counts.get(g.id) ?? 0} qubits)` })),
-    );
-    sel.disabled = !s.groups.length;
-  };
-
   const renderCode = async () => {
     const s = session();
     const input = s.codeInput;
     $<HTMLButtonElement>("#code-clear-input").disabled = input === null;
-    renderGroupChoices();
-    $<HTMLSelectElement>("#code-use-group").value = s.codeGroup ?? "";
     selectionChanged();
     const seq = ++codeSeq;
     const r = input === null ? { info: null } : await s.codeInfo();
@@ -191,13 +174,6 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
     if (sel.length === 1) setInput(sel[0]);
   });
   $("#code-clear-input").addEventListener("click", () => setInput(null));
-  $("#code-use-group").addEventListener("change", (e) => {
-    const box = e.target as HTMLSelectElement;
-    const id = box.value;
-    box.value = session().codeGroup ?? "";
-    if (id) void d.run(session().setCodeGroup(id));
-    else if (session().codeGroup) setInput(null);
-  });
   $("#code-clear-highlight").addEventListener("click", () => highlight(null));
   $("#code-encoder").addEventListener("click", async () => {
     try {
@@ -357,8 +333,7 @@ export function setupCodeTabs(d: CodeTabsDeps): CodeTabs {
 
   const selectionChanged = () => {
     const sel = view.selectedQubits;
-    const members = session().codeQubits;
-    $<HTMLButtonElement>("#code-set-input").disabled = sel.length !== 1 || !members?.includes(sel[0]) || sel[0] === session().codeInput;
+    $<HTMLButtonElement>("#code-set-input").disabled = sel.length !== 1 || !session().groupOf[sel[0]] || sel[0] === session().codeInput;
   };
 
   return {

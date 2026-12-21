@@ -122,6 +122,7 @@ describe("Session codes and LC", () => {
     const g = s.group([0, 1, 2, 3, 4], "P").id!;
     expect(s.setCodeGroup(g).ok).toBe(true);
     expect(s.codeInput).toBe(0); // the group's first qubit
+    expect(s.groupById(g)?.name).toBe("Code 1");
     expect(s.setCodeInput(3).ok).toBe(true);
     expect(s.codeInfo().info?.qubits).toEqual([0, 1, 2, 4]);
     expect(s.setCodeInput(3).ok).toBe(false);
@@ -262,3 +263,25 @@ describe("VOP command", () => {
   });
 });
 
+
+describe("Code from a right-clicked qubit", () => {
+  it("makes the qubit's group the code and renames it Code i", () => {
+    const s = new Session();
+    s.loadText("ADD_NODE 0 1 2 3 4 5 6\nCZ 0 1 1 2 3 4 4 5");
+    const a = s.group([0, 1, 2]).id!;
+    const b = s.group([3, 4, 5]).id!;
+    expect(s.setCodeInput(6)).toMatchObject({ ok: false, message: expect.stringMatching(/not in a group/) });
+    expect(s.setCodeInput(1).ok).toBe(true);
+    expect([s.codeGroup, s.codeInput]).toEqual([a, 1]);
+    expect(s.groupById(a)?.name).toBe("Code 1");
+    // Another qubit of the same group moves the input; the name stays.
+    expect(s.setCodeInput(2).ok).toBe(true);
+    expect([s.codeGroup, s.codeInput, s.groupById(a)?.name]).toEqual([a, 2, "Code 1"]);
+    // A qubit of another group makes that group the code.
+    expect(s.setCodeInput(4).ok).toBe(true);
+    expect([s.codeGroup, s.codeInput, s.groupById(b)?.name]).toEqual([b, 4, "Code 2"]);
+    // Undo restores the old code and the group's old name.
+    s.undo();
+    expect([s.codeGroup, s.codeInput, s.groupById(b)?.name]).toEqual([a, 2, "Group 2"]);
+  });
+});

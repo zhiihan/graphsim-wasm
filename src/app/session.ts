@@ -478,8 +478,9 @@ export class Session {
   // ------------------------------------------------------------ graph codes and LC
 
   /**
-   * Make `qubit` the code's input: one of the code group's qubits. Null
-   * clears the code. An undo step.
+   * Make `qubit` the code's input. The qubit must be in a group: if that is
+   * not the code's group, its group becomes the code (renamed "Code i").
+   * Null clears the code. An undo step.
    */
   setCodeInput(qubit: number | null): Result {
     if (qubit === null) {
@@ -492,8 +493,9 @@ export class Session {
       });
     }
     if (!Number.isInteger(qubit) || qubit < 0 || qubit >= this.state.numNodes) return { ok: false, message: "Error: selection is out of date" };
-    if (this.codeGroup === null) return { ok: false, message: "Pick a group as the code first (Code tab)" };
-    if (!this.codeQubits!.includes(qubit)) return { ok: false, message: `Qubit ${qubit} is not in the code's group` };
+    const id = this.groupOf[qubit];
+    if (!id) return { ok: false, message: `Qubit ${qubit} is not in a group: group the code's qubits first` };
+    if (id !== this.codeGroup) return this.setCodeGroup(id, qubit);
     if (qubit === this.codeInput) return { ok: false, message: `Qubit ${qubit} is already the input` };
     this.endLossRun();
     return this.transaction(() => {
@@ -504,11 +506,13 @@ export class Session {
 
   /**
    * Make group `id` the code, with `input` among its qubits as the input
-   * (default: the group's first qubit). An undo step.
+   * (default: the group's first qubit). The group is renamed "Code i" unless
+   * its name already has that form. An undo step.
    */
   setCodeGroup(id: string, input?: number): Result {
-    const g = this.groups.find((x) => x.id === id);
-    if (!g) return { ok: false, message: "Error: no such group" };
+    const gi = this.groups.findIndex((x) => x.id === id);
+    if (gi < 0) return { ok: false, message: "Error: no such group" };
+    const g = this.groups[gi];
     const members = this.groupOf.flatMap((x, q) => (x === id ? [q] : []));
     if (members.length < 2) return { ok: false, message: `Group ${g.name} needs at least two qubits: the input and a code qubit` };
     const inp = input ?? members[0];
@@ -516,9 +520,15 @@ export class Session {
     if (id === this.codeGroup && inp === this.codeInput) return { ok: false, message: `Group ${g.name} is already the code` };
     this.endLossRun();
     return this.transaction(() => {
+      if (!/^Code \d+$/.test(g.name)) {
+        const taken = new Set(this.groups.map((x) => x.name));
+        let i = 1;
+        while (taken.has(`Code ${i}`)) i++;
+        this.groups[gi] = { ...g, name: `Code ${i}` };
+      }
       this.codeGroup = id;
       this.codeInput = inp;
-      return `The code is group ${g.name}, with qubit ${inp} as its input`;
+      return `The code is group ${this.groups[gi].name}, with qubit ${inp} as its input`;
     });
   }
 
@@ -528,7 +538,7 @@ export class Session {
    */
   private codeScope(): { state: ClusterState; input: number; map: number[]; dispose: () => void } {
     const qs = this.codeQubits;
-    if (this.codeInput === null || !qs) throw new Error("Pick a group as the code first (Code tab)");
+    if (this.codeInput === null || !qs) throw new Error("No code: right-click a qubit in a group and choose Set as code input");
     const sub = this.state.subgraph(qs);
     return { state: sub, input: qs.indexOf(this.codeInput), map: qs, dispose: () => sub.dispose() };
   }
