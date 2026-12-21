@@ -1,5 +1,5 @@
 // The Loss tab: loss-tolerant measurement of the code's logical qubit with
-// GraphSim's LossDecoder (method "register"). Three parts: a Monte Carlo
+// GraphSim's LossDecoder (method "greedy"). Three parts: a Monte Carlo
 // analysis with its plot, a decoding stepped through on the graph, and the
 // decoder's decision tree, opened node by node.
 

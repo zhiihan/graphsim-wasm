@@ -103,7 +103,7 @@ and Python and will be deprecated.
   *Open encoder circuit* steps through the encoder in the Circuit tab. The
   input has a double border, and the Python snippet builds the code too.
 - **Loss decoding** (Loss tab), for the code set in the Code tab: GraphSim's
-  `LossDecoder` (method `register`) measures the logical X, Y, Z or an
+  `LossDecoder` (method `greedy`) measures the logical X, Y, Z or an
   arbitrary basis while qubits can be lost (Bell, Pettersson and Paesani,
   [PRX Quantum 4, 020328](https://doi.org/10.1103/PRXQuantum.4.020328)).
   *Analyze* estimates the logical error rate by Monte Carlo at 20 loss

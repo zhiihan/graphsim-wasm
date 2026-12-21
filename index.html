@@ -294,7 +294,7 @@
           </section>
 
           <section class="tab" data-tab="loss" hidden>
-            <p class="hint form-text">Loss-tolerant measurement of the code's logical qubit: the decoder picks each next qubit and basis from which earlier ones were lost (Bell, Pettersson and Paesani, <a href="https://doi.org/10.1103/PRXQuantum.4.020328" target="_blank" rel="noopener">PRX Quantum 4, 020328</a>). It uses GraphSim's <code>LossDecoder</code> with method <code>register</code>.</p>
+            <p class="hint form-text">Loss-tolerant measurement of the code's logical qubit: the decoder picks each next qubit and basis from which earlier ones were lost (Bell, Pettersson and Paesani, <a href="https://doi.org/10.1103/PRXQuantum.4.020328" target="_blank" rel="noopener">PRX Quantum 4, 020328</a>). It uses GraphSim's <code>LossDecoder</code> with method <code>greedy</code>.</p>
             <p class="form-text text-danger" id="loss-no-code">Right-click a qubit in a group and choose Set as code input first.</p>
             <div id="loss-body" hidden>
               <div class="inline-row">
