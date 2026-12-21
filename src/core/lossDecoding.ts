@@ -1,5 +1,5 @@
 // Loss-tolerant measurement of a graph code's logical qubit, with GraphSim's
-// LossDecoder (method "register": each decoding is polynomial). After Bell,
+// LossDecoder (method "greedy": each decoding is polynomial). After Bell,
 // Pettersson and Paesani, PRX Quantum 4, 020328 (2023).
 //
 // A decoder asks for one single-qubit measurement at a time and is told
