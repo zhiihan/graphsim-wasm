@@ -36,6 +36,28 @@ describe("Session", () => {
     expect(s.positions.length).toBe(s.state.numNodes);
   });
 
+  it("replaying the move log repeats fusions, with their results and outcomes", () => {
+    for (const mode of ["success", "failure", "random"] as const)
+      for (const force of [-1, 0, 1, 2, 3] as const)
+        for (const failure of [0, 1, 2] as const) {
+          const s = lineSession(6);
+          expect(s.apply({ kind: "fusion", type: "XYYZ", mode, force, failure }, [1, 3, 4, 2]).ok).toBe(true);
+          const replay = ClusterState.fromString(s.log.join("\n"));
+          expect(canonicalStabilizers(replay.stabilizers)).toEqual(canonicalStabilizers(s.state.stabilizers));
+        }
+  });
+
+  it("says what a fusion measured", () => {
+    const run = (mode: "success" | "failure" | "loss") => {
+      const s = lineSession(4);
+      const { message } = s.apply({ kind: "fusion", type: "XXZZ", mode, force: 1 }, [0, 3]);
+      return [message, s.log.at(-1)];
+    };
+    expect(run("success")).toEqual(["XXZZ: fused 0 and 3: X0 X3 = 0, Z0 Z3 = 1", "FUSION_GATE[XXZZ-success-01] 0 3"]);
+    expect(run("failure")).toEqual(["XXZZ: fusion of 0 and 3 failed: Z0 = 0, Z3 = 1", "FUSION_GATE[XXZZ-failure-ZZ-01] 0 3"]);
+    expect(run("loss")).toEqual(["XXZZ: fusion of 0 and 3 lost, no outcomes", "FUSION_GATE[XXZZ-loss] 0 3"]);
+  });
+
   it("pairs follow selection order", () => {
     const s = lineSession(2);
     s.apply({ kind: "pair", gate: "CX" }, [1, 0]);

@@ -1,7 +1,8 @@
 import "bootstrap/dist/css/bootstrap.min.css";
 import "bootstrap-icons/font/bootstrap-icons.min.css";
 import "./style.css";
-import type { Basis, Force, FusionForce, FusionMode, FusionType } from "./core/clusterState";
+import type { Basis, Force } from "./core/clusterState";
+import { FUSION_TYPES, fusionParities, type FailureParity, type FusionForce, type FusionMode, type FusionType } from "./core/fusion";
 import { SINGLE_GATES, type Operation, type Result, type SingleGate } from "./app/sessionData";
 import { RemoteSession } from "./app/remoteSession";
 import { CLIFFORD_ALIASES, CLIFFORDS } from "./core/clifford";
@@ -49,13 +50,20 @@ const LAYOUT_NAMES: [LayoutName, string][] = [
   ["rings", "Rings by distance from the centre"],
 ];
 
+/** e.g. "Measures X₁X₂ and Z₁Z₂", for the first and second qubit of each pair. */
+function fusionHint(type: FusionType): string {
+  const [first, second] = fusionParities(type).map((p) => `${p[0]}₁${p[1]}₂`);
+  return `Measures ${first} and ${second} on pairs, in selection order`;
+}
+
 /** Toolbar button → operation. Measurement and fusion settings are read at click time. */
 function operationFor(id: string): Operation | null {
   const force = Number($<HTMLSelectElement>("#measure-force").value) as Force;
   const fusionMode = $<HTMLSelectElement>("#fusion-mode").value as FusionMode;
   const fusionForce = Number($<HTMLSelectElement>("#fusion-force").value) as FusionForce;
+  const failure = Number($<HTMLSelectElement>("#fusion-failure").value) as FailureParity;
   if (/^M[XYZ]$/.test(id)) return { kind: "measure", basis: id[1] as Basis, force };
-  if (id.startsWith("F-")) return { kind: "fusion", type: id.slice(2) as FusionType, mode: fusionMode, force: fusionForce };
+  if (id.startsWith("F-")) return { kind: "fusion", type: id.slice(2) as FusionType, mode: fusionMode, force: fusionForce, failure };
   if ((SINGLE_GATES as readonly string[]).includes(id)) return { kind: "single", gate: id as SingleGate };
   if (id === "CX" || id === "CZ") return { kind: "pair", gate: id };
   if (id === "add-node") return { kind: "addNode" };
@@ -872,7 +880,15 @@ async function main() {
     ];
   };
 
-  /** Right-click (or long-press) menu: styles, labels and groups. */
+  /** The six fusions, with the result, outcomes and failure bases set in the toolbar. */
+  const fusionItems = (): MenuItem[] =>
+    FUSION_TYPES.map((type) => ({
+      label: type,
+      hint: fusionHint(type),
+      run: () => apply(operationFor(`F-${type}`)!),
+    }));
+
+  /** Right-click (or long-press) menu: styles, labels, groups and fusions. */
   const openMenu = (q: number | null, x: number, y: number) => {
     if (q !== null && !view.selectedQubits.includes(q)) {
       view.clearSelection();
@@ -929,6 +945,9 @@ async function main() {
         { kind: "separator" },
         { kind: "submenu", label: "Group", items: [...groupMenu(qs), { kind: "separator" }, { label: "Edit groups…", run: () => openPanel("groups") }] },
         { kind: "separator" },
+        ...(qs.length >= 2 && qs.length % 2 === 0
+          ? [{ kind: "submenu", label: qs.length === 2 ? `Fuse ${qs.join(" and ")}` : "Fuse pairs", items: fusionItems() } as MenuItem, { kind: "separator" } as MenuItem]
+          : []),
         ...(session.codeInput !== null && !qs.includes(session.codeInput)
           ? [
               {
@@ -1718,10 +1737,7 @@ async function main() {
         op("MY", "Measure Y"),
         op("MX", "Measure X"),
         { kind: "separator" },
-        { kind: "header", label: "Fusion (mode from the toolbar)" },
-        op("F-XXZZ", "Fusion XXZZ", undefined, "On pairs, in selection order", 2),
-        op("F-XZZX", "Fusion XZZX", undefined, "On pairs, in selection order", 2),
-        op("F-XYYZ", "Fusion XYYZ", undefined, "On pairs, in selection order", 2),
+        { kind: "submenu", label: "Fusion (result from the toolbar)", disabled: nq < 2, items: fusionItems() },
         { kind: "separator" },
         { kind: "header", label: "Graph" },
         { label: "Local complementation", shortcut: "W", disabled: !nq, run: () => apply({ kind: "single", gate: "LC" }) },

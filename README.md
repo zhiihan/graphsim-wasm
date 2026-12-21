@@ -260,6 +260,12 @@ uses, so a change there should come with a matching change to GraphSim's
 ## Differences from the Dash app
 
 - No compound groups, per-node styling or shapes yet.
+- There are six fusions, one for each inequivalent pair of parities
+  ([Löbl et al.](https://arxiv.org/abs/2405.02414), Table 1), each with success,
+  failure (in the bases of either parity or their product) or loss. The move log
+  records what happened, e.g. `FUSION_GATE[XXZZ-failure-ZZ-10] 0 1`, so replaying
+  it repeats the outcomes. The Dash app's `XYYZ` is `YXZY` here: it measured the
+  two qubits in the opposite order to its name.
 - Two-qubit gates and fusions pair qubits in the order you selected them.
 - `MX`/`MY`/`MZ` without `[0]`/`[1]` measure with a random outcome, and
   `FUSION_GATE` with more than two qubits fuses consecutive pairs.

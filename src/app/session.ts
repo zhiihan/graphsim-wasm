@@ -5,10 +5,8 @@ import {
   ClusterState,
   type Basis,
   type Force,
-  type FusionForce,
-  type FusionMode,
-  type FusionType,
 } from "../core/clusterState";
+import { describeFusion, formatFusion } from "../core/fusion";
 import {
   cleanLabel,
   cleanStylePatch,
@@ -1135,11 +1133,13 @@ export class Session {
       case "fusion":
         return this.transaction(() => {
           const pairs = toPairs(sel, "Fusion");
-          const outcomes = pairs.flatMap(([a, b]) => s.fusionGate(a, b, op.type, op.mode, op.force));
-          this.log.push(`FUSION_GATE[${op.type}] ${list}`);
-          const note = op.mode !== "success" || op.force !== 0 ? ` mode=${op.mode} force=${op.force}` : "";
-          this.log.push(`#${note} OUTCOME ${outcomes.join(" ")}`);
-          return `Fusion ${op.type} on ${fmt(sel)}: outcomes ${fmt(outcomes)}`;
+          // One line per pair, with what happened, so that replaying the log repeats it.
+          const done = pairs.map(([a, b]) => {
+            const fusion = s.fusionGate(a, b, op.type, op.mode, op.force, op.failure);
+            this.log.push(`FUSION_GATE[${formatFusion(fusion)}] ${a} ${b}`);
+            return describeFusion(fusion, a, b);
+          });
+          return `${op.type}: ${done.join("; ")}`;
         });
 
       case "single":

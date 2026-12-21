@@ -53,7 +53,7 @@ function randomScript(seed: number): string {
     } else if (kind < 0.85) {
       lines.push(`M${r.pick(["X", "Y", "Z"])}[${r.int(0, 1)}] ${r.int(0, n - 1)}`);
     } else if (kind < 0.92) {
-      lines.push(`FUSION_GATE[${r.pick(["XXZZ", "XZZX", "XYYZ"])}] ${r.sample(n, 2).join(" ")}`);
+      lines.push(`FUSION_GATE[${r.pick(["XXZZ", "XYYX", "XZZX", "YZZY", "XYYZ", "YXZY"])}] ${r.sample(n, 2).join(" ")}`);
     } else if (kind < 0.96 && n < 14) {
       const qs = r.sample(n, r.int(1, Math.min(3, n))).sort((a, b) => a - b);
       lines.push(`DUPLICATE ${qs.join(" ")}`);
