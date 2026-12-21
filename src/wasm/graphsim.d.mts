@@ -30,8 +30,8 @@ export interface GraphRegister extends ClassHandle {
   CZ(_0: number, _1: number): void;
   CX(_0: number, _1: number): void;
   VOP_index(_0: number, _1: number): void;
-  invert_neighborhood(_0: number): void;
-  local_complementation(_0: number): void;
+  lc_rewrite(_0: number): void;
+  local_complement(_0: number): void;
   add_edge(_0: number, _1: number): void;
   del_edge(_0: number, _1: number): void;
   toggle_edge(_0: number, _1: number): void;

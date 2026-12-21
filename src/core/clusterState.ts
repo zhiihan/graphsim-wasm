@@ -224,12 +224,12 @@ export class ClusterState {
 
   /** Local complementation: changes the state. */
   localComplementation(qubit: number): void {
-    this.reg.local_complementation(qubit);
+    this.reg.local_complement(qubit);
   }
 
   /** Local complementation compensated by local Cliffords: same state, new graph. */
   localComplementationRewrite(qubit: number): void {
-    this.reg.invert_neighborhood(qubit);
+    this.reg.lc_rewrite(qubit);
   }
 
   // ------------------------------------------------------- canonical forms
