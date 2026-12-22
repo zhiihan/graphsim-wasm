@@ -6,6 +6,7 @@ import {
   type Basis,
   type Force,
 } from "../core/clusterState";
+import { CLIFFORDS } from "../core/clifford";
 import { describeFusion, formatFusion } from "../core/fusion";
 import {
   cleanLabel,
@@ -22,7 +23,7 @@ import { runSteps, stepCircuit, type ShotNoise, type SteppedCircuit } from "../c
 import { codeInfo, encoderCircuit, lcCompare, type CodeInfo, type LcComparison } from "../core/graphCode";
 import { analyze, Decoder, type LossAnalysis, type LossBasis, type LossDecoding } from "../core/lossDecoding";
 import { SPACING } from "./layouts";
-import { csvTable, pythonScript, sessionJSON, type Operation, type Position, type Result } from "./sessionData";
+import { csvTable, pythonScript, QUBIT_MARKS, sessionJSON, type Operation, type Position, type QubitMark, type Result } from "./sessionData";
 
 export { SINGLE_GATES, type Operation, type Position, type Result, type SingleGate } from "./sessionData";
 import { cleanGroupName, cloneGroups, newGroupId, newGroupName, nextGroupColor, parseGroups, type QubitGroup } from "./qubitGroups";
@@ -36,6 +37,7 @@ interface Snapshot {
   styles: QubitStyle[];
   styleOf: (string | null)[];
   labelOf: (string | null)[];
+  markOf: (QubitMark | null)[];
   groups: QubitGroup[];
   groupOf: (string | null)[];
   log: string[];
@@ -73,6 +75,7 @@ interface Extras {
   styles?: QubitStyle[];
   styleOf?: (string | null)[];
   labelOf?: (string | null)[];
+  markOf?: (QubitMark | null)[];
   groups?: QubitGroup[];
   groupOf?: (string | null)[];
 }
@@ -100,6 +103,8 @@ export class Session {
   styleOf: (string | null)[];
   /** labelOf[i] is qubit i's own label, or null. It wins over its style's label. */
   labelOf: (string | null)[];
+  /** What a lost fusion did to qubit i (see QubitMark), or null. */
+  markOf: (QubitMark | null)[];
   /** Groups of qubits, drawn as boxes. Only groups with members are kept. */
   groups: QubitGroup[] = [];
   /** groupOf[i] is the id of qubit i's group, or null. */
@@ -141,6 +146,7 @@ export class Session {
     this.positions = positions ?? defaultPositions(state.numNodes);
     this.styleOf = Array(state.numNodes).fill(null);
     this.labelOf = Array(state.numNodes).fill(null);
+    this.markOf = Array(state.numNodes).fill(null);
     this.groupOf = Array(state.numNodes).fill(null);
     this.log = log;
   }
@@ -159,6 +165,7 @@ export class Session {
       styles: cloneStyles(this.styles),
       styleOf: [...this.styleOf],
       labelOf: [...this.labelOf],
+      markOf: [...this.markOf],
       groups: cloneGroups(this.groups),
       groupOf: [...this.groupOf],
       log: [...this.log],
@@ -174,6 +181,7 @@ export class Session {
     this.styles = s.styles;
     this.styleOf = s.styleOf;
     this.labelOf = s.labelOf;
+    this.markOf = s.markOf;
     this.groups = s.groups;
     this.groupOf = s.groupOf;
     this.log = s.log;
@@ -200,6 +208,18 @@ export class Session {
       this.restore(before);
       return { ok: false, message: `Error: ${e instanceof Error ? e.message : String(e)}` };
     }
+  }
+
+  /**
+   * A transaction that changes the state or its graph. Noise marks from an
+   * earlier lost fusion end here: gates spread the noise to other qubits and
+   * rewrites move it, so the halo and flipNoise would be wrong afterwards.
+   */
+  private stateChange(change: () => string): Result {
+    return this.transaction(() => {
+      this.markOf = this.markOf.map((m) => (m === "lost" ? m : null));
+      return change();
+    });
   }
 
   /** Forget the undo and redo steps (after restoring a state that has none). */
@@ -229,7 +249,7 @@ export class Session {
   }
 
   /**
-   * Keep styleOf, labelOf and groupOf one entry per qubit, whatever an
+   * Keep styleOf, labelOf, markOf and groupOf one entry per qubit, whatever an
    * operation did, and drop groups left with no members.
    */
   private syncQubitArrays() {
@@ -238,6 +258,7 @@ export class Session {
     const ids = new Set(this.styles.map((s) => s.id));
     this.styleOf = fit(this.styleOf).map((id) => (id !== null && ids.has(id) ? id : null));
     this.labelOf = fit(this.labelOf);
+    this.markOf = Array.from({ length: n }, (_, i) => this.markOf[i] ?? null);
     const groupIds = new Set(this.groups.map((g) => g.id));
     this.groupOf = fit(this.groupOf).map((id) => (id !== null && groupIds.has(id) ? id : null));
     const used = new Set(this.groupOf);
@@ -266,6 +287,7 @@ export class Session {
       this.styles = extras.styles ? cloneStyles(extras.styles) : starterStyles();
       this.styleOf = extras.styleOf ? [...extras.styleOf] : [];
       this.labelOf = extras.labelOf ? [...extras.labelOf] : [];
+      this.markOf = extras.markOf ? [...extras.markOf] : [];
       this.groups = extras.groups ? cloneGroups(extras.groups) : [];
       this.groupOf = extras.groupOf ? [...extras.groupOf] : [];
       this.log = log ?? [];
@@ -416,6 +438,7 @@ export class Session {
       for (let i = 0; i < k; i++) {
         this.styleOf.push(styleOf[i] != null ? (styleMap.get(styleOf[i]!) ?? null) : null);
         this.labelOf.push(labelOf[i] ?? null);
+        this.markOf.push(extras.markOf?.[i] ?? null);
       }
 
       // Groups: the file's own under new ids, or one group for all its qubits.
@@ -635,7 +658,7 @@ export class Session {
     const moved = cmp.cliffords.flatMap((name, q) => (name === "IA" ? [] : [{ q, name }]));
     const full = cmp.sequence;
     const sequence = oneStep && moved.length ? [] : oneStep ? full.slice(0, 1) : full;
-    return this.transaction(() => {
+    return this.stateChange(() => {
       const byName = new Map<string, number[]>();
       for (const { q, name } of moved) {
         this.state.applyVOP(q, name);
@@ -742,7 +765,7 @@ export class Session {
     const { qubit, basis } = d.next;
     const run = this.lossRunState!;
     this.lossRunState = null; // so transaction's helpers don't see a half-made step
-    const result = this.transaction(() => {
+    const result = this.stateChange(() => {
       if (!there) {
         this.log.push(`# LOST ${qubit}`);
         return `Qubit ${qubit} was lost`;
@@ -775,7 +798,7 @@ export class Session {
     const end = r.decoder.decode(outcomes); // throws on outcomes past the end
     const run = r;
     this.lossRunState = null;
-    const result = this.transaction(() => {
+    const result = this.stateChange(() => {
       this.state.dispose();
       this.state = run.start.copy();
       run.outcomes = [];
@@ -971,7 +994,7 @@ export class Session {
     if (s.numNodes === 0) return { ok: false, message: "The graph is empty" };
     const already = form === "reduced" ? s.isReduced : s.isCanonical;
     if (already) return { ok: true, message: `Already in ${form} form` };
-    return this.transaction(() => {
+    return this.stateChange(() => {
       if (form === "reduced") s.toReducedForm();
       else s.toCanonicalForm();
       this.log.push(form === "reduced" ? "REDUCED_FORM" : "CANONICAL_FORM");
@@ -1026,7 +1049,7 @@ export class Session {
     if (!edge) return { ok: false, message: "Select an edge, or the two qubits at its ends, to pivot on" };
     const [a, b] = edge;
     if (!this.adjacent(a, b, drawn)) return { ok: false, message: `Error: qubits ${a} and ${b} are not joined by an edge` };
-    return this.transaction(() => {
+    return this.stateChange(() => {
       if (drawn) this.drawnRewrite([a, b, a]);
       else for (const q of [a, b, a]) this.state.localComplementationRewrite(q);
       this.log.push(`LCR ${a} ${b} ${a}`);
@@ -1093,6 +1116,62 @@ export class Session {
   }
 
   /**
+   * What losing both qubits of a fusion does to the rest, after fusionGate has
+   * cut them out of the graph: each puts a Z on all of its neighbours
+   * (`lost[i]` is one lost qubit's), or on none, 50/50. That is the state left
+   * when a qubit is traced out. The Z acts on the graph state, before the
+   * vertex operators, so on a qubit with an H it is an X gate. Marks the
+   * qubits, logs the gates and says what happened.
+   */
+  private loseQubits(pair: [number, number], neighbours: [number[], number[]]): string {
+    const noisy = [...new Set(neighbours.flat())].filter((q) => !pair.includes(q)).sort((a, b) => a - b);
+    for (const q of pair) this.markOf[q] = "lost";
+    for (const q of noisy) this.markOf[q] ??= "noisy";
+    this.log.push(`# LOST ${pair.join(" ")}`);
+    if (!noisy.length) return "";
+    const hit = neighbours.map((ns) => (Math.random() < 0.5 ? ns : []));
+    // Two Zs on a shared neighbour cancel.
+    const flipped = noisy.filter((q) => hit[0].includes(q) !== hit[1].includes(q));
+    for (const q of flipped) this.toggleNoise(q);
+    return `, Z noise on neighbours ${fmt(noisy)} (${flipped.length ? `flipped ${fmt(flipped)}` : "none flipped"})`;
+  }
+
+  /** Put a Z on qubit q of the graph state, before its vertex operator, as a gate in the log, and update its mark. */
+  private toggleNoise(q: number) {
+    const vop = this.state.vertexOperators[q];
+    const gate = CLIFFORDS.find((c) => c.name === vop)!.conj[2][1] as "X" | "Y" | "Z";
+    this.state[gate](q);
+    this.log.push(`${gate} ${q}`);
+    if (this.markOf[q] !== "lost") this.markOf[q] = this.markOf[q] === "flipped" ? "noisy" : "flipped";
+  }
+
+  /**
+   * Switch the Z noise a lost fusion left on qubit q on or off. Only this
+   * qubit: neighbours of the same lost qubit are flipped on their own. The Z
+   * acts on the graph as it is now.
+   */
+  flipNoise(q: number): Result {
+    this.stepping = false;
+    this.endLossRun();
+    const mark = this.markOf[q];
+    if (mark !== "noisy" && mark !== "flipped") return { ok: false, message: `Qubit ${q} has no noise from a lost fusion` };
+    return this.transaction(() => {
+      this.toggleNoise(q);
+      return mark === "noisy" ? `Flipped qubit ${q}` : `Removed the flip on qubit ${q}`;
+    });
+  }
+
+  /** Remove the lost and noise marks of `qubits`; the state stays as it is. Undoable, not in the move log. */
+  clearMarks(qubits: number[]): Result {
+    const qs = this.validQubits(qubits).filter((q) => this.markOf[q] !== null);
+    if (!qs.length) return { ok: false, message: "No loss marks to clear" };
+    return this.transaction(() => {
+      for (const q of qs) this.markOf[q] = null;
+      return `Cleared the loss marks of ${fmt(qs)}`;
+    });
+  }
+
+  /**
    * Apply an operation to the selected qubits, in selection order. With no
    * qubits selected, edge operations use `selectedEdges` instead.
    */
@@ -1106,7 +1185,7 @@ export class Session {
 
     if (op.kind === "pivot") return this.pivot(sel, selectedEdges, !!op.drawn);
     if (op.kind === "edges" && sel.length === 0 && selectedEdges.length > 0) {
-      return this.transaction(() => {
+      return this.stateChange(() => {
         const method = edgeMethod(op.action);
         if (op.drawn) this.drawnEdges(selectedEdges, op.action);
         else
@@ -1123,7 +1202,7 @@ export class Session {
     const list = sel.join(" ");
     switch (op.kind) {
       case "measure":
-        return this.transaction(() => {
+        return this.stateChange(() => {
           const outcomes = sel.map((q) => s.measure(q, op.force, op.basis));
           this.log.push(`M${op.basis}${op.force === -1 ? "" : `[${op.force}]`} ${list}`);
           this.log.push(`# OUTCOME ${outcomes.join(" ")}`);
@@ -1131,19 +1210,22 @@ export class Session {
         });
 
       case "fusion":
-        return this.transaction(() => {
+        return this.stateChange(() => {
           const pairs = toPairs(sel, "Fusion");
           // One line per pair, with what happened, so that replaying the log repeats it.
           const done = pairs.map(([a, b]) => {
+            const before = op.mode === "loss" ? s.adjacencyList : [];
             const fusion = s.fusionGate(a, b, op.type, op.mode, op.force, op.failure);
             this.log.push(`FUSION_GATE[${formatFusion(fusion)}] ${a} ${b}`);
-            return describeFusion(fusion, a, b);
+            const what = describeFusion(fusion, a, b);
+            if (fusion.result !== "loss") return what;
+            return what + this.loseQubits([a, b], [before[a], before[b]]);
           });
           return `${op.type}: ${done.join("; ")}`;
         });
 
       case "single":
-        return this.transaction(() => {
+        return this.stateChange(() => {
           if (op.gate === "LCR" && op.drawn) {
             for (const q of sel) {
               if (!this.drawnPhaseQuarter(q))
@@ -1161,14 +1243,14 @@ export class Session {
         });
 
       case "pair":
-        return this.transaction(() => {
+        return this.stateChange(() => {
           for (const [a, b] of toPairs(sel, op.gate)) s[op.gate](a, b);
           this.log.push(`${op.gate} ${list}`);
           return `Applied ${op.gate} to ${fmt(sel)}`;
         });
 
       case "edges":
-        return this.transaction(() => {
+        return this.stateChange(() => {
           if (sel.length < 2) throw new Error("Select at least two qubits");
           const method = edgeMethod(op.action);
           if (op.drawn) {
@@ -1183,12 +1265,13 @@ export class Session {
         });
 
       case "addNode":
-        return this.transaction(() => {
+        return this.stateChange(() => {
           const idx = s.addNode();
           if (!op.drawn) for (const q of sel) s.addEdge(idx, q);
           this.positions.push(sel.length ? offsetFrom(sel.map((q) => this.positions[q])) : freeSpot(this.positions));
           this.styleOf.push(null);
           this.labelOf.push(null);
+          this.markOf.push(null);
           this.groupOf.push(null);
           this.log.push(`ADD_NODE ${idx}`);
           if (op.drawn) this.drawnEdges(sel.map((q) => [idx, q]), "add");
@@ -1197,12 +1280,13 @@ export class Session {
         });
 
       case "removeNodes":
-        return this.transaction(() => {
+        return this.stateChange(() => {
           s.removeNode(sel);
           const drop = new Set(sel);
           this.positions = this.positions.filter((_, i) => !drop.has(i));
           this.styleOf = this.styleOf.filter((_, i) => !drop.has(i));
           this.labelOf = this.labelOf.filter((_, i) => !drop.has(i));
+          this.markOf = this.markOf.filter((_, i) => !drop.has(i));
           this.groupOf = this.groupOf.filter((_, i) => !drop.has(i));
           if (this.codeInput !== null) this.codeInput = drop.has(this.codeInput) ? null : this.codeInput - sel.filter((q) => q < this.codeInput!).length;
           this.log.push(`REMOVE_NODE ${list}`);
@@ -1210,7 +1294,7 @@ export class Session {
         });
 
       case "duplicate":
-        return this.transaction(() => {
+        return this.stateChange(() => {
           const ordered = [...sel].sort((a, b) => a - b);
           const next = s.duplicate(ordered);
           s.dispose();
@@ -1230,6 +1314,7 @@ export class Session {
             this.positions.push({ x: p.x + OFFSET, y: p.y + OFFSET });
             this.styleOf.push(this.styleOf[q] ?? null);
             this.labelOf.push(this.labelOf[q] ?? null);
+            this.markOf.push(this.markOf[q] ?? null);
             this.groupOf.push(copyOf.get(this.groupOf[q] ?? "") ?? null);
           }
           this.log.push(`DUPLICATE ${ordered.join(" ")}`);
@@ -1318,7 +1403,7 @@ function positionsFromJSON(data: any, n: number): Position[] | undefined {
   return valid ? (ps as Position[]).map((p) => ({ x: p.x, y: p.y })) : undefined;
 }
 
-/** Positions, styles, labels and groups stored in our JSON export, if present. */
+/** Positions, styles, labels, marks and groups stored in our JSON export, if present. */
 function extrasFromJSON(data: any, n: number): Extras {
   const positions = positionsFromJSON(data, n);
   const styles = parseStyles(data?.attrs?.styles) ?? undefined;
@@ -1338,5 +1423,6 @@ function extrasFromJSON(data: any, n: number): Extras {
     const id = nd?.data?.group;
     return typeof id === "string" && groupIds.has(id) ? id : null;
   });
-  return { positions, styles, styleOf, labelOf, groups, groupOf };
+  const markOf = data.nodes.map((nd: any) => (QUBIT_MARKS.includes(nd?.data?.mark) ? nd.data.mark : null));
+  return { positions, styles, styleOf, labelOf, markOf, groups, groupOf };
 }

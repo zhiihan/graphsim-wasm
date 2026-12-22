@@ -88,7 +88,8 @@ and Python and will be deprecated.
   rename or recolour it in the Groups tab. Shift+G ungroups. A qubit is in at
   most one group, and copying grouped qubits makes a new group. Groups are
   saved in the JSON export and drawn in the SVG and PNG exports.
-- **Graph codes** (Code tab): group some qubits, then right-click one of them
+- **Graph codes** (Code tab; off by default, see
+  [Optional features](#optional-features)): group some qubits, then right-click one of them
   and choose *Set as code input*. That qubit is the input (the progenitor
   qubit), and the graph the group induces is read as an [[n, 1, d]] code with
   GraphSim's `GraphCode`; edges to other qubits are left out (the tab says how
@@ -102,7 +103,8 @@ and Python and will be deprecated.
   stabilizers, lightest first; a stabilizer times the other generators).
   *Open encoder circuit* steps through the encoder in the Circuit tab. The
   input has a double border, and the Python snippet builds the code too.
-- **Loss decoding** (Loss tab), for the code set in the Code tab: GraphSim's
+- **Loss decoding** (Loss tab; off by default, see
+  [Optional features](#optional-features)), for the code set in the Code tab: GraphSim's
   `LossDecoder` (method `greedy`) measures the logical X, Y, Z or an
   arbitrary basis while qubits can be lost (Bell, Pettersson and Paesani,
   [PRX Quantum 4, 020328](https://doi.org/10.1103/PRXQuantum.4.020328)).
@@ -188,6 +190,24 @@ npm run build      # static site in dist/
 `dist/` can be served from any static host. It uses relative paths, so it also
 works from a sub-folder. Pushes to `main` deploy it to GitHub Pages.
 
+### Optional features
+
+The Code and Loss tabs, and with them making graph codes, are switched off.
+To turn them back on, set these to `true` in `.env`:
+
+| Switch | Feature |
+| --- | --- |
+| `VITE_GRAPH_CODES` | The Code tab and *Set as code input* in the right-click menu |
+| `VITE_LOSS_DECODING` | The Loss tab and per-qubit transmissions (needs `VITE_GRAPH_CODES`) |
+
+To try them once without editing the file:
+
+```bash
+VITE_GRAPH_CODES=true VITE_LOSS_DECODING=true npm run dev
+```
+
+The code behind them stays in the source and its tests always run.
+
 ## Layout
 
 | Path | What it is |
@@ -201,6 +221,7 @@ works from a sub-folder. Pushes to `main` deploy it to GitHub Pages.
 | `src/core/zxExport.ts` | The stabilizer graph as a ZX diagram: PyZX JSON and TikZ |
 | `src/core/graphCode.ts` | Graph codes (`GraphCode`) and LC equivalence (`lc_operation`) as plain data |
 | `src/core/lossDecoding.ts` | `LossDecoder` wrapper: decodings, Monte Carlo analysis, break-even |
+| `src/features.ts` | Switches for optional features, set in `.env` |
 | `src/app/codeTabs.ts` | The Code and LC tabs |
 | `src/core/pauli.ts` | Products of signed Pauli strings, and the operators equivalent to one up to a stabilizer group |
 | `src/core/noiseChannels.ts` | What each Stim noise channel does to each qubit, and the circuit's per-qubit error budget |
@@ -262,9 +283,18 @@ uses, so a change there should come with a matching change to GraphSim's
 - No compound groups, per-node styling or shapes yet.
 - There are six fusions, one for each inequivalent pair of parities
   ([Löbl et al.](https://arxiv.org/abs/2405.02414), Table 1), each with success,
-  failure (in the bases of either parity or their product) or loss. The move log
+  failure (in the bases of either parity or their product) or loss. A
+  loss has no outcomes. It cuts both qubits out of the graph and marks them as
+  lost (faded, dashed outline). Each lost qubit puts a Z on all of its
+  neighbours or on none, 50/50, and an amber halo marks the neighbours. The Z
+  acts before the vertex operators, so on a qubit with an H it is an X. In the State
+  tab, lost qubits read *lost*, and clicking a noisy qubit switches its Z on or
+  off, for that qubit alone. The halo and the switch last until the next change
+  to the state or its graph, as gates spread the noise; undo brings them back.
+  *Clear loss marks* in the right-click menu removes the marks, not the noise.
+  The move log
   records what happened, e.g. `FUSION_GATE[XXZZ-failure-ZZ-10] 0 1`, so replaying
-  it repeats the outcomes. The Dash app's `XYYZ` is `YXZY` here: it measured the
+  it repeats the outcomes (a loss's noise is logged as gates). The Dash app's `XYYZ` is `YXZY` here: it measured the
   two qubits in the opposite order to its name.
 - Two-qubit gates and fusions pair qubits in the order you selected them.
 - `MX`/`MY`/`MZ` without `[0]`/`[1]` measure with a random outcome, and

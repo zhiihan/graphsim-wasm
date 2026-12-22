@@ -35,6 +35,15 @@ export type Operation =
   /** Rewrite the whole graph into reduced or canonical form; the state is unchanged. */
   | { kind: "transform"; form: "reduced" | "canonical" };
 
+/**
+ * What a lost fusion did to a qubit: "lost" for the fused pair, and for their
+ * neighbours, which carry Z noise, "flipped" if the noise put a Z on the qubit
+ * and "noisy" if it did not. Drawn on the graph; the state has the noise in it
+ * already.
+ */
+export const QUBIT_MARKS = ["lost", "noisy", "flipped"] as const;
+export type QubitMark = (typeof QUBIT_MARKS)[number];
+
 export interface Result {
   ok: boolean;
   message: string;
@@ -62,14 +71,15 @@ export interface DrawingData {
   styles: QubitStyle[];
   styleOf: (string | null)[];
   labelOf: (string | null)[];
+  markOf: (QubitMark | null)[];
   groups: QubitGroup[];
   groupOf: (string | null)[];
 }
 
 /**
  * Node-link JSON (readable by the Python app) with positions added to each
- * node. Styles, labels and groups are written only once used: each node's
- * style id, label and group id go in its data, the style and group
+ * node. Styles, labels, marks and groups are written only once used: each
+ * node's style id, label, mark and group id go in its data, the style and group
  * definitions in the graph attrs.
  */
 export function sessionJSON(d: DrawingData): NodeLinkJSON {
@@ -85,6 +95,7 @@ export function sessionJSON(d: DrawingData): NodeLinkJSON {
     data.position = d.positions[i];
     if (d.styleOf[i] != null) data.style = d.styleOf[i];
     if (d.labelOf[i] != null) data.label = d.labelOf[i];
+    if (d.markOf[i] != null) data.mark = d.markOf[i];
     if (d.groupOf[i] != null) data.group = d.groupOf[i];
   });
   const attrs: { styles?: QubitStyle[]; groups?: QubitGroup[] } = {};

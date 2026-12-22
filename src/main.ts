@@ -28,6 +28,7 @@ import { GRAPHSIM_DOCS, versionRows, versionText } from "./app/version";
 import { initTooltips } from "./app/tooltips";
 import { setupCodeTabs, type CodeTabs } from "./app/codeTabs";
 import { setupLossTab, type LossTab } from "./app/lossTab";
+import { GRAPH_CODES, LOSS_DECODING } from "./features";
 import { STIM_EXAMPLES, layerEnds, type ShotNoise, type SteppedCircuit, type StepNoise } from "./core/stimData";
 import { noiseBudget, total, type QubitNoise } from "./core/noiseChannels";
 import { channelChips, channelHeat, channelSummary, channelTable } from "./app/noiseChannelsView";
@@ -140,7 +141,7 @@ async function main() {
   let renderCircuit = () => {};
   // Filled in with the circuit stepper below: the noise-channel halos, before the graph is drawn.
   let applyChannelHeat = () => {};
-  // Filled in with the Code and LC tabs below.
+  // Filled in with the Code and LC tabs below (lossTab stays null without LOSS_DECODING).
   let codeTabs: CodeTabs | null = null;
   let lossTab: LossTab | null = null;
 
@@ -228,10 +229,29 @@ async function main() {
     body.replaceChildren(
       ...vops.slice(0, limit).map((vop, i) => {
         const tr = document.createElement("tr");
-        for (const text of [String(i), vop, adj[i].join(", "), stabs[i] ?? ""]) {
+        const mark = session.markOf[i];
+        const lost = mark === "lost";
+        for (const text of [String(i), vop, adj[i].join(", "), lost ? "lost" : (stabs[i] ?? "")]) {
           const td = document.createElement("td");
           td.textContent = text;
           tr.append(td);
+        }
+        if (lost) tr.className = "lost";
+        else if (mark) {
+          // Z noise from a lost fusion: click the row (or its Z button) to switch it on or off.
+          const flipped = mark === "flipped";
+          tr.className = "noisy";
+          tr.title = `Z noise from a lost fusion: ${flipped ? "flipped" : "not flipped"}. Click to ${flipped ? "remove the flip" : "flip"}.`;
+          const z = tr.cells[0].appendChild(document.createElement("button"));
+          z.type = "button";
+          z.className = "noise-flip";
+          z.textContent = "Z";
+          z.setAttribute("aria-label", `Z noise on qubit ${i}`);
+          z.setAttribute("aria-pressed", String(flipped));
+          tr.addEventListener("click", () => {
+            // Dragging over a stabilizer to copy it is not a click.
+            if (!getSelection()?.toString()) whenFree(() => void run(session.flipNoise(i)));
+          });
         }
         return tr;
       }),
@@ -247,7 +267,6 @@ async function main() {
   };
 
   const apply = (op: Operation) => {
-    // In the stabilizer graph, edge tools edit the graph as drawn.
     // In the stabilizer graph, edge tools and rewrites act on the graph as drawn.
     if (view.nodeStyle === "stabilizer" && (op.kind === "edges" || op.kind === "addNode" || op.kind === "pivot" || (op.kind === "single" && op.gate === "LCR")))
       op = { ...op, drawn: true };
@@ -334,6 +353,10 @@ async function main() {
     setPanelOpen(true);
   };
   const closePanel = () => setPanelOpen(false);
+  // Tabs of features this build leaves out (see features.ts). Their sections
+  // stay in the page, hidden, as only these buttons open them.
+  if (!GRAPH_CODES) $('#panel [role=tab][data-tab="code"]').remove();
+  if (!LOSS_DECODING) $('#panel [role=tab][data-tab="loss"]').remove();
   const togglePanel = () => setPanelOpen(!panelPrefs.open);
   $("#toggle-panel").addEventListener("click", togglePanel);
   $("#close-panel").addEventListener("click", closePanel);
@@ -888,6 +911,37 @@ async function main() {
       run: () => apply(operationFor(`F-${type}`)!),
     }));
 
+  /** The right-click menu's graph code items: the qubits' own transmission (Loss tab), and setting or clearing the code. */
+  const codeItems = (qs: number[]): MenuItem[] => {
+    const items: MenuItem[] = [{ kind: "separator" }];
+    if (LOSS_DECODING && session.codeInput !== null && !qs.includes(session.codeInput)) {
+      items.push({
+        kind: "input",
+        label: "Transmission η",
+        value: "",
+        placeholder: "0 to 1, empty for the tab's",
+        hint: "Enter to apply · for the Loss tab",
+        submit: (text) => {
+          lossTab?.setTransmission(qs, text);
+        },
+      });
+    }
+    if (session.codeInput !== null && qs.length === 1 && qs[0] === session.codeInput) {
+      items.push({ label: "Clear code", run: () => codeTabs?.setInput(null) });
+    } else {
+      items.push({
+        label: "Set as code input",
+        disabled: qs.length !== 1 || !session.groupOf[qs[0]],
+        hint: qs.length === 1 && !session.groupOf[qs[0]] ? "Group the code's qubits first (G)" : "Its group becomes the code (Code tab)",
+        run: () => {
+          codeTabs?.setInput(qs[0]);
+          openPanel("code");
+        },
+      });
+    }
+    return items;
+  };
+
   /** Right-click (or long-press) menu: styles, labels, groups and fusions. */
   const openMenu = (q: number | null, x: number, y: number) => {
     if (q !== null && !view.selectedQubits.includes(q)) {
@@ -936,6 +990,9 @@ async function main() {
         },
         { label: "Clear label", disabled: qs.every((i) => session.labelOf[i] == null), run: () => run(session.setLabel(qs, null)) },
         { label: "Clear style", disabled: qs.every((i) => session.styleOf[i] == null), run: () => run(session.assignStyle(qs, null)) },
+        ...(qs.some((i) => session.markOf[i] != null)
+          ? [{ label: "Clear loss marks", hint: "Removes the lost outline and noise halo; the state stays", run: () => run(session.clearMarks(qs)) } as MenuItem]
+          : []),
         { kind: "separator" },
         {
           label: "Select qubits with this style",
@@ -944,35 +1001,10 @@ async function main() {
         },
         { kind: "separator" },
         { kind: "submenu", label: "Group", items: [...groupMenu(qs), { kind: "separator" }, { label: "Edit groups…", run: () => openPanel("groups") }] },
-        { kind: "separator" },
         ...(qs.length >= 2 && qs.length % 2 === 0
-          ? [{ kind: "submenu", label: qs.length === 2 ? `Fuse ${qs.join(" and ")}` : "Fuse pairs", items: fusionItems() } as MenuItem, { kind: "separator" } as MenuItem]
+          ? [{ kind: "separator" } as MenuItem, { kind: "submenu", label: qs.length === 2 ? `Fuse ${qs.join(" and ")}` : "Fuse pairs", items: fusionItems() } as MenuItem]
           : []),
-        ...(session.codeInput !== null && !qs.includes(session.codeInput)
-          ? [
-              {
-                kind: "input",
-                label: "Transmission η",
-                value: "",
-                placeholder: "0 to 1, empty for the tab's",
-                hint: "Enter to apply · for the Loss tab",
-                submit: (text: string) => {
-                  lossTab?.setTransmission(qs, text);
-                },
-              } as MenuItem,
-            ]
-          : []),
-        session.codeInput !== null && qs.length === 1 && qs[0] === session.codeInput
-          ? { label: "Clear code", run: () => codeTabs?.setInput(null) }
-          : {
-              label: "Set as code input",
-              disabled: qs.length !== 1 || !session.groupOf[qs[0]],
-              hint: qs.length === 1 && !session.groupOf[qs[0]] ? "Group the code's qubits first (G)" : "Its group becomes the code (Code tab)",
-              run: () => {
-                codeTabs?.setInput(qs[0]);
-                openPanel("code");
-              },
-            },
+        ...(GRAPH_CODES ? codeItems(qs) : []),
       );
     } else {
       items.push(
@@ -1426,19 +1458,21 @@ async function main() {
   };
 
   const tabOpen = (name: string) => !$("#panel").hidden && !$(`#panel .tab[data-tab="${name}"]`).hidden;
-  lossTab = setupLossTab({
-    session: () => session,
-    run: (r) => run(r),
-    show,
-    tabOpen,
-    circuitLost: () => (shown && shotNoise?.lost.length ? shotNoise.lost : null),
-    redraw: () => {
-      codeTabs?.applyMarks();
-      view.render(view.selectedQubits);
-    },
-    anchor: (q) => view.nodeAnchor(q),
-    onViewChange: (f) => view.onViewChange(f),
-  });
+  if (LOSS_DECODING) {
+    lossTab = setupLossTab({
+      session: () => session,
+      run: (r) => run(r),
+      show,
+      tabOpen,
+      circuitLost: () => (shown && shotNoise?.lost.length ? shotNoise.lost : null),
+      redraw: () => {
+        codeTabs?.applyMarks();
+        view.render(view.selectedQubits);
+      },
+      anchor: (q) => view.nodeAnchor(q),
+      onViewChange: (f) => view.onViewChange(f),
+    });
+  }
   codeTabs = setupCodeTabs({
     lossMarks: () => lossTab?.marks() ?? null,
     session: () => session,

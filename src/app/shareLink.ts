@@ -81,6 +81,7 @@ const COLUMNS = [
   ["so", "style"],
   ["lb", "label"],
   ["go", "group"],
+  ["mk", "mark"],
 ] as const;
 
 function encode(session: Drawing): Uint8Array {

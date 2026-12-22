@@ -97,6 +97,7 @@ describe("ClusterState", () => {
     const s = line(4);
     expect(s.fusionGate(1, 2, "XXZZ", "loss").outcomes).toBeNull();
     expect(s.adjacencyList).toEqual([[], [], [], []]);
+    expect(s.vertexOperators).toEqual(line(4).vertexOperators);
   });
 
   it("reads and writes fusions in the script format", () => {

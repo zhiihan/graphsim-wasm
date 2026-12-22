@@ -13,7 +13,7 @@ import type { LossAnalysis, LossBasis, LossDecoding } from "../core/lossDecoding
 import type { LossRunView } from "./session";
 import type { QubitGroup } from "./qubitGroups";
 import type { QubitStyle } from "./qubitStyles";
-import { edgesOf, pythonScript, sessionJSON, type Operation, type Position, type Result } from "./sessionData";
+import { edgesOf, pythonScript, sessionJSON, type Operation, type Position, type QubitMark, type Result } from "./sessionData";
 import type { MetaMethod, MetaView, Request, Response, StateMethod, StateView } from "./sessionHost";
 
 /** How the page talks to the worker. `terminate` stops it mid-operation. */
@@ -63,6 +63,7 @@ const EMPTY_META: MetaView = {
   styles: [],
   styleOf: [],
   labelOf: [],
+  markOf: [],
   groups: [],
   groupOf: [],
   log: [],
@@ -130,6 +131,9 @@ export class RemoteSession {
   }
   get labelOf(): (string | null)[] {
     return this.meta.labelOf;
+  }
+  get markOf(): (QubitMark | null)[] {
+    return this.meta.markOf;
   }
   get groups(): QubitGroup[] {
     return this.meta.groups;
@@ -325,6 +329,12 @@ export class RemoteSession {
   }
   setLabel(qubits: number[], text: string | null) {
     return this.change("setLabel", qubits, text);
+  }
+  flipNoise(qubit: number) {
+    return this.change("flipNoise", qubit);
+  }
+  clearMarks(qubits: number[]) {
+    return this.change("clearMarks", qubits);
   }
   addStyle(fields: Partial<Omit<QubitStyle, "id">> = {}) {
     return this.change("addStyle", fields) as Promise<Result & { id?: string }>;

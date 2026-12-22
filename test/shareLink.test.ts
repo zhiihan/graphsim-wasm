@@ -27,6 +27,8 @@ describe("share links", () => {
     expect(s.assignStyle([0], "input").ok).toBe(true);
     expect(s.setLabel([1], "anc").ok).toBe(true);
     expect(s.group([1, 2]).ok).toBe(true);
+    expect(s.apply({ kind: "fusion", type: "XXZZ", mode: "loss", force: 0 }, [0, 3]).ok).toBe(true);
+    expect(s.markOf).toContain("lost");
 
     const { t } = await roundTrip(s);
     expect(t.state.equals(s.state)).toBe(true);
@@ -35,6 +37,7 @@ describe("share links", () => {
     expect(t.styles).toEqual(s.styles);
     expect(t.styleOf).toEqual(s.styleOf);
     expect(t.labelOf).toEqual(s.labelOf);
+    expect(t.markOf).toEqual(s.markOf);
     expect(t.groups).toEqual(s.groups);
     expect(t.groupOf).toEqual(s.groupOf);
     expect(t.log).toEqual([]);
