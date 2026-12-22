@@ -36,11 +36,12 @@ export type Operation =
   | { kind: "transform"; form: "reduced" | "canonical" };
 
 /**
- * What a lost fusion did to a qubit: "lost" for the fused pair, "noisy" for
- * their neighbours, which carry Z noise. Drawn on the graph; the state has the
- * noise in it already.
+ * What a lost fusion did to a qubit: "lost" for the fused pair, and for their
+ * neighbours, which carry Z noise, "flipped" if the noise put a Z on the qubit
+ * and "noisy" if it did not. Drawn on the graph; the state has the noise in it
+ * already.
  */
-export const QUBIT_MARKS = ["lost", "noisy"] as const;
+export const QUBIT_MARKS = ["lost", "noisy", "flipped"] as const;
 export type QubitMark = (typeof QUBIT_MARKS)[number];
 
 export interface Result {

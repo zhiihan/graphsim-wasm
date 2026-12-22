@@ -81,7 +81,7 @@ export interface Response {
 }
 
 /** Methods that may change the quantum state, so the page needs a new StateView. */
-const STATE_METHODS = ["apply", "undo", "redo", "loadText", "loadJSON", "importJSON", "reset", "circuitStep", "applyLcOperation", "lossStep", "lossReplay"] as const;
+const STATE_METHODS = ["apply", "undo", "redo", "loadText", "loadJSON", "importJSON", "reset", "circuitStep", "applyLcOperation", "flipNoise", "lossStep", "lossReplay"] as const;
 /** Methods that change only the drawing's extras. */
 const META_METHODS = [
   "assignStyle",

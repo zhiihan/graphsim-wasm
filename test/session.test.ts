@@ -79,7 +79,7 @@ describe("Session", () => {
         const s = lineSession(4);
         coins(f1, f2);
         expect(lose(s, [1, 2]).ok).toBe(true);
-        expect(s.markOf).toEqual(["noisy", "lost", "lost", "noisy"]);
+        expect(s.markOf).toEqual([f1 ? "flipped" : "noisy", "lost", "lost", f2 ? "flipped" : "noisy"]);
         expect(s.state.edges()).toEqual([]);
         expect(s.state.vertexOperators).toEqual(vops);
         expect(ClusterState.fromString(s.log.join("\n")).equals(s.state)).toBe(true);
@@ -110,22 +110,42 @@ describe("Session", () => {
           }
     });
 
+    it("can have the noise on a neighbour switched on and off", () => {
+      const s = lineSession(5);
+      s.apply({ kind: "single", gate: "H" }, [0]);
+      coins(false, false);
+      lose(s, [1, 2]);
+      const before = s.state.copy();
+      expect(s.flipNoise(0)).toMatchObject({ ok: true, message: "Flipped qubit 0" });
+      expect(s.log.at(-1)).toBe("X 0"); // Z before the H
+      expect(s.markOf).toEqual(["flipped", "lost", "lost", "noisy", null]);
+      expect(canonicalStabilizers(s.state.stabilizers)).not.toEqual(canonicalStabilizers(before.stabilizers));
+      expect(ClusterState.fromString(s.log.join("\n")).equals(s.state)).toBe(true);
+      expect(s.flipNoise(0).ok).toBe(true);
+      expect(s.state.equals(before)).toBe(true);
+      expect(s.markOf[0]).toBe("noisy");
+      s.undo();
+      expect(s.markOf[0]).toBe("flipped");
+      for (const q of [1, 4, 9]) expect(s.flipNoise(q).ok).toBe(false);
+    });
+
     it("keeps its marks through edits, undo and JSON, and can clear them", () => {
       const s = lineSession(7);
+      coins(false, true);
       expect(lose(s, [2, 3]).ok).toBe(true);
-      const marks = [null, "noisy", "lost", "lost", "noisy", null, null];
+      const marks = [null, "noisy", "lost", "lost", "flipped", null, null];
       expect(s.markOf).toEqual(marks);
       const t = new Session();
       expect(t.loadJSON(JSON.parse(JSON.stringify(s.toJSON()))).ok).toBe(true);
       expect(t.markOf).toEqual(marks);
 
       s.apply({ kind: "removeNodes" }, [0, 2]);
-      expect(s.markOf).toEqual(["noisy", "lost", "noisy", null, null]);
+      expect(s.markOf).toEqual(["noisy", "lost", "flipped", null, null]);
       s.apply({ kind: "addNode" }, []);
       s.apply({ kind: "duplicate" }, [0]);
-      expect(s.markOf).toEqual(["noisy", "lost", "noisy", null, null, null, "noisy"]);
+      expect(s.markOf).toEqual(["noisy", "lost", "flipped", null, null, null, "noisy"]);
       expect(s.clearMarks([0, 1]).ok).toBe(true);
-      expect(s.markOf.slice(0, 3)).toEqual([null, null, "noisy"]);
+      expect(s.markOf.slice(0, 3)).toEqual([null, null, "flipped"]);
       expect(s.clearMarks([0]).ok).toBe(false);
       for (let i = 0; i < 5; i++) s.undo();
       expect(s.markOf).toEqual(Array(7).fill(null));

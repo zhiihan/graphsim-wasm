@@ -1119,3 +1119,26 @@ details.clifford summary {
   bottom: auto;
   transform: translateX(-50%) rotate(225deg);
 }
+
+/* State tab: what a lost fusion did to a qubit. The amber is NOISE_COLORS.error in palette.ts. */
+#state-table tr.lost td {
+  opacity: 0.5;
+}
+#state-table tr.noisy {
+  cursor: pointer;
+}
+.noise-flip {
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1.5px solid #f59e0b;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  line-height: 16px;
+}
+.noise-flip[aria-pressed="true"] {
+  background: #f59e0b;
+  color: #1f2937;
+  font-weight: 600;
+}

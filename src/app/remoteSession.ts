@@ -330,6 +330,9 @@ export class RemoteSession {
   setLabel(qubits: number[], text: string | null) {
     return this.change("setLabel", qubits, text);
   }
+  flipNoise(qubit: number) {
+    return this.change("flipNoise", qubit);
+  }
   clearMarks(qubits: number[]) {
     return this.change("clearMarks", qubits);
   }

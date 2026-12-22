@@ -1120,13 +1120,33 @@ export class Session {
     const hit = neighbours.map((ns) => (Math.random() < 0.5 ? ns : []));
     // Two Zs on a shared neighbour cancel.
     const flipped = noisy.filter((q) => hit[0].includes(q) !== hit[1].includes(q));
-    const vops = this.state.vertexOperators;
-    for (const q of flipped) {
-      const gate = CLIFFORDS.find((c) => c.name === vops[q])!.conj[2][1] as "X" | "Y" | "Z";
-      this.state[gate](q);
-      this.log.push(`${gate} ${q}`);
-    }
+    for (const q of flipped) this.toggleNoise(q);
     return `, Z noise on neighbours ${fmt(noisy)} (${flipped.length ? `flipped ${fmt(flipped)}` : "none flipped"})`;
+  }
+
+  /** Put a Z on qubit q of the graph state, before its vertex operator, as a gate in the log, and update its mark. */
+  private toggleNoise(q: number) {
+    const vop = this.state.vertexOperators[q];
+    const gate = CLIFFORDS.find((c) => c.name === vop)!.conj[2][1] as "X" | "Y" | "Z";
+    this.state[gate](q);
+    this.log.push(`${gate} ${q}`);
+    if (this.markOf[q] !== "lost") this.markOf[q] = this.markOf[q] === "flipped" ? "noisy" : "flipped";
+  }
+
+  /**
+   * Switch the Z noise a lost fusion left on qubit q on or off. Only this
+   * qubit: neighbours of the same lost qubit are flipped on their own. The Z
+   * acts on the graph as it is now.
+   */
+  flipNoise(q: number): Result {
+    this.stepping = false;
+    this.endLossRun();
+    const mark = this.markOf[q];
+    if (mark !== "noisy" && mark !== "flipped") return { ok: false, message: `Qubit ${q} has no noise from a lost fusion` };
+    return this.transaction(() => {
+      this.toggleNoise(q);
+      return mark === "noisy" ? `Flipped qubit ${q}` : `Removed the flip on qubit ${q}`;
+    });
   }
 
   /** Remove the lost and noise marks of `qubits`; the state stays as it is. Undoable, not in the move log. */

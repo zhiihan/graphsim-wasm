@@ -229,10 +229,29 @@ async function main() {
     body.replaceChildren(
       ...vops.slice(0, limit).map((vop, i) => {
         const tr = document.createElement("tr");
-        for (const text of [String(i), vop, adj[i].join(", "), stabs[i] ?? ""]) {
+        const mark = session.markOf[i];
+        const lost = mark === "lost";
+        for (const text of [String(i), vop, adj[i].join(", "), lost ? "lost" : (stabs[i] ?? "")]) {
           const td = document.createElement("td");
           td.textContent = text;
           tr.append(td);
+        }
+        if (lost) tr.className = "lost";
+        else if (mark) {
+          // Z noise from a lost fusion: click the row (or its Z button) to switch it on or off.
+          const flipped = mark === "flipped";
+          tr.className = "noisy";
+          tr.title = `Z noise from a lost fusion: ${flipped ? "flipped" : "not flipped"}. Click to ${flipped ? "remove the flip" : "flip"}.`;
+          const z = tr.cells[0].appendChild(document.createElement("button"));
+          z.type = "button";
+          z.className = "noise-flip";
+          z.textContent = "Z";
+          z.setAttribute("aria-label", `Z noise on qubit ${i}`);
+          z.setAttribute("aria-pressed", String(flipped));
+          tr.addEventListener("click", () => {
+            // Dragging over a stabilizer to copy it is not a click.
+            if (!getSelection()?.toString()) whenFree(() => void run(session.flipNoise(i)));
+          });
         }
         return tr;
       }),

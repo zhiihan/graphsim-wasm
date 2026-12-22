@@ -287,7 +287,9 @@ uses, so a change there should come with a matching change to GraphSim's
   loss has no outcomes. It cuts both qubits out of the graph and marks them as
   lost (faded, dashed outline). Each lost qubit puts a Z on all of its
   neighbours or on none, 50/50, and an amber halo marks the neighbours. The Z
-  acts before the vertex operators, so on a qubit with an H it is an X. *Clear
+  acts before the vertex operators, so on a qubit with an H it is an X. In the State
+  tab, lost qubits read *lost*, and clicking a noisy qubit switches its Z on or
+  off, for that qubit alone. *Clear
   loss marks* in the right-click menu removes the marks, not the noise. The move log
   records what happened, e.g. `FUSION_GATE[XXZZ-failure-ZZ-10] 0 1`, so replaying
   it repeats the outcomes (a loss's noise is logged as gates). The Dash app's `XYYZ` is `YXZY` here: it measured the
