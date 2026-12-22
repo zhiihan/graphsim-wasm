@@ -88,7 +88,8 @@ and Python and will be deprecated.
   rename or recolour it in the Groups tab. Shift+G ungroups. A qubit is in at
   most one group, and copying grouped qubits makes a new group. Groups are
   saved in the JSON export and drawn in the SVG and PNG exports.
-- **Graph codes** (Code tab): group some qubits, then right-click one of them
+- **Graph codes** (Code tab; off by default, see
+  [Optional features](#optional-features)): group some qubits, then right-click one of them
   and choose *Set as code input*. That qubit is the input (the progenitor
   qubit), and the graph the group induces is read as an [[n, 1, d]] code with
   GraphSim's `GraphCode`; edges to other qubits are left out (the tab says how
@@ -102,7 +103,8 @@ and Python and will be deprecated.
   stabilizers, lightest first; a stabilizer times the other generators).
   *Open encoder circuit* steps through the encoder in the Circuit tab. The
   input has a double border, and the Python snippet builds the code too.
-- **Loss decoding** (Loss tab), for the code set in the Code tab: GraphSim's
+- **Loss decoding** (Loss tab; off by default, see
+  [Optional features](#optional-features)), for the code set in the Code tab: GraphSim's
   `LossDecoder` (method `greedy`) measures the logical X, Y, Z or an
   arbitrary basis while qubits can be lost (Bell, Pettersson and Paesani,
   [PRX Quantum 4, 020328](https://doi.org/10.1103/PRXQuantum.4.020328)).
@@ -188,6 +190,24 @@ npm run build      # static site in dist/
 `dist/` can be served from any static host. It uses relative paths, so it also
 works from a sub-folder. Pushes to `main` deploy it to GitHub Pages.
 
+### Optional features
+
+The Code and Loss tabs, and with them making graph codes, are switched off.
+To turn them back on, set these to `true` in `.env`:
+
+| Switch | Feature |
+| --- | --- |
+| `VITE_GRAPH_CODES` | The Code tab and *Set as code input* in the right-click menu |
+| `VITE_LOSS_DECODING` | The Loss tab and per-qubit transmissions (needs `VITE_GRAPH_CODES`) |
+
+To try them once without editing the file:
+
+```bash
+VITE_GRAPH_CODES=true VITE_LOSS_DECODING=true npm run dev
+```
+
+The code behind them stays in the source and its tests always run.
+
 ## Layout
 
 | Path | What it is |
@@ -201,6 +221,7 @@ works from a sub-folder. Pushes to `main` deploy it to GitHub Pages.
 | `src/core/zxExport.ts` | The stabilizer graph as a ZX diagram: PyZX JSON and TikZ |
 | `src/core/graphCode.ts` | Graph codes (`GraphCode`) and LC equivalence (`lc_operation`) as plain data |
 | `src/core/lossDecoding.ts` | `LossDecoder` wrapper: decodings, Monte Carlo analysis, break-even |
+| `src/features.ts` | Switches for optional features, set in `.env` |
 | `src/app/codeTabs.ts` | The Code and LC tabs |
 | `src/core/pauli.ts` | Products of signed Pauli strings, and the operators equivalent to one up to a stabilizer group |
 | `src/core/noiseChannels.ts` | What each Stim noise channel does to each qubit, and the circuit's per-qubit error budget |
