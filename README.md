@@ -289,8 +289,10 @@ uses, so a change there should come with a matching change to GraphSim's
   neighbours or on none, 50/50, and an amber halo marks the neighbours. The Z
   acts before the vertex operators, so on a qubit with an H it is an X. In the State
   tab, lost qubits read *lost*, and clicking a noisy qubit switches its Z on or
-  off, for that qubit alone. *Clear
-  loss marks* in the right-click menu removes the marks, not the noise. The move log
+  off, for that qubit alone. The halo and the switch last until the next change
+  to the state or its graph, as gates spread the noise; undo brings them back.
+  *Clear loss marks* in the right-click menu removes the marks, not the noise.
+  The move log
   records what happened, e.g. `FUSION_GATE[XXZZ-failure-ZZ-10] 0 1`, so replaying
   it repeats the outcomes (a loss's noise is logged as gates). The Dash app's `XYYZ` is `YXZY` here: it measured the
   two qubits in the opposite order to its name.

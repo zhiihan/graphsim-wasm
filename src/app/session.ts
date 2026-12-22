@@ -210,6 +210,18 @@ export class Session {
     }
   }
 
+  /**
+   * A transaction that changes the state or its graph. Noise marks from an
+   * earlier lost fusion end here: gates spread the noise to other qubits and
+   * rewrites move it, so the halo and flipNoise would be wrong afterwards.
+   */
+  private stateChange(change: () => string): Result {
+    return this.transaction(() => {
+      this.markOf = this.markOf.map((m) => (m === "lost" ? m : null));
+      return change();
+    });
+  }
+
   /** Forget the undo and redo steps (after restoring a state that has none). */
   clearHistory() {
     Session.drop(this.undoStack);
@@ -646,7 +658,7 @@ export class Session {
     const moved = cmp.cliffords.flatMap((name, q) => (name === "IA" ? [] : [{ q, name }]));
     const full = cmp.sequence;
     const sequence = oneStep && moved.length ? [] : oneStep ? full.slice(0, 1) : full;
-    return this.transaction(() => {
+    return this.stateChange(() => {
       const byName = new Map<string, number[]>();
       for (const { q, name } of moved) {
         this.state.applyVOP(q, name);
@@ -753,7 +765,7 @@ export class Session {
     const { qubit, basis } = d.next;
     const run = this.lossRunState!;
     this.lossRunState = null; // so transaction's helpers don't see a half-made step
-    const result = this.transaction(() => {
+    const result = this.stateChange(() => {
       if (!there) {
         this.log.push(`# LOST ${qubit}`);
         return `Qubit ${qubit} was lost`;
@@ -786,7 +798,7 @@ export class Session {
     const end = r.decoder.decode(outcomes); // throws on outcomes past the end
     const run = r;
     this.lossRunState = null;
-    const result = this.transaction(() => {
+    const result = this.stateChange(() => {
       this.state.dispose();
       this.state = run.start.copy();
       run.outcomes = [];
@@ -982,7 +994,7 @@ export class Session {
     if (s.numNodes === 0) return { ok: false, message: "The graph is empty" };
     const already = form === "reduced" ? s.isReduced : s.isCanonical;
     if (already) return { ok: true, message: `Already in ${form} form` };
-    return this.transaction(() => {
+    return this.stateChange(() => {
       if (form === "reduced") s.toReducedForm();
       else s.toCanonicalForm();
       this.log.push(form === "reduced" ? "REDUCED_FORM" : "CANONICAL_FORM");
@@ -1037,7 +1049,7 @@ export class Session {
     if (!edge) return { ok: false, message: "Select an edge, or the two qubits at its ends, to pivot on" };
     const [a, b] = edge;
     if (!this.adjacent(a, b, drawn)) return { ok: false, message: `Error: qubits ${a} and ${b} are not joined by an edge` };
-    return this.transaction(() => {
+    return this.stateChange(() => {
       if (drawn) this.drawnRewrite([a, b, a]);
       else for (const q of [a, b, a]) this.state.localComplementationRewrite(q);
       this.log.push(`LCR ${a} ${b} ${a}`);
@@ -1173,7 +1185,7 @@ export class Session {
 
     if (op.kind === "pivot") return this.pivot(sel, selectedEdges, !!op.drawn);
     if (op.kind === "edges" && sel.length === 0 && selectedEdges.length > 0) {
-      return this.transaction(() => {
+      return this.stateChange(() => {
         const method = edgeMethod(op.action);
         if (op.drawn) this.drawnEdges(selectedEdges, op.action);
         else
@@ -1190,7 +1202,7 @@ export class Session {
     const list = sel.join(" ");
     switch (op.kind) {
       case "measure":
-        return this.transaction(() => {
+        return this.stateChange(() => {
           const outcomes = sel.map((q) => s.measure(q, op.force, op.basis));
           this.log.push(`M${op.basis}${op.force === -1 ? "" : `[${op.force}]`} ${list}`);
           this.log.push(`# OUTCOME ${outcomes.join(" ")}`);
@@ -1198,7 +1210,7 @@ export class Session {
         });
 
       case "fusion":
-        return this.transaction(() => {
+        return this.stateChange(() => {
           const pairs = toPairs(sel, "Fusion");
           // One line per pair, with what happened, so that replaying the log repeats it.
           const done = pairs.map(([a, b]) => {
@@ -1213,7 +1225,7 @@ export class Session {
         });
 
       case "single":
-        return this.transaction(() => {
+        return this.stateChange(() => {
           if (op.gate === "LCR" && op.drawn) {
             for (const q of sel) {
               if (!this.drawnPhaseQuarter(q))
@@ -1231,14 +1243,14 @@ export class Session {
         });
 
       case "pair":
-        return this.transaction(() => {
+        return this.stateChange(() => {
           for (const [a, b] of toPairs(sel, op.gate)) s[op.gate](a, b);
           this.log.push(`${op.gate} ${list}`);
           return `Applied ${op.gate} to ${fmt(sel)}`;
         });
 
       case "edges":
-        return this.transaction(() => {
+        return this.stateChange(() => {
           if (sel.length < 2) throw new Error("Select at least two qubits");
           const method = edgeMethod(op.action);
           if (op.drawn) {
@@ -1253,7 +1265,7 @@ export class Session {
         });
 
       case "addNode":
-        return this.transaction(() => {
+        return this.stateChange(() => {
           const idx = s.addNode();
           if (!op.drawn) for (const q of sel) s.addEdge(idx, q);
           this.positions.push(sel.length ? offsetFrom(sel.map((q) => this.positions[q])) : freeSpot(this.positions));
@@ -1268,7 +1280,7 @@ export class Session {
         });
 
       case "removeNodes":
-        return this.transaction(() => {
+        return this.stateChange(() => {
           s.removeNode(sel);
           const drop = new Set(sel);
           this.positions = this.positions.filter((_, i) => !drop.has(i));
@@ -1282,7 +1294,7 @@ export class Session {
         });
 
       case "duplicate":
-        return this.transaction(() => {
+        return this.stateChange(() => {
           const ordered = [...sel].sort((a, b) => a - b);
           const next = s.duplicate(ordered);
           s.dispose();

@@ -3,6 +3,7 @@ import { graphsim, initGraphSim } from "../src/core/graphsim";
 import { ClusterState } from "../src/core/clusterState";
 import { canonicalStabilizers } from "../src/core/stabilizer";
 import { Session } from "../src/app/session";
+import type { Operation } from "../src/app/sessionData";
 import { stabilizerGraph } from "../src/core/stabilizerGraph";
 
 beforeAll(async () => {
@@ -139,16 +140,39 @@ describe("Session", () => {
       expect(t.loadJSON(JSON.parse(JSON.stringify(s.toJSON()))).ok).toBe(true);
       expect(t.markOf).toEqual(marks);
 
-      s.apply({ kind: "removeNodes" }, [0, 2]);
-      expect(s.markOf).toEqual(["noisy", "lost", "flipped", null, null]);
-      s.apply({ kind: "addNode" }, []);
-      s.apply({ kind: "duplicate" }, [0]);
-      expect(s.markOf).toEqual(["noisy", "lost", "flipped", null, null, null, "noisy"]);
-      expect(s.clearMarks([0, 1]).ok).toBe(true);
-      expect(s.markOf.slice(0, 3)).toEqual([null, null, "flipped"]);
+      s.setLabel([0], "a"); // not a change to the state
+      expect(s.markOf).toEqual(marks);
+      expect(s.clearMarks([0, 1, 2]).ok).toBe(true);
+      expect(s.markOf).toEqual([null, null, null, "lost", "flipped", null, null]);
       expect(s.clearMarks([0]).ok).toBe(false);
-      for (let i = 0; i < 5; i++) s.undo();
+      for (let i = 0; i < 3; i++) s.undo();
       expect(s.markOf).toEqual(Array(7).fill(null));
+    });
+
+    it("drops the noise marks, but not the lost ones, at the next change to the state", () => {
+      for (const [op, sel, after] of [
+        [{ kind: "single", gate: "H" }, [0], [null, "lost", "lost", null, null]],
+        [{ kind: "single", gate: "LCR" }, [3], [null, "lost", "lost", null, null]],
+        [{ kind: "pair", gate: "CZ" }, [0, 3], [null, "lost", "lost", null, null]],
+        [{ kind: "pivot" }, [3, 4], [null, "lost", "lost", null, null]],
+        [{ kind: "removeNodes" }, [0, 1], ["lost", null, null]],
+        [{ kind: "duplicate" }, [1], [null, "lost", "lost", null, null, "lost"]],
+        [{ kind: "addNode" }, [], [null, "lost", "lost", null, null, null]],
+      ] as [Operation, number[], unknown[]][]) {
+        const s = lineSession(5);
+        coins(false, true);
+        lose(s, [1, 2]);
+        const marks = ["noisy", "lost", "lost", "flipped", null];
+        expect(s.markOf).toEqual(marks);
+        expect(s.apply(op, sel).ok).toBe(true);
+        expect(s.markOf).toEqual(after);
+        expect(s.flipNoise(0).ok).toBe(false);
+        s.undo();
+        expect(s.markOf).toEqual(marks);
+        // A failed operation changes nothing.
+        expect(s.apply({ kind: "pair", gate: "CZ" }, [0]).ok).toBe(false);
+        expect(s.markOf).toEqual(marks);
+      }
     });
   });
 
