@@ -288,9 +288,10 @@ export class ClusterState {
   /**
    * Fusion of two qubits (see fusion.ts), which measures them both. Success
    * measures the parities in the type's name; failure measures each qubit in
-   * the bases of the parity picked by `failure`; loss measures nothing that
-   * can be read, so both qubits are removed by Z measurements with random
-   * outcomes that are not reported. Returns what happened.
+   * the bases of the parity picked by `failure`; loss measures nothing
+   * that can be read and cuts both qubits out of the graph. The Z noise that
+   * leaves on their neighbours is up to the caller (Session logs it as gates,
+   * so replaying the log repeats it). Returns what happened.
    */
   fusionGate(
     q1: number,
@@ -308,8 +309,8 @@ export class ClusterState {
     const result: FusionResult = mode === "random" ? (Math.random() < 0.5 ? "success" : "failure") : mode;
 
     if (result === "loss") {
-      this.MZ(q1);
-      this.MZ(q2);
+      const adj = this.adjacencyList;
+      for (const q of [q1, q2]) for (const v of adj[q]) this.removeEdge(q, v);
       return { type, result, failure, outcomes: null };
     }
     if (result === "failure") {

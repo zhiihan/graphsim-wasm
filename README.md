@@ -283,9 +283,14 @@ uses, so a change there should come with a matching change to GraphSim's
 - No compound groups, per-node styling or shapes yet.
 - There are six fusions, one for each inequivalent pair of parities
   ([Löbl et al.](https://arxiv.org/abs/2405.02414), Table 1), each with success,
-  failure (in the bases of either parity or their product) or loss. The move log
+  failure (in the bases of either parity or their product) or loss. A
+  loss has no outcomes. It cuts both qubits out of the graph and marks them as
+  lost (faded, dashed outline). Each lost qubit puts a Z on all of its
+  neighbours or on none, 50/50, and an amber halo marks the neighbours. The Z
+  acts before the vertex operators, so on a qubit with an H it is an X. *Clear
+  loss marks* in the right-click menu removes the marks, not the noise. The move log
   records what happened, e.g. `FUSION_GATE[XXZZ-failure-ZZ-10] 0 1`, so replaying
-  it repeats the outcomes. The Dash app's `XYYZ` is `YXZY` here: it measured the
+  it repeats the outcomes (a loss's noise is logged as gates). The Dash app's `XYYZ` is `YXZY` here: it measured the
   two qubits in the opposite order to its name.
 - Two-qubit gates and fusions pair qubits in the order you selected them.
 - `MX`/`MY`/`MZ` without `[0]`/`[1]` measure with a random outcome, and

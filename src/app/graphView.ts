@@ -827,9 +827,9 @@ export class GraphView {
       classes: [
         d.hollow === undefined ? "" : "stabilizer",
         this.labelsHidden ? "nolabel" : "",
-        this.noise?.lost.has(i) || this.marks.lost.has(i) ? "lost" : "",
+        s.markOf[i] === "lost" || this.noise?.lost.has(i) || this.marks.lost.has(i) ? "lost" : "",
         this.heat.has(i) ? "heat" : "",
-        (this.noise?.frame[i] ?? "I") !== "I" ? "noisy" : "",
+        s.markOf[i] === "noisy" || (this.noise?.frame[i] ?? "I") !== "I" ? "noisy" : "",
         this.marks.input === i ? "code-input" : "",
         this.marks.paulis.has(i) ? `pauli-${this.marks.paulis.get(i)}` : "",
       ]

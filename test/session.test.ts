@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { graphsim, initGraphSim } from "../src/core/graphsim";
 import { ClusterState } from "../src/core/clusterState";
 import { canonicalStabilizers } from "../src/core/stabilizer";
@@ -55,7 +55,81 @@ describe("Session", () => {
     };
     expect(run("success")).toEqual(["XXZZ: fused 0 and 3: X0 X3 = 0, Z0 Z3 = 1", "FUSION_GATE[XXZZ-success-01] 0 3"]);
     expect(run("failure")).toEqual(["XXZZ: fusion of 0 and 3 failed: Z0 = 0, Z3 = 1", "FUSION_GATE[XXZZ-failure-ZZ-01] 0 3"]);
-    expect(run("loss")).toEqual(["XXZZ: fusion of 0 and 3 lost, no outcomes", "FUSION_GATE[XXZZ-loss] 0 3"]);
+    expect(run("loss")).toEqual([
+      expect.stringMatching(/^XXZZ: fusion of 0 and 3 lost, no outcomes, Z noise on neighbours \[1, 2\] \(/),
+      expect.stringMatching(/^(# LOST 0 3|Z [12])$/),
+    ]);
+  });
+
+  describe("a lost fusion", () => {
+    const lose = (s: Session, qs: number[]) => s.apply({ kind: "fusion", type: "XXZZ", mode: "loss", force: 0 }, qs);
+    /** Make each lost qubit's coin flip in turn: true puts a Z on its neighbours. */
+    const coins = (...flips: boolean[]) => {
+      const spy = vi.spyOn(Math, "random");
+      for (const f of flips) spy.mockReturnValueOnce(f ? 0 : 0.9);
+    };
+    afterEach(() => vi.restoreAllMocks());
+
+    it("marks the pair as lost and puts correlated Z noise on their neighbours", () => {
+      for (const [f1, f2, vops] of [
+        [false, false, ["IA", "IA", "IA", "IA"]],
+        [true, false, ["ZA", "IA", "IA", "IA"]],
+        [false, true, ["IA", "IA", "IA", "ZA"]],
+      ] as const) {
+        const s = lineSession(4);
+        coins(f1, f2);
+        expect(lose(s, [1, 2]).ok).toBe(true);
+        expect(s.markOf).toEqual(["noisy", "lost", "lost", "noisy"]);
+        expect(s.state.edges()).toEqual([]);
+        expect(s.state.vertexOperators).toEqual(vops);
+        expect(ClusterState.fromString(s.log.join("\n")).equals(s.state)).toBe(true);
+      }
+    });
+
+    it("cancels two Zs on a shared neighbour", () => {
+      const s = lineSession(3);
+      coins(true, true);
+      expect(lose(s, [0, 2]).message).toContain("Z noise on neighbours [1] (none flipped)");
+      expect(s.state.vertexOperators[1]).toBe("IA");
+    });
+
+    it("leaves what a Z measurement of the lost qubits with those outcomes would, whatever the VOPs of the neighbours", () => {
+      for (const gate of ["H", "S", "SQRT_X", "SQRT_Y"] as const)
+        for (const f1 of [false, true])
+          for (const f2 of [false, true]) {
+            const s = lineSession(6);
+            s.apply({ kind: "single", gate }, [1, 4]);
+            const want = s.state.copy();
+            want.measure(2, f1 ? 1 : 0, "Z");
+            want.measure(3, f2 ? 1 : 0, "Z");
+            coins(f1, f2);
+            expect(lose(s, [2, 3]).ok).toBe(true);
+            // The lost qubits' own states differ: measure them the same way.
+            for (const [q, f] of [[2, f1], [3, f2]] as const) s.state.measure(q, f ? 1 : 0, "Z");
+            expect(canonicalStabilizers(s.state.stabilizers)).toEqual(canonicalStabilizers(want.stabilizers));
+          }
+    });
+
+    it("keeps its marks through edits, undo and JSON, and can clear them", () => {
+      const s = lineSession(7);
+      expect(lose(s, [2, 3]).ok).toBe(true);
+      const marks = [null, "noisy", "lost", "lost", "noisy", null, null];
+      expect(s.markOf).toEqual(marks);
+      const t = new Session();
+      expect(t.loadJSON(JSON.parse(JSON.stringify(s.toJSON()))).ok).toBe(true);
+      expect(t.markOf).toEqual(marks);
+
+      s.apply({ kind: "removeNodes" }, [0, 2]);
+      expect(s.markOf).toEqual(["noisy", "lost", "noisy", null, null]);
+      s.apply({ kind: "addNode" }, []);
+      s.apply({ kind: "duplicate" }, [0]);
+      expect(s.markOf).toEqual(["noisy", "lost", "noisy", null, null, null, "noisy"]);
+      expect(s.clearMarks([0, 1]).ok).toBe(true);
+      expect(s.markOf.slice(0, 3)).toEqual([null, null, "noisy"]);
+      expect(s.clearMarks([0]).ok).toBe(false);
+      for (let i = 0; i < 5; i++) s.undo();
+      expect(s.markOf).toEqual(Array(7).fill(null));
+    });
   });
 
   it("pairs follow selection order", () => {

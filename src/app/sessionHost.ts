@@ -6,7 +6,7 @@
 
 import { DrawingTooLargeError, stabilizerGraph, type StabilizerGraph } from "../core/stabilizerGraph";
 import { Session, type LossRunView } from "./session";
-import { sessionJSON, type Position } from "./sessionData";
+import { sessionJSON, type Position, type QubitMark } from "./sessionData";
 import type { QubitGroup } from "./qubitGroups";
 import type { QubitStyle } from "./qubitStyles";
 
@@ -43,6 +43,8 @@ export interface MetaView {
   styles: QubitStyle[];
   styleOf: (string | null)[];
   labelOf: (string | null)[];
+  /** Marks left by lost fusions (see QubitMark). */
+  markOf: (QubitMark | null)[];
   groups: QubitGroup[];
   groupOf: (string | null)[];
   log: string[];
@@ -84,6 +86,7 @@ const STATE_METHODS = ["apply", "undo", "redo", "loadText", "loadJSON", "importJ
 const META_METHODS = [
   "assignStyle",
   "setLabel",
+  "clearMarks",
   "addStyle",
   "updateStyle",
   "deleteStyle",
@@ -223,6 +226,7 @@ export class SessionHost {
       styles: s.styles,
       styleOf: s.styleOf,
       labelOf: s.labelOf,
+      markOf: s.markOf,
       groups: s.groups,
       groupOf: s.groupOf,
       log: s.log,

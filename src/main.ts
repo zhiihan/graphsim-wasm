@@ -248,7 +248,6 @@ async function main() {
   };
 
   const apply = (op: Operation) => {
-    // In the stabilizer graph, edge tools edit the graph as drawn.
     // In the stabilizer graph, edge tools and rewrites act on the graph as drawn.
     if (view.nodeStyle === "stabilizer" && (op.kind === "edges" || op.kind === "addNode" || op.kind === "pivot" || (op.kind === "single" && op.gate === "LCR")))
       op = { ...op, drawn: true };
@@ -972,6 +971,9 @@ async function main() {
         },
         { label: "Clear label", disabled: qs.every((i) => session.labelOf[i] == null), run: () => run(session.setLabel(qs, null)) },
         { label: "Clear style", disabled: qs.every((i) => session.styleOf[i] == null), run: () => run(session.assignStyle(qs, null)) },
+        ...(qs.some((i) => session.markOf[i] != null)
+          ? [{ label: "Clear loss marks", hint: "Removes the lost outline and noise halo; the state stays", run: () => run(session.clearMarks(qs)) } as MenuItem]
+          : []),
         { kind: "separator" },
         {
           label: "Select qubits with this style",
