@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { initGraphSim } from "../src/core/graphsim";
 import { splitDecomposition } from "../src/core/splitDecomposition";
-import { representatives, splitLayout, splitSides, splitSvg, splitText } from "../src/app/splitLayout";
+import { representatives, splitLayout, splitSides, splitText } from "../src/app/splitLayout";
 import { layout } from "../src/app/layouts";
 import { SessionHost } from "../src/app/sessionHost";
 
@@ -75,8 +75,8 @@ describe("splitLayout", () => {
   it.each(cases)("%s: boxes and vertices do not overlap", (_, n, edges) => {
     const d = splitDecomposition(n, edges);
     for (const name of ["circle", "grid", "force"] as const)
-      for (const width of [280, 900]) {
-        const l = splitLayout(d, layout(name, adjacency(n, edges)), width);
+      for (const aspect of [0.5, 1.6]) {
+        const l = splitLayout(d, layout(name, adjacency(n, edges)), aspect);
         l.boxes.forEach((a, i) =>
           l.boxes.slice(i + 1).forEach((b) => {
             expect(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y).toBe(true);
@@ -92,10 +92,9 @@ describe("splitLayout", () => {
           const pts = node.vertices.map((v) => l.at.get(v)!);
           pts.forEach((p, k) => {
             expect(p.x >= l.boxes[i].x && p.x <= l.boxes[i].x + l.boxes[i].w && p.y >= l.boxes[i].y && p.y <= l.boxes[i].y + l.boxes[i].h).toBe(true);
-            for (const q of pts.slice(k + 1)) expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThan(26);
+            for (const q of pts.slice(k + 1)) expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThan(36);
           });
         });
-        expect(splitSvg(d, l, null)).not.toMatch(/NaN|undefined|Infinity/);
       }
   });
 
@@ -120,11 +119,15 @@ describe("SessionHost", () => {
     const host = new SessionHost();
     const call = (method: string, ...args: unknown[]) => host.handle({ id: 1, method, args })!;
     call("loadText", "H 0 1 2 3\nCZ 0 1 1 2 2 3");
-    const d = call("splitDecomposition").value as ReturnType<typeof splitDecomposition>;
-    expect(d.splits).toEqual([[0, 1]]);
-    call("setDrawn", true);
-    const drawn = call("splitDecomposition");
-    expect(drawn.error).toBeUndefined();
-    expect((drawn.value as typeof d).splits).toEqual([[0, 1]]);
+    expect(call("sync").state!.split).toBeUndefined();
+    expect(call("setSplitShown", true).state!.split!.splits).toEqual([[0, 1]]);
+    expect(call("setDrawn", true).state!.split!.splits).toEqual([[0, 1]]);
+    // It follows the state, and the state does not follow it.
+    call("loadText", "H 0 1 2 3 4\nCZ 0 1 1 2 2 3 3 4 0 4");
+    const { state } = call("sync");
+    expect(state!.split!.prime).toBe(true);
+    expect(state!.adjacency).toEqual([[1, 4], [0, 2], [1, 3], [2, 4], [0, 3]]);
+    call("loadText", `H ${Array.from({ length: 301 }, (_, i) => i).join(" ")}`);
+    expect(call("sync").state!.split).toBeNull();
   });
 });

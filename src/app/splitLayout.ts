@@ -1,22 +1,24 @@
-// Draws a split decomposition as SVG: one box per node of the tree, qubits as
-// circles, markers as squares, and a dashed link between the two markers of a
-// pair. Works from plain data, so it is testable without a DOM.
+// Lays out a split decomposition for the canvas: one box per node of the tree,
+// holding its qubits and markers. Works from plain data, so it is testable
+// without a DOM.
 
 import type { SplitDecomposition, SplitNode } from "../core/splitDecomposition";
+import { SPACING } from "./layouts";
 import type { Position } from "./sessionData";
 
 /** Colours of the cuts, repeated in this order. */
 export const CUT_COLORS = ["#dc2626", "#059669", "#7c3aed", "#0891b2", "#db2777"];
 export const cutColor = (split: number) => CUT_COLORS[split % CUT_COLORS.length];
 
-/** Radius of a drawn vertex, and the least distance between two in a box. */
-const R = 12;
-const STEP = 42;
+/** Radius of a drawn vertex, and the least distance between two in a box, in graph units. */
+const R = 17;
+const STEP = SPACING;
 /** Room around the vertices in a box, between boxes, and for the text under a box. */
-const PAD = R + 9;
-const GAP = 26;
-const CAPTION = 17;
-const MIN_BOX = 96;
+export const BOX_PAD = 16;
+const PAD = R + BOX_PAD;
+const GAP = 50;
+const CAPTION = 20;
+const MIN_BOX = 110;
 
 export interface PlacedNode {
   x: number;
@@ -116,21 +118,39 @@ interface Box {
 }
 
 /**
- * Lay the decomposition out about `width` wide. Each connected component is a
- * tree growing down or to the right, whichever is narrower, and components
- * fill rows from left to right.
+ * Lay the decomposition out for a view with this aspect ratio (width over
+ * height), so it can be shown as large as possible. Boxes take the shape
+ * their qubits have at `positions`, where that is readable.
  */
-export function splitLayout(d: SplitDecomposition, positions: Position[], width: number): SplitLayout {
+export function splitLayout(d: SplitDecomposition, positions: Position[], aspect: number): SplitLayout {
+  const inner = placeBoxes(d, positions);
+  let best: SplitLayout | null = null;
+  const size = (l: SplitLayout) => Math.max(l.width / aspect, l.height);
+  for (let width = 300; width < 40000; width *= 1.4) {
+    const l = arrangeBoxes(d, inner, width);
+    if (!best || size(l) < size(best)) best = l;
+  }
+  return best!;
+}
+
+function placeBoxes(d: SplitDecomposition, positions: Position[]): Box[] {
   const rep = representatives(d);
   const where = (v: number) => positions[v < d.numQubits ? v : rep.get(v)!] ?? { x: 0, y: 0 };
-  const inner: Box[] = d.nodes.map((node) => {
+  return d.nodes.map((node) => {
     const pts = placeVertices(node, where);
     const [x0, y0] = [Math.min(...pts.map((p) => p.x)), Math.min(...pts.map((p) => p.y))];
     const [iw, ih] = [spread(pts.map((p) => p.x)), spread(pts.map((p) => p.y))];
-    const w = Math.max(MIN_BOX, iw + 2 * PAD, 6 * caption(node, d.numQubits).length);
+    const w = Math.max(MIN_BOX, iw + 2 * PAD, 7 * caption(node, d.numQubits).length);
     return { w, h: ih + 2 * PAD, pts: pts.map((p) => ({ x: p.x - x0 + (w - iw) / 2, y: p.y - y0 + PAD })) };
   });
+}
 
+/**
+ * Put the boxes in place, about `width` wide. Each connected component is a
+ * tree growing down or to the right, whichever is lower among those that fit,
+ * and components fill rows from left to right.
+ */
+function arrangeBoxes(d: SplitDecomposition, inner: Box[], width: number): SplitLayout {
   const owner = new Map(d.nodes.flatMap((node, i) => node.vertices.map((v) => [v, i] as [number, number])));
   const partner = new Map(d.markerPairs.flatMap(([a, b]) => [[a, b], [b, a]] as [number, number][]));
   const boxes: PlacedNode[] = d.nodes.map((node, i) => ({ x: 0, y: 0, w: inner[i].w, h: inner[i].h, caption: caption(node, d.numQubits) }));
@@ -208,43 +228,6 @@ export function splitLayout(d: SplitDecomposition, positions: Position[], width:
   const at = new Map<number, Position>();
   d.nodes.forEach((node, i) => node.vertices.forEach((v, k) => at.set(v, { x: boxes[i].x + inner[i].pts[k].x, y: boxes[i].y + inner[i].pts[k].y })));
   return { width: total, height: y + rowH, boxes, at };
-}
-
-/**
- * The layout as SVG. Elements that can be clicked carry data-split (a marker
- * or a link), data-qubit or data-node (a box). `active` is the highlighted split.
- */
-export function splitSvg(d: SplitDecomposition, l: SplitLayout, active: number | null): string {
-  const f = (v: number) => v.toFixed(1);
-  const M = 2;
-  const parts: string[] = [];
-  const line = (a: Position, b: Position, cls: string, extra = "") =>
-    `<line class="${cls}" x1="${f(a.x)}" y1="${f(a.y)}" x2="${f(b.x)}" y2="${f(b.y)}"${extra}/>`;
-  l.boxes.forEach((b, i) => {
-    parts.push(`<rect class="split-box" data-node="${i}" x="${f(b.x)}" y="${f(b.y)}" width="${f(b.w)}" height="${f(b.h)}" rx="10"/>`);
-  });
-  for (const node of d.nodes) for (const [a, b] of node.edges) parts.push(line(l.at.get(a)!, l.at.get(b)!, "split-edge"));
-  d.markerPairs.forEach(([a, b], k) => {
-    const [p, q] = [l.at.get(a)!, l.at.get(b)!];
-    // A wide invisible line under the dashed one is easier to click.
-    parts.push(
-      `<g data-split="${k}" class="split-link${active === k ? " active" : ""}"><title>${splitText(d, k)}</title>${line(p, q, "split-hit")}${line(p, q, "split-dash", ` stroke="${cutColor(k)}"`)}</g>`,
-    );
-  });
-  l.boxes.forEach((b) => {
-    parts.push(`<text class="split-caption" x="${f(b.x + b.w / 2)}" y="${f(b.y + b.h + 12)}">${b.caption}</text>`);
-  });
-  const splitOf = new Map(d.markerPairs.flatMap(([a, b], k) => [[a, k], [b, k]] as [number, number][]));
-  for (const [v, p] of l.at) {
-    const k = splitOf.get(v);
-    parts.push(
-      k === undefined
-        ? `<g data-qubit="${v}" class="split-qubit"><circle cx="${f(p.x)}" cy="${f(p.y)}" r="${R}"/><text x="${f(p.x)}" y="${f(p.y)}">${v}</text></g>`
-        : `<g data-split="${k}" class="split-marker"><title>Marker ${v}: ${splitText(d, k)}</title><rect x="${f(p.x - R * 0.9)}" y="${f(p.y - R * 0.9)}" width="${f(R * 1.8)}" height="${f(R * 1.8)}" rx="2"/><text x="${f(p.x)}" y="${f(p.y)}">${v}</text></g>`,
-    );
-  }
-  const [w, h] = [l.width + 2 * M, l.height + 2 * M];
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-M} ${-M} ${f(w)} ${f(h)}" width="${f(w)}" height="${f(h)}" role="img" aria-label="Split decomposition">${parts.join("")}</svg>`;
 }
 
 /** The two sides of split k, within its connected component: "{0, 5} | {1, 2, 3, 4}". */

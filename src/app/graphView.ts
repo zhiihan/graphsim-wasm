@@ -5,6 +5,7 @@ import cytoscape, { type Core, type ElementDefinition, type NodeSingular } from 
 import type { Position } from "./sessionData";
 import type { RemoteSession } from "./remoteSession";
 import { layout, type LayoutName } from "./layouts";
+import { BOX_PAD, caption, cutColor, splitLayout, splitText } from "./splitLayout";
 import { cloneTheme, DEFAULT_PRESET, NOISE_COLORS, PAULI_COLORS, PRESETS, stabilizerColors, textColorOn, ZX_COLORS, type Theme } from "./palette";
 import { cytoscapeShape, expandLabel, outlineWidth, svgOutline, type Outline, type QubitStyle, type Shape } from "./qubitStyles";
 
@@ -45,7 +46,9 @@ function zxPhase(d: NodeData): string {
 const CLICK_SLOP = 4;
 const NODE_SIZE = 34;
 /** Qubits are the nodes with no children; a group is a compound node around its qubits. */
-const QUBITS = "node:childless";
+const QUBITS = "node:childless[!marker]";
+/** In the split view, the squares that stand for the other side of a split. */
+const MARKERS = "node[?marker]";
 const GROUPS = "node:parent";
 /** Space between a group's box and its qubits. */
 const GROUP_PAD = 14;
@@ -54,6 +57,15 @@ const GROUP_PAD = 14;
 export type PauliMark = "X" | "Y" | "Z" | "T";
 
 const groupNodeId = (id: string) => `group:${id}`;
+const splitBoxId = (i: number) => `split:${i}`;
+const markerId = (v: number) => `marker:${v}`;
+const MARKER_COLOR = "#f5b301";
+const SPLIT_BOX_COLOR = "#64748b";
+/** The dashed link of a marker pair. */
+const LINK_DASH = [7, 5];
+const LINK_WIDTH = 2;
+const LINK_WIDTH_ACTIVE = 5;
+const SVG_NS = "http://www.w3.org/2000/svg";
 
 /** An element as render wants it; see GraphView.syncElements. */
 interface Spec {
@@ -137,9 +149,25 @@ export class GraphView {
   /** Halos shaded by how much noise each qubit takes from a circuit's channels (Circuit tab). */
   private heat = new Map<number, { color: string; opacity: number }>();
   private marks: { input: number | null; paulis: Map<number, PauliMark>; lost: Set<number> } = { input: null, paulis: new Map(), lost: new Set() };
-  /** Write qubit numbers whatever the label mode, for a tab that refers to them. Takes effect at the next render. */
+  /**
+   * Draw the graph's split decomposition instead of the graph: a box per node
+   * of the tree, with squares for the markers and a dashed link per marker
+   * pair. Drawing only: the state, its edges, the user's groups and the
+   * stored positions stay as they are. Takes effect at the next render.
+   */
+  splitView = false;
+  private linkLayer: SVGSVGElement;
+  private linksPending = false;
+  /** Where the split view draws each qubit and marker, and the decomposition that is laid out so. */
+  private splitAt = new Map<number, Position>();
+  private splitKey = "";
+  /** The split view's highlighted split, or null. */
+  activeSplit: number | null = null;
+  /** A marker or a dashed link was clicked. */
+  onSplitClick: (split: number) => void = () => {};
+  /** Write qubit numbers whatever the label mode, for a drawing that refers to them. Takes effect at the next render. */
   forceIndex = false;
-  /** A cut to show (Splits tab): a halo on the qubits of one side, and the edges across it in the cut's colour. */
+  /** A cut to show (split view): a halo on the qubits of one side, and the edges across it in the cut's colour. */
   private cut: { side: Set<number>; color: string } | null = null;
   /** Whether loops and signs are written as phases. */
   get phases(): boolean {
@@ -191,6 +219,11 @@ export class GraphView {
       // Experimental WebGL rendering
       webgl: true,
     });
+    this.linkLayer = document.createElementNS(SVG_NS, "svg");
+    this.linkLayer.setAttribute("class", "split-links");
+    container.prepend(this.linkLayer);
+    this.cy.on("viewport resize", () => this.scheduleLinks());
+    this.cy.on("position", "node", () => this.scheduleLinks());
     this.enableMouseDragModes(container);
     this.enableLongPressBoxSelect(container);
     this.enableTooltips(container);
@@ -230,7 +263,7 @@ export class GraphView {
       const add = !!oe && (oe.ctrlKey || oe.metaKey || oe.shiftKey);
       this.cy.batch(() => {
         if (!add) this.cy.$(":selected").unselect();
-        (e.target as NodeSingular).children().select();
+        (e.target as NodeSingular).children(QUBITS).select();
       });
     });
     // Dragging a group's box moves its qubits. Snapping moves them all by one
@@ -245,11 +278,13 @@ export class GraphView {
           k.position({ x: k.position().x + dx, y: k.position().y + dy });
         });
       }
-      kids.forEach((k) => this.session().setPosition(Number(k.id()), k.position()));
+      kids.forEach((k) => this.moved(k));
       this.onPositionsChange();
     });
 
-    this.cy.on("dragfree", QUBITS, (e) => {
+    this.cy.on("tap", `${MARKERS}, edge.split-link`, (e) => this.onSplitClick(e.target.data("split") as number));
+
+    this.cy.on("dragfree", `${QUBITS}, ${MARKERS}`, (e) => {
       const node: NodeSingular = e.target;
       // Moved with its group's box: the group handler stores it.
       const parent = node.parent().first() as NodeSingular;
@@ -259,9 +294,59 @@ export class GraphView {
         pos = { x: Math.round(pos.x / GRID) * GRID, y: Math.round(pos.y / GRID) * GRID };
         node.position(pos);
       }
-      this.session().setPosition(Number(node.id()), pos);
+      this.moved(node);
       this.onPositionsChange();
     });
+  }
+
+  /** Redraw the links with the next frame, as the canvas does. */
+  private scheduleLinks() {
+    if (this.linksPending || (!this.splitDrawn && !this.linkLayer.firstChild)) return;
+    this.linksPending = true;
+    requestAnimationFrame(() => {
+      this.linksPending = false;
+      this.drawLinks();
+    });
+  }
+
+  /**
+   * Draw the split view's dashed links in an SVG layer under the canvas:
+   * Cytoscape's WebGL renderer draws every edge solid.
+   */
+  private drawLinks() {
+    const links = this.splitDrawn ? this.cy.edges(".split-link") : null;
+    if (!links?.length) {
+      if (this.linkLayer.firstChild) this.linkLayer.replaceChildren();
+      return;
+    }
+    const zoom = this.cy.zoom();
+    const lines = this.linkLayer.children;
+    while (lines.length > links.length) lines[lines.length - 1].remove();
+    while (lines.length < links.length) this.linkLayer.append(document.createElementNS(SVG_NS, "line"));
+    links.forEach((e, i) => {
+      const a = e.source().renderedPosition();
+      const b = e.target().renderedPosition();
+      const set = (name: string, value: number | string) => lines[i].setAttribute(name, String(value));
+      set("x1", a.x);
+      set("y1", a.y);
+      set("x2", b.x);
+      set("y2", b.y);
+      set("stroke", e.data("cutColor") as string);
+      set("stroke-width", (e.hasClass("active") ? LINK_WIDTH_ACTIVE : LINK_WIDTH) * zoom);
+      set("stroke-dasharray", LINK_DASH.map((x) => x * zoom).join(" "));
+    });
+  }
+
+  /** Remember where a qubit was moved to: in the session, or only here while the split view places it. */
+  private moved(node: NodeSingular) {
+    const p = { ...node.position() };
+    if (this.splitDrawn) this.splitAt.set((node.data("marker") as number | undefined) ?? Number(node.id()), p);
+    else this.session().setPosition(Number(node.id()), p);
+  }
+
+  /** The decomposition the split view draws, or null while it draws the graph (also for one too large). */
+  private get splitDrawn() {
+    return (this.splitView && this.session().split) || null;
   }
 
   /**
@@ -379,6 +464,12 @@ export class GraphView {
       container.title = parts.join(" · ");
     });
     this.cy.on("mouseout", QUBITS, () => (container.title = ""));
+    // The dashed links are no gates, so say what they are.
+    const links = `${MARKERS}, edge.split-link`;
+    this.cy.on("mouseover", links, (e) => {
+      container.title = `${e.target.isNode() ? `Marker ${e.target.data("label")}` : "Not an edge"}: the split ${e.target.data("tooltip")}`;
+    });
+    this.cy.on("mouseout", links, () => (container.title = ""));
   }
 
   /**
@@ -640,6 +731,40 @@ export class GraphView {
         style: { "line-color": "data(cutColor)", width: 4 },
       },
       {
+        selector: MARKERS,
+        style: {
+          shape: "rectangle",
+          width: NODE_SIZE * 0.85,
+          height: NODE_SIZE * 0.85,
+          "background-color": MARKER_COLOR,
+          "border-width": 1.5,
+          "border-color": t.border,
+          label: "data(label)",
+          "text-valign": "center",
+          "text-halign": "center",
+          "font-size": 11,
+          "font-family": "SFMono-Regular, Menlo, Consolas, monospace",
+          color: textColorOn(MARKER_COLOR),
+        },
+      },
+      {
+        selector: `${GROUPS}[?split]`,
+        style: { padding: `${BOX_PAD}px`, "text-valign": "bottom", "text-margin-y": 3 },
+      },
+      {
+        selector: "edge.split-link",
+        // Invisible on screen, where it only takes clicks: see drawLinks.
+        style: { "line-color": "data(cutColor)", "line-style": "dashed", "line-dash-pattern": LINK_DASH, width: LINK_WIDTH, "line-opacity": 0 },
+      },
+      {
+        selector: "edge.split-link.active",
+        style: { width: LINK_WIDTH_ACTIVE },
+      },
+      {
+        selector: "edge.split-link.export",
+        style: { "line-opacity": 1 },
+      },
+      {
         selector: "edge:selected",
         style: { "line-color": t.selection, width: 4 },
       },
@@ -833,15 +958,21 @@ export class GraphView {
 
     // Only what changed is touched: on a large graph, rebuilding every element
     // costs most of a second on the page's thread even when one VOP changed.
-    const groupSpecs: Spec[] = s.groups.map((g) => ({
-      id: groupNodeId(g.id),
-      data: { label: g.name, color: g.color },
-    }));
-    const cutColor = this.cut?.color ?? "#000000";
+    // The split view has its own boxes, and a qubit can only be in one.
+    const split = this.splitDrawn;
+    const boxOf = new Map(split?.nodes.flatMap((x, i) => x.vertices.map((v) => [v, splitBoxId(i)] as [number, string])));
+    const relaid = !!split && this.layoutSplit(false);
+    const groupSpecs: Spec[] = split
+      ? split.nodes.map((x, i) => ({ id: splitBoxId(i), data: { label: caption(x, split.numQubits), color: SPLIT_BOX_COLOR, split: 1 } }))
+      : s.groups.map((g) => ({
+          id: groupNodeId(g.id),
+          data: { label: g.name, color: g.color },
+        }));
+    const markColor = this.cut?.color ?? "#000000";
     const nodeSpecs: Spec[] = nodes.map((d, i) => ({
       id: String(i),
-      data: { ...d, ...this.paint(i, d), heatColor: this.heat.get(i)?.color ?? "#000000", heatOpacity: this.heat.get(i)?.opacity ?? 0, cutColor },
-      parent: s.groupOf[i] ? groupNodeId(s.groupOf[i]!) : null,
+      data: { ...d, ...this.paint(i, d), heatColor: this.heat.get(i)?.color ?? "#000000", heatOpacity: this.heat.get(i)?.opacity ?? 0, cutColor: markColor },
+      parent: split ? boxOf.get(i)! : s.groupOf[i] ? groupNodeId(s.groupOf[i]!) : null,
       classes: [
         d.hollow === undefined ? "" : "stabilizer",
         this.labelsHidden ? "nolabel" : "",
@@ -854,20 +985,50 @@ export class GraphView {
       ]
         .filter(Boolean)
         .join(" "),
-      position: s.positions[i],
+      position: split ? this.splitAt.get(i)! : s.positions[i],
     }));
+    split?.markerPairs.forEach((pair, k) => {
+      for (const v of pair)
+        nodeSpecs.push({
+          id: markerId(v),
+          data: { marker: v, split: k, label: String(v), tooltip: splitText(split, k) },
+          parent: boxOf.get(v)!,
+          classes: "",
+          position: this.splitAt.get(v)!,
+          selectable: false,
+        });
+    });
+    // In the split view, an edge that crosses a split is drawn as edges to markers.
+    const inBox = split ? edges.filter(([u, v]) => boxOf.get(u) === boxOf.get(v)) : edges;
+    const end = (v: number) => (v < vops.length ? String(v) : markerId(v));
+    const markerLine = (a: number, b: number, classes: string, data: Record<string, unknown>): Spec => ({
+      id: `m${a}-${b}`,
+      source: end(a),
+      target: end(b),
+      data,
+      classes,
+      selectable: false,
+    });
     const edgeSpecs: Spec[] = [
-      ...edges.map(([u, v]) => ({
+      ...inBox.map(([u, v]) => ({
         id: `e${u}-${v}`,
         source: String(u),
         target: String(v),
         // In ZX colours, an edge between a green and a red spider is a plain wire:
         // the colour change that makes a hollow node an X spider cancels the edge's H.
-        data: { cutColor },
+        data: { cutColor: markColor },
         classes: [plainWire(nodes[u], nodes[v]) ? "plain" : "", this.cut && this.cut.side.has(u) !== this.cut.side.has(v) ? "cut" : ""].filter(Boolean).join(" "),
         selectable: edgesSelectable,
       })),
-      ...loops.map((i) => ({ id: `l${i}`, source: String(i), target: String(i), classes: "loop", selectable: false })),
+      ...loops.map((i) => ({ id: `l${i}`, source: String(i), target: String(i), data: { cutColor: markColor }, classes: "loop", selectable: false })),
+      ...(split
+        ? [
+            ...split.nodes.flatMap((x) => x.edges.filter(([, b]) => b >= vops.length).map(([a, b]) => markerLine(a, b, "marker-edge", { cutColor: markColor }))),
+            ...split.markerPairs.map(([a, b], k) =>
+              markerLine(a, b, k === this.activeSplit ? "split-link active" : "split-link", { cutColor: cutColor(k), split: k, tooltip: splitText(split, k) }),
+            ),
+          ]
+        : []),
     ];
 
     this.drawnAdj = Array.from({ length: vops.length }, () => []);
@@ -903,8 +1064,26 @@ export class GraphView {
         if (!n.selected()) n.select();
       }
     });
-    if (firstDraw && vops.length) this.fit();
+    if (vops.length && (firstDraw || relaid)) this.fit();
+    this.scheduleLinks();
     this.onSelectionChange();
+  }
+
+  /** Lay out the split view, unless it already shows this decomposition (or `again`). Returns whether it did. */
+  private layoutSplit(again: boolean): boolean {
+    const d = this.splitDrawn;
+    if (!d) return false;
+    const key = JSON.stringify([d.numQubits, d.nodes]);
+    if (!again && key === this.splitKey) return false;
+    this.splitKey = key;
+    this.splitAt = splitLayout(d, this.session().positions, this.cy.width() / Math.max(1, this.cy.height())).at;
+    return true;
+  }
+
+  /** Draw the graph, or its split decomposition (see `splitView`), from the next render on. */
+  setSplitView(on: boolean) {
+    this.splitView = on;
+    this.splitKey = "";
   }
 
   /**
@@ -955,9 +1134,9 @@ export class GraphView {
         adds.push({ group: "edges", data: { id: x.id, source: x.source!, target: x.target!, ...x.data }, classes: x.classes, selectable: x.selectable });
         continue;
       }
-      // Only a cut edge reads its colour, so leave the others' alone: there can be very many.
-      const { cutColor } = x.data!;
-      if (this.cut && e.data("cutColor") !== cutColor) e.data("cutColor", cutColor);
+      // Only a cut edge and a split view's link read their data, so leave the others' alone: there can be very many.
+      if (this.cut || x.data!.split !== undefined)
+        for (const [k, v] of Object.entries(x.data!)) if (e.data(k) !== v) e.data(k, v);
       if (classesOf(e) !== x.classes) e.classes(x.classes!);
       if (e.selectable() !== x.selectable) {
         if (x.selectable) e.selectify();
@@ -1054,14 +1233,23 @@ export class GraphView {
     layout(name, s.state.adjacencyList).forEach((p, i) => {
       const pos = { x: snap(p.x), y: snap(p.y) };
       s.setPosition(i, pos);
-      this.cy.getElementById(String(i)).position(pos);
+      if (!this.splitDrawn) this.cy.getElementById(String(i)).position(pos);
     });
+    // The split view's boxes take their shape from the new layout.
+    if (this.layoutSplit(true))
+      for (const [v, p] of this.splitAt) this.cy.getElementById(v < s.state.numNodes ? String(v) : markerId(v)).position({ ...p });
     this.fit();
     this.onPositionsChange();
   }
 
   png(): string {
-    return this.cy.png({ full: true, scale: 2, bg: this.theme.background });
+    const links = this.cy.edges(".split-link");
+    links.addClass("export");
+    try {
+      return this.cy.png({ full: true, scale: 2, bg: this.theme.background });
+    } finally {
+      links.removeClass("export");
+    }
   }
 
   /** Standalone SVG of the current drawing, with a legend of the styles in use. */
@@ -1073,7 +1261,8 @@ export class GraphView {
     // Room above a group's box for its name.
     const GROUP_LABEL = 16;
     const bb = this.cy.nodes().boundingBox({ includeLabels: false });
-    if (groupBoxes.nonempty()) bb.y1 -= GROUP_LABEL;
+    if (this.splitDrawn) bb.y2 += GROUP_LABEL;
+    else if (groupBoxes.nonempty()) bb.y1 -= GROUP_LABEL;
     bb.h = bb.y2 - bb.y1;
     const pad = 20;
     const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
@@ -1083,8 +1272,12 @@ export class GraphView {
       .map((e) => {
         const a = pos(e.source().id());
         const b = pos(e.target().id());
-        const plain = e.hasClass("plain") ? ` stroke="${this.theme.border}"` : "";
-        return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"${plain}/>`;
+        const style = e.hasClass("plain")
+          ? ` stroke="${this.theme.border}"`
+          : e.hasClass("split-link")
+            ? ` stroke="${e.data("cutColor")}" stroke-width="2" stroke-dasharray="7 5"`
+            : "";
+        return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"${style}/>`;
       })
       .join("\n    ");
     const loops = this.cy
@@ -1106,7 +1299,7 @@ export class GraphView {
         const b = g.boundingBox({ includeLabels: false, includeOverlays: false });
         const c = String(g.data("color"));
         const inset = 0.75;
-        return `<rect x="${b.x1 + inset}" y="${b.y1 + inset}" width="${b.w - 2 * inset}" height="${b.h - 2 * inset}" rx="6" fill="${c}" fill-opacity="0.08" stroke="${c}" stroke-opacity="0.7" stroke-width="1.5"/><text x="${(b.x1 + b.x2) / 2}" y="${b.y1 - 6}" fill="${c}" font-family="system-ui, sans-serif" font-size="12" text-anchor="middle">${esc(String(g.data("label")))}</text>`;
+        return `<rect x="${b.x1 + inset}" y="${b.y1 + inset}" width="${b.w - 2 * inset}" height="${b.h - 2 * inset}" rx="6" fill="${c}" fill-opacity="0.08" stroke="${c}" stroke-opacity="0.7" stroke-width="1.5"/><text x="${(b.x1 + b.x2) / 2}" y="${g.data("split") ? b.y2 + 14 : b.y1 - 6}" fill="${c}" font-family="system-ui, sans-serif" font-size="12" text-anchor="middle">${esc(String(g.data("label")))}</text>`;
       })
       .join("\n    ");
     const shapes = nodes
@@ -1115,6 +1308,15 @@ export class GraphView {
         const d = n.data();
         const body = svgOutline(d.shape ?? "ellipse", d.outline ?? "solid", p.x, p.y, r, this.theme.border, d.color);
         return body + text(p.x, p.y, String(d.label ?? ""), d.textColor);
+      })
+      .join("\n    ");
+
+    const markers = this.cy
+      .nodes(MARKERS)
+      .map((n) => {
+        const p = n.position();
+        const a = NODE_SIZE * 0.85;
+        return `<rect x="${p.x - a / 2}" y="${p.y - a / 2}" width="${a}" height="${a}" fill="${MARKER_COLOR}" stroke="${this.theme.border}" stroke-width="1.5"/>${text(p.x, p.y, String(n.data("label")), textColorOn(MARKER_COLOR))}`;
       })
       .join("\n    ");
 
@@ -1148,7 +1350,7 @@ export class GraphView {
     ${loops}
   </g>
   <g font-family="Menlo, Consolas, monospace" font-size="11" text-anchor="middle">
-    ${shapes}
+    ${shapes}${markers ? `\n    ${markers}` : ""}
   </g>${legend ? `\n  <g font-family="Menlo, Consolas, monospace" font-size="12">\n    ${legend}\n  </g>` : ""}
 </svg>
 `;
