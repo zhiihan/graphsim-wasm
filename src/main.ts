@@ -1,5 +1,5 @@
 import "bootstrap/dist/css/bootstrap.min.css";
-import "bootstrap-icons/font/bootstrap-icons.min.css";
+import "./icons.css";
 import "./style.css";
 import type { Basis, Force } from "./core/clusterState";
 import { FUSION_TYPES, fusionParities, type FailureParity, type FusionForce, type FusionMode, type FusionType } from "./core/fusion";
