@@ -9,8 +9,7 @@ import type { PauliMark } from "./graphView";
 import type { LossRunView } from "./session";
 import { support } from "../core/graphCode";
 import type { LossAnalysis, LossBasis, LossDecoding } from "../core/lossDecoding";
-
-const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
+import { $ } from "./util";
 
 /** Expand all opens the whole tree only for codes this small (up to 2^n leaves). */
 export const TREE_EXPAND_LIMIT = 10;
