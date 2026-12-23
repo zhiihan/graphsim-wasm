@@ -130,16 +130,18 @@ and Python and will be deprecated.
   complementation's qubit has a purple halo), *Apply all* does them all;
   they are logged as `VOP[name]` and `LC` lines. Graphs over 300 qubits are
   compared on request.
-- **Split decomposition** (View > Split decomposition): redraws the graph on
+- **Split decomposition** (Rewrite > Split decomposition): redraws the graph on
   the canvas as the tree of cliques, stars and prime graphs it is glued
   together from (GraphSim's
   [`split_decomposition`](https://graphsim.readthedocs.io/en/latest/states/split-decomposition.html)),
-  one box each. A yellow square is a marker, which stands for everything on the
-  other side of its dashed line. This is drawing only: markers are not qubits
-  and dashed lines are not CZ gates, and your own layout and groups come back
-  when you switch it off. You can keep applying gates meanwhile, and the drawing
-  follows. Clicking a dashed line marks the smaller side of that split. Up to
-  300 qubits.
+  one box each. A square is a marker, which stands for everything on the other
+  side of its dashed line. It works in VOP, stabilizer and ZX mode, on the graph
+  that mode draws. This is drawing only: markers are not qubits and dashed lines
+  are not CZ gates of the state, and your own layout and groups come back when
+  you switch it off. You can keep applying gates meanwhile, and the drawing
+  follows. In ZX mode it is also a valid ZX diagram of the state: a marker is a
+  green spider with phase 0 and no output, and a dashed line is a Hadamard edge.
+  Clicking a dashed line marks the smaller side of that split. Up to 300 qubits.
 - **Import JSON** (File > Import > JSON…): adds the graph in a JSON file next to
   the current one instead of replacing it, with its positions, styles, labels
   and groups. A file with no groups comes in as one new group named after the

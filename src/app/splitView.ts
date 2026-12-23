@@ -1,4 +1,4 @@
-// The split view (View > Split decomposition): the graph's split
+// The split view (Rewrite > Split decomposition): the graph's split
 // decomposition, drawn on the canvas instead of the graph. Clicking a marker
 // or a dashed line marks the two sides of its split.
 
@@ -6,7 +6,7 @@ import { SPLIT_LIMIT, type SplitDecomposition } from "../core/splitDecomposition
 import type { GraphView } from "./graphView";
 import type { RemoteSession } from "./remoteSession";
 import type { Result } from "./sessionData";
-import { cutColor, splitText } from "./splitLayout";
+import { splitText } from "./splitLayout";
 
 export interface SplitViewDeps {
   session: () => RemoteSession;
@@ -31,7 +31,7 @@ export function setupSplitView({ session, view, show }: SplitViewDeps): SplitVie
     const k = s && picked !== null ? s.splits.findIndex((x) => x.join() === picked) : -1;
     if (k < 0) picked = null;
     view.activeSplit = k < 0 ? null : k;
-    view.setCut(s && k >= 0 ? { side: new Set(s.splits[k]), color: cutColor(k) } : null);
+    view.splitSide = new Set(s?.splits[k] ?? []);
     // The boxes' captions refer to qubits by number.
     view.forceIndex = !!s;
   };

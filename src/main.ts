@@ -1668,7 +1668,6 @@ async function main() {
           label: "Layout",
           items: LAYOUT_NAMES.map(([name, label]) => ({ label, disabled: session.busy, run: () => view.runLayout(name) })),
         },
-        { label: "Split decomposition", checked: view.splitView, hint: "Draw the graph as cliques, stars and prime graphs; the state stays", run: () => void splitView?.toggle() },
         { label: "Snap to grid", checked: view.snapToGrid, run: () => (view.snapToGrid = !view.snapToGrid) },
         { label: "Fit to screen", run: () => view.fit() },
       ];
@@ -1732,6 +1731,13 @@ async function main() {
           checked: view.phases,
           disabled: view.nodeStyle !== "stabilizer" || view.zxColors,
           run: () => setControl("#show-phases", !view.showPhases),
+        },
+        {
+          label: "Split decomposition",
+          hint: "In any mode: draw the graph as cliques, stars and prime graphs, one box each, joined by dashed lines between markers (squares). Same state, and only the drawing changes.",
+          checked: view.splitView,
+          disabled: empty && !view.splitView,
+          run: () => void splitView?.toggle(),
         },
       ];
     },

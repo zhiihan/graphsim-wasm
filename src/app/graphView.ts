@@ -167,8 +167,8 @@ export class GraphView {
   onSplitClick: (split: number) => void = () => {};
   /** Write qubit numbers whatever the label mode, for a drawing that refers to them. Takes effect at the next render. */
   forceIndex = false;
-  /** A cut to show (split view): a halo on the qubits of one side, and the edges across it in the cut's colour. */
-  private cut: { side: Set<number>; color: string } | null = null;
+  /** The qubits on the smaller side of the highlighted split, which get a halo in its colour. */
+  splitSide = new Set<number>();
   /** Whether loops and signs are written as phases. */
   get phases(): boolean {
     return this.zxColors || this.showPhases;
@@ -467,7 +467,7 @@ export class GraphView {
     // The dashed links are no gates, so say what they are.
     const links = `${MARKERS}, edge.split-link`;
     this.cy.on("mouseover", links, (e) => {
-      container.title = `${e.target.isNode() ? `Marker ${e.target.data("label")}` : "Not an edge"}: the split ${e.target.data("tooltip")}`;
+      container.title = `${e.target.isNode() ? `Marker ${e.target.data("label")}` : "Dashed line, not a CZ gate of the state"}: the split ${e.target.data("tooltip")}`;
     });
     this.cy.on("mouseout", links, () => (container.title = ""));
   }
@@ -727,16 +727,12 @@ export class GraphView {
         style: { "line-color": t.border },
       },
       {
-        selector: "edge.cut",
-        style: { "line-color": "data(cutColor)", width: 4 },
-      },
-      {
         selector: MARKERS,
         style: {
           shape: "rectangle",
           width: NODE_SIZE * 0.85,
           height: NODE_SIZE * 0.85,
-          "background-color": MARKER_COLOR,
+          "background-color": "data(color)",
           "border-width": 1.5,
           "border-color": t.border,
           label: "data(label)",
@@ -906,11 +902,6 @@ export class GraphView {
     this.marks = { input, paulis, lost };
   }
 
-  /** Mark a cut of the graph (null clears; see `cut`). Takes effect at the next render. */
-  setCut(cut: { side: Set<number>; color: string } | null) {
-    this.cut = cut;
-  }
-
   /** Shade qubits by a circuit's noise channels (null clears). Takes effect at the next render. */
   setHeat(heat: Map<number, { color: string; opacity: number }> | null) {
     this.heat = heat ?? new Map();
@@ -968,7 +959,11 @@ export class GraphView {
           id: groupNodeId(g.id),
           data: { label: g.name, color: g.color },
         }));
-    const markColor = this.cut?.color ?? "#000000";
+    // In ZX mode a marker is a green spider with phase 0 and no output, and the link of a pair
+    // a Hadamard edge: that diagram is the state too (a pivot on the link takes the pair out).
+    // A dashed blue line is also how a Hadamard edge is often written.
+    const linkColor = (k: number) => (zx ? ZX_COLORS.edge : cutColor(k));
+    const markColor = this.activeSplit === null ? "#000000" : linkColor(this.activeSplit);
     const nodeSpecs: Spec[] = nodes.map((d, i) => ({
       id: String(i),
       data: { ...d, ...this.paint(i, d), heatColor: this.heat.get(i)?.color ?? "#000000", heatOpacity: this.heat.get(i)?.opacity ?? 0, cutColor: markColor },
@@ -979,7 +974,7 @@ export class GraphView {
         s.markOf[i] === "lost" || this.noise?.lost.has(i) || this.marks.lost.has(i) ? "lost" : "",
         this.heat.has(i) ? "heat" : "",
         s.markOf[i] === "noisy" || s.markOf[i] === "flipped" || (this.noise?.frame[i] ?? "I") !== "I" ? "noisy" : "",
-        this.cut?.side.has(i) ? "cut-side" : "",
+        this.splitSide.has(i) ? "cut-side" : "",
         this.marks.input === i ? "code-input" : "",
         this.marks.paulis.has(i) ? `pauli-${this.marks.paulis.get(i)}` : "",
       ]
@@ -991,7 +986,7 @@ export class GraphView {
       for (const v of pair)
         nodeSpecs.push({
           id: markerId(v),
-          data: { marker: v, split: k, label: String(v), tooltip: splitText(split, k) },
+          data: { marker: v, split: k, label: String(v), color: zx ? ZX_COLORS.z : MARKER_COLOR, tooltip: splitText(split, k) },
           parent: boxOf.get(v)!,
           classes: "",
           position: this.splitAt.get(v)!,
@@ -1001,7 +996,7 @@ export class GraphView {
     // In the split view, an edge that crosses a split is drawn as edges to markers.
     const inBox = split ? edges.filter(([u, v]) => boxOf.get(u) === boxOf.get(v)) : edges;
     const end = (v: number) => (v < vops.length ? String(v) : markerId(v));
-    const markerLine = (a: number, b: number, classes: string, data: Record<string, unknown>): Spec => ({
+    const markerLine = (a: number, b: number, classes: string, data?: Record<string, unknown>): Spec => ({
       id: `m${a}-${b}`,
       source: end(a),
       target: end(b),
@@ -1016,16 +1011,15 @@ export class GraphView {
         target: String(v),
         // In ZX colours, an edge between a green and a red spider is a plain wire:
         // the colour change that makes a hollow node an X spider cancels the edge's H.
-        data: { cutColor: markColor },
-        classes: [plainWire(nodes[u], nodes[v]) ? "plain" : "", this.cut && this.cut.side.has(u) !== this.cut.side.has(v) ? "cut" : ""].filter(Boolean).join(" "),
+        classes: plainWire(nodes[u], nodes[v]) ? "plain" : "",
         selectable: edgesSelectable,
       })),
-      ...loops.map((i) => ({ id: `l${i}`, source: String(i), target: String(i), data: { cutColor: markColor }, classes: "loop", selectable: false })),
+      ...loops.map((i) => ({ id: `l${i}`, source: String(i), target: String(i), classes: "loop", selectable: false })),
       ...(split
         ? [
-            ...split.nodes.flatMap((x) => x.edges.filter(([, b]) => b >= vops.length).map(([a, b]) => markerLine(a, b, "marker-edge", { cutColor: markColor }))),
+            ...split.nodes.flatMap((x) => x.edges.filter(([, b]) => b >= vops.length).map(([a, b]) => markerLine(a, b, zx && nodes[a]?.hollow ? "plain" : ""))),
             ...split.markerPairs.map(([a, b], k) =>
-              markerLine(a, b, k === this.activeSplit ? "split-link active" : "split-link", { cutColor: cutColor(k), split: k, tooltip: splitText(split, k) }),
+              markerLine(a, b, k === this.activeSplit ? "split-link active" : "split-link", { cutColor: linkColor(k), split: k, tooltip: splitText(split, k) }),
             ),
           ]
         : []),
@@ -1134,9 +1128,7 @@ export class GraphView {
         adds.push({ group: "edges", data: { id: x.id, source: x.source!, target: x.target!, ...x.data }, classes: x.classes, selectable: x.selectable });
         continue;
       }
-      // Only a cut edge and a split view's link read their data, so leave the others' alone: there can be very many.
-      if (this.cut || x.data!.split !== undefined)
-        for (const [k, v] of Object.entries(x.data!)) if (e.data(k) !== v) e.data(k, v);
+      for (const [k, v] of Object.entries(x.data ?? {})) if (e.data(k) !== v) e.data(k, v);
       if (classesOf(e) !== x.classes) e.classes(x.classes!);
       if (e.selectable() !== x.selectable) {
         if (x.selectable) e.selectify();
@@ -1316,7 +1308,7 @@ export class GraphView {
       .map((n) => {
         const p = n.position();
         const a = NODE_SIZE * 0.85;
-        return `<rect x="${p.x - a / 2}" y="${p.y - a / 2}" width="${a}" height="${a}" fill="${MARKER_COLOR}" stroke="${this.theme.border}" stroke-width="1.5"/>${text(p.x, p.y, String(n.data("label")), textColorOn(MARKER_COLOR))}`;
+        return `<rect x="${p.x - a / 2}" y="${p.y - a / 2}" width="${a}" height="${a}" fill="${n.data("color")}" stroke="${this.theme.border}" stroke-width="1.5"/>${text(p.x, p.y, String(n.data("label")), textColorOn(String(n.data("color"))))}`;
       })
       .join("\n    ");
 
