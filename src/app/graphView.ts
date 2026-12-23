@@ -137,6 +137,10 @@ export class GraphView {
   /** Halos shaded by how much noise each qubit takes from a circuit's channels (Circuit tab). */
   private heat = new Map<number, { color: string; opacity: number }>();
   private marks: { input: number | null; paulis: Map<number, PauliMark>; lost: Set<number> } = { input: null, paulis: new Map(), lost: new Set() };
+  /** Write qubit numbers whatever the label mode, for a tab that refers to them. Takes effect at the next render. */
+  forceIndex = false;
+  /** A cut to show (Splits tab): a halo on the qubits of one side, and the edges across it in the cut's colour. */
+  private cut: { side: Set<number>; color: string } | null = null;
   /** Whether loops and signs are written as phases. */
   get phases(): boolean {
     return this.zxColors || this.showPhases;
@@ -574,6 +578,10 @@ export class GraphView {
         style: { "underlay-color": PAULI_COLORS[p], "underlay-padding": 6, "underlay-opacity": 0.55, "underlay-shape": "ellipse" } as cytoscape.Css.Node,
       })),
       {
+        selector: `${QUBITS}.cut-side`,
+        style: { "underlay-color": "data(cutColor)", "underlay-padding": 6, "underlay-opacity": 0.35, "underlay-shape": "ellipse" },
+      },
+      {
         selector: `${QUBITS}.code-input`,
         // A thick double border in the selection colour (the WebGL renderer draws no outlines).
         style: { "border-width": 7, "border-style": "double", "border-color": t.selection },
@@ -626,6 +634,10 @@ export class GraphView {
       {
         selector: "edge.plain",
         style: { "line-color": t.border },
+      },
+      {
+        selector: "edge.cut",
+        style: { "line-color": "data(cutColor)", width: 4 },
       },
       {
         selector: "edge:selected",
@@ -769,6 +781,11 @@ export class GraphView {
     this.marks = { input, paulis, lost };
   }
 
+  /** Mark a cut of the graph (null clears; see `cut`). Takes effect at the next render. */
+  setCut(cut: { side: Set<number>; color: string } | null) {
+    this.cut = cut;
+  }
+
   /** Shade qubits by a circuit's noise channels (null clears). Takes effect at the next render. */
   setHeat(heat: Map<number, { color: string; opacity: number }> | null) {
     this.heat = heat ?? new Map();
@@ -820,9 +837,10 @@ export class GraphView {
       id: groupNodeId(g.id),
       data: { label: g.name, color: g.color },
     }));
+    const cutColor = this.cut?.color ?? "#000000";
     const nodeSpecs: Spec[] = nodes.map((d, i) => ({
       id: String(i),
-      data: { ...d, ...this.paint(i, d), heatColor: this.heat.get(i)?.color ?? "#000000", heatOpacity: this.heat.get(i)?.opacity ?? 0 },
+      data: { ...d, ...this.paint(i, d), heatColor: this.heat.get(i)?.color ?? "#000000", heatOpacity: this.heat.get(i)?.opacity ?? 0, cutColor },
       parent: s.groupOf[i] ? groupNodeId(s.groupOf[i]!) : null,
       classes: [
         d.hollow === undefined ? "" : "stabilizer",
@@ -830,6 +848,7 @@ export class GraphView {
         s.markOf[i] === "lost" || this.noise?.lost.has(i) || this.marks.lost.has(i) ? "lost" : "",
         this.heat.has(i) ? "heat" : "",
         s.markOf[i] === "noisy" || s.markOf[i] === "flipped" || (this.noise?.frame[i] ?? "I") !== "I" ? "noisy" : "",
+        this.cut?.side.has(i) ? "cut-side" : "",
         this.marks.input === i ? "code-input" : "",
         this.marks.paulis.has(i) ? `pauli-${this.marks.paulis.get(i)}` : "",
       ]
@@ -844,7 +863,8 @@ export class GraphView {
         target: String(v),
         // In ZX colours, an edge between a green and a red spider is a plain wire:
         // the colour change that makes a hollow node an X spider cancels the edge's H.
-        classes: plainWire(nodes[u], nodes[v]) ? "plain" : "",
+        data: { cutColor },
+        classes: [plainWire(nodes[u], nodes[v]) ? "plain" : "", this.cut && this.cut.side.has(u) !== this.cut.side.has(v) ? "cut" : ""].filter(Boolean).join(" "),
         selectable: edgesSelectable,
       })),
       ...loops.map((i) => ({ id: `l${i}`, source: String(i), target: String(i), classes: "loop", selectable: false })),
@@ -932,9 +952,12 @@ export class GraphView {
     for (const x of edges) {
       const e = cy.getElementById(x.id);
       if (e.empty()) {
-        adds.push({ group: "edges", data: { id: x.id, source: x.source!, target: x.target! }, classes: x.classes, selectable: x.selectable });
+        adds.push({ group: "edges", data: { id: x.id, source: x.source!, target: x.target!, ...x.data }, classes: x.classes, selectable: x.selectable });
         continue;
       }
+      // Only a cut edge reads its colour, so leave the others' alone: there can be very many.
+      const { cutColor } = x.data!;
+      if (this.cut && e.data("cutColor") !== cutColor) e.data("cutColor", cutColor);
       if (classesOf(e) !== x.classes) e.classes(x.classes!);
       if (e.selectable() !== x.selectable) {
         if (x.selectable) e.selectify();
@@ -958,20 +981,21 @@ export class GraphView {
   }
 
   private label(i: number, d: NodeData): string {
+    const mode = !this.forceIndex ? this.labelMode : this.labelMode === "none" ? "index" : this.labelMode === "vop" ? "both" : this.labelMode;
     if (d.hollow !== undefined) {
       // Stabilizer graph: the sign is part of the drawing, so it stays whatever
       // the label mode, under the qubit's label if it has one.
       const sign = this.phases ? zxPhase(d) : d.negative ? "−" : "";
-      const index = this.labelMode === "index" || this.labelMode === "both" ? String(i) : "";
+      const index = mode === "index" || mode === "both" ? String(i) : "";
       const top = [index, d.text ?? ""].filter(Boolean).join(" ");
       return [top, sign].filter(Boolean).join("\n");
     }
     if (d.text !== undefined) {
       // A qubit's label replaces the VOP name; "Both" keeps index and VOP below it.
-      if (this.labelMode === "vop") return d.text;
-      if (this.labelMode === "both") return `${d.text}\n${i} ${d.vop}`;
+      if (mode === "vop") return d.text;
+      if (mode === "both") return `${d.text}\n${i} ${d.vop}`;
     }
-    switch (this.labelMode) {
+    switch (mode) {
       case "vop":
         return d.vop;
       case "index":

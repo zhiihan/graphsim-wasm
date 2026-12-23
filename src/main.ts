@@ -28,6 +28,7 @@ import { GRAPHSIM_DOCS, versionRows, versionText } from "./app/version";
 import { initTooltips } from "./app/tooltips";
 import { setupCodeTabs, type CodeTabs } from "./app/codeTabs";
 import { setupLossTab, type LossTab } from "./app/lossTab";
+import { setupSplitTab, type SplitTab } from "./app/splitTab";
 import { GRAPH_CODES, LOSS_DECODING } from "./features";
 import { STIM_EXAMPLES, layerEnds, type ShotNoise, type SteppedCircuit, type StepNoise } from "./core/stimData";
 import { noiseBudget, total, type QubitNoise } from "./core/noiseChannels";
@@ -144,6 +145,7 @@ async function main() {
   // Filled in with the Code and LC tabs below (lossTab stays null without LOSS_DECODING).
   let codeTabs: CodeTabs | null = null;
   let lossTab: LossTab | null = null;
+  let splitTab: SplitTab | null = null;
 
   // Filled in with the Notation tab controls below.
   let switchToVopMode = (_reason: string) => {};
@@ -156,6 +158,7 @@ async function main() {
     checkCircuit();
     lossTab?.render();
     codeTabs?.render();
+    splitTab?.render();
     applyChannelHeat();
     view.render(keep);
     renderStyles();
@@ -190,7 +193,10 @@ async function main() {
     const large = session.state.numNodes + session.state.edges().length > 5000;
     shareTimer = setTimeout(() => void updateShareLink(), large ? 2000 : 250);
   }
-  view.onPositionsChange = scheduleShareLink;
+  view.onPositionsChange = () => {
+    scheduleShareLink();
+    splitTab?.moved();
+  };
 
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   /** Status bar text for the selection: counts only, however many qubits are selected. */
@@ -329,6 +335,7 @@ async function main() {
     if (open && codeTabs) {
       lossTab?.render();
       codeTabs.render();
+      splitTab?.render();
       view.render(view.selectedQubits);
     }
   };
@@ -345,6 +352,7 @@ async function main() {
     if (codeTabs) {
       lossTab?.render();
       codeTabs.render();
+      splitTab?.render();
       view.render(view.selectedQubits);
     }
   };
@@ -392,7 +400,7 @@ async function main() {
   window.addEventListener("resize", () => setPanelWidth(panelPrefs.width, false));
   resizer.setAttribute("aria-valuemin", "240");
   setPanelWidth(panelPrefs.width, false);
-  selectTab(["state", "view", "styles", "groups", "circuit"].includes(panelPrefs.tab) ? panelPrefs.tab : "state");
+  selectTab(["state", "view", "styles", "groups", "circuit", "splits"].includes(panelPrefs.tab) ? panelPrefs.tab : "state");
   setPanelOpen(panelPrefs.open);
 
   // ------------------------------------------------------------ dialogs
@@ -1483,6 +1491,8 @@ async function main() {
     openCircuit: importStim,
     openPanel,
   });
+
+  splitTab = setupSplitTab({ session: () => session, view, tabOpen, openDialog });
 
   /** Re-split the circuit (noise on or off) and show the same step again. */
   const rebuild = async () => {

@@ -10,6 +10,7 @@ import type { StabilizerGraph } from "../core/stabilizerGraph";
 import type { ShotNoise, SteppedCircuit } from "../core/stimCircuit";
 import type { CodeInfo, LcComparison } from "../core/graphCode";
 import type { LossAnalysis, LossBasis, LossDecoding } from "../core/lossDecoding";
+import type { SplitDecomposition } from "../core/splitDecomposition";
 import type { LossRunView } from "./session";
 import type { QubitGroup } from "./qubitGroups";
 import type { QubitStyle } from "./qubitStyles";
@@ -247,6 +248,13 @@ export class RemoteSession {
     const r = await this.send("lcCompare", [], true);
     if (r.error) throw new Error(r.error);
     return r.value as (LcComparison & { error?: string }) | null;
+  }
+
+  /** The split decomposition of the graph as drawn. */
+  async splitDecomposition(): Promise<SplitDecomposition> {
+    const r = await this.send("splitDecomposition", [], false);
+    if (r.error) throw new Error(r.error);
+    return r.value as SplitDecomposition;
   }
 
   /** The State tab as CSV. Stabilizers of a large state are computed in the worker. */

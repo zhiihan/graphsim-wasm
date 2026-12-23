@@ -160,6 +160,7 @@
               <button type="button" class="nav-link" role="tab" data-tab="code" title="The graph as an [[n, 1, d]] code: pick an input qubit" aria-selected="false">Code</button>
               <button type="button" class="nav-link" role="tab" data-tab="loss" title="Measure the code's logical qubit when qubits can be lost" aria-selected="false">Loss</button>
               <button type="button" class="nav-link" role="tab" data-tab="lc" title="Compare the graph with a pinned reference up to local Cliffords" aria-selected="false">LC</button>
+              <button type="button" class="nav-link" role="tab" data-tab="splits" title="The graph's split decomposition: the cliques, stars and prime graphs it is glued together from" aria-selected="false">Splits</button>
             </nav>
             <button type="button" id="close-panel" class="btn-close" aria-label="Close the side panel" title="Close (Ctrl+Shift+P)"></button>
           </div>
@@ -387,6 +388,18 @@
             </div>
           </section>
 
+          <section class="tab" data-tab="splits" hidden>
+            <p class="hint form-text">The split decomposition of the graph as drawn. Each box is a clique, a star or a prime graph. A yellow square is a marker: it stands for everything on the other side of its dashed line. Click a dashed line to show that cut on the graph, or a box or qubit to select it there. The graph shows qubit numbers while this tab is open.</p>
+            <div id="split-drawing" class="split-drawing"></div>
+            <p id="split-summary"></p>
+            <div class="buttons"><button type="button" class="btn btn-sm btn-outline-primary" id="split-enlarge" title="Show the drawing in a large window" disabled>Enlarge</button></div>
+            <div id="split-list-wrap" hidden>
+              <h3 class="section-title">Splits</h3>
+              <div id="split-list" class="split-list"></div>
+            </div>
+            <p class="hint form-text" id="split-note" hidden></p>
+          </section>
+
           <section class="tab" data-tab="state">
             <p class="hint form-text" id="state-summary"></p>
             <div class="buttons">
@@ -424,6 +437,11 @@
         </div>
       </div>
     </dialog>
+    <dialog id="dialog-split" class="dialog wide modal-content shadow" aria-labelledby="dialog-split-title">
+      <div class="modal-header"><h2 class="modal-title" id="dialog-split-title">Split decomposition</h2><button type="button" class="btn-close" data-close aria-label="Close" title="Close (Esc)"></button></div>
+      <div class="modal-body"><div id="split-large" class="split-drawing"></div></div>
+    </dialog>
+
     <dialog id="dialog-stim" class="dialog modal-content shadow" aria-labelledby="dialog-stim-title">
       <div class="modal-header"><h2 class="modal-title" id="dialog-stim-title">Import Stim circuit</h2><button type="button" class="btn-close" data-close aria-label="Close" title="Close (Esc)"></button></div>
       <div class="modal-body">

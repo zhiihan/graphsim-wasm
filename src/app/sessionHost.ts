@@ -5,6 +5,7 @@
 // the page's side.
 
 import { DrawingTooLargeError, stabilizerGraph, type StabilizerGraph } from "../core/stabilizerGraph";
+import { splitDecomposition } from "../core/splitDecomposition";
 import { Session, type LossRunView } from "./session";
 import { sessionJSON, type Position, type QubitMark } from "./sessionData";
 import type { QubitGroup } from "./qubitGroups";
@@ -163,6 +164,11 @@ export class SessionHost {
         return { value: this.session.encoderCircuit() };
       case "lcCompare":
         return { value: this.session.lcCompare() };
+      case "splitDecomposition": {
+        // Of the graph the page draws, which local complementations may have changed.
+        const st = this.session.state;
+        return { value: splitDecomposition(st.numNodes, (this.drawn && this.drawing?.edges) || st.edges()) };
+      }
       case "lossAnalyze": {
         const [basis, transmission, shots, seed] = args as Parameters<Session["lossAnalyze"]>;
         return { value: this.session.lossAnalyze(basis, transmission, shots, seed) };
