@@ -4,6 +4,7 @@ import "./style.css";
 import type { Basis, Force } from "./core/clusterState";
 import { FUSION_TYPES, fusionParities, type FailureParity, type FusionForce, type FusionMode, type FusionType } from "./core/fusion";
 import { SINGLE_GATES, type Operation, type Result, type SingleGate } from "./app/sessionData";
+import { stateTable, type StateFormat } from "./app/stateTable";
 import { RemoteSession } from "./app/remoteSession";
 import { CLIFFORD_ALIASES, CLIFFORDS } from "./core/clifford";
 import { describeVop } from "./core/stabilizerGraph";
@@ -215,27 +216,49 @@ async function main() {
   };
   let updateQubitControls = () => {};
 
+  /** How the State tab and its CSV describe the state: the way the graph is drawn. */
+  const stateFormat = (): StateFormat => {
+    if (view.nodeStyle !== "stabilizer" || !session.drawing) return "vop";
+    return view.zxColors ? "zx" : view.showPhases ? "phases" : "stabilizer";
+  };
+
   const renderStateTable = () => {
     const panelOpen = !$("#panel").hidden && !$('#panel .tab[data-tab="state"]').hidden;
     if (!panelOpen) return;
     const s = session.state;
     const n = s.numNodes;
     const limit = 300;
-    $("#state-summary").textContent = `${n} qubit${n === 1 ? "" : "s"}, ${s.edges().length} edges.${n > limit ? ` Showing the first ${limit}.` : ""}`;
-    const vops = s.vertexOperators;
-    const adj = s.adjacencyList;
-    const stabs = (n <= limit && s.stabilizers) || [];
+    const { format, headers, rows } = stateTable(
+      stateFormat(),
+      { vops: s.vertexOperators, adjacency: s.adjacencyList, stabilizers: n <= limit ? s.stabilizers : null },
+      session.drawing,
+      limit,
+    );
+    const drawing = format === "vop" ? null : session.drawing;
+    const parts = [`${{ vop: "Vertex operators", stabilizer: "Stabilizer graph", phases: "Stabilizer graph", zx: "ZX diagram" }[format]}: ${plural(n, "qubit")}, ${plural((drawing?.edges ?? s.edges()).length, "edge")}.`];
+    if (drawing?.rewrites.length) parts.push(`Same state as the stored graph, after ${plural(drawing.rewrites.length, "local complementation")}.`);
+    if (format === "zx") parts.push("Edges between spiders of the same colour are Hadamard edges, the others plain wires.");
+    if (n > limit) parts.push(`Showing the first ${limit}.`);
+    $("#state-summary").textContent = parts.join(" ");
+    $("#state-table thead tr").replaceChildren(
+      ...headers.map((text) => {
+        const th = document.createElement("th");
+        th.textContent = text;
+        return th;
+      }),
+    );
     const body = $("#state-table tbody");
     body.replaceChildren(
-      ...vops.slice(0, limit).map((vop, i) => {
+      ...rows.map((row, i) => {
         const tr = document.createElement("tr");
         const mark = session.markOf[i];
         const lost = mark === "lost";
-        for (const text of [String(i), vop, adj[i].join(", "), lost ? "lost" : (stabs[i] ?? "")]) {
+        row.forEach((text, k) => {
           const td = document.createElement("td");
-          td.textContent = text;
+          td.textContent = lost && headers[k] === "Stabilizer" ? "lost" : text;
+          if (headers[k] === "VOP" || headers[k] === "Stabilizer") td.className = "font-monospace";
           tr.append(td);
-        }
+        });
         if (lost) tr.className = "lost";
         else if (mark) {
           // Z noise from a lost fusion: click the row (or its Z button) to switch it on or off.
@@ -1146,7 +1169,7 @@ async function main() {
     svg: () => download("clustersim.svg", view.svg(), "image/svg+xml"),
     png: () => download("clustersim.png", view.png(), "image/png"),
     csv: () =>
-      void session.toCSV().then(
+      void session.toCSV(stateFormat()).then(
         (csv) => download("clustersim.csv", csv, "text/csv"),
         (e) => show({ ok: false, message: `Error: ${e instanceof Error ? e.message : e}` }),
       ),

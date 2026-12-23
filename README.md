@@ -49,6 +49,12 @@ and Python and will be deprecated.
     is a CZ conjugated by the two nodes' decorations, which is what goes in
     the move log), and afterwards GraphSim stores that drawn graph, so the
     two agree. In the VOP drawing they edit GraphSim's stored graph.
+- **State tab**: lists every qubit the way the graph is drawn. In VOP mode that
+  is its vertex operator, in stabilizer mode its node (solid or hollow, minus,
+  loop; or its phase with *Show phases*), and in ZX mode its spider and phase.
+  The neighbours and stabilizer generators are those of the graph as drawn, so
+  after local complementations they can differ from the stored graph's; they
+  describe the same state. *Download CSV* writes the same columns.
 - **Reduced and canonical forms** (Rewrite > Reduced form, Rewrite > Canonical form): rewrite the graph and
   VOPs into the reduced or canonical form of Hsieh, Lim and Wang
   ([arXiv:2109.10210](https://arxiv.org/abs/2109.10210), Section III) without
@@ -230,7 +236,8 @@ The code behind them stays in the source and its tests always run.
 | `src/app/session.ts` | Editing session: state, positions, qubit styles, labels and groups, move log, undo/redo (no DOM) |
 | `src/app/session.worker.ts`, `sessionHost.ts` | Web Worker that owns the `Session` and the WebAssembly simulator, so long operations on large graphs don't freeze the page |
 | `src/app/remoteSession.ts` | The page's side: a synchronous copy of the worker's state for drawing, async operations, busy state and Cancel |
-| `src/app/sessionData.ts` | Operation and result types, and exports (JSON, CSV, Python) shared by both sides |
+| `src/app/sessionData.ts` | Operation and result types, and exports (JSON, Python) shared by both sides |
+| `src/app/stateTable.ts` | The State tab's table (and its CSV) for each drawing: VOPs, stabilizer graph or ZX diagram |
 | `src/app/qubitGroups.ts` | Named qubit groups: ids, names, colours, parsing |
 | `src/app/qubitStyles.ts` | Named qubit styles for the Custom drawing: parsing, shapes as SVG |
 | `src/app/contextMenu.ts` | The right-click / long-press menu |

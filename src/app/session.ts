@@ -18,12 +18,13 @@ import {
   starterStyles,
   type QubitStyle,
 } from "./qubitStyles";
-import { DECORATIONS, stabilizerGraph } from "../core/stabilizerGraph";
+import { DECORATIONS, stabilizerGraph, type StabilizerGraph } from "../core/stabilizerGraph";
 import { runSteps, stepCircuit, type ShotNoise, type SteppedCircuit } from "../core/stimCircuit";
 import { codeInfo, encoderCircuit, lcCompare, type CodeInfo, type LcComparison } from "../core/graphCode";
 import { analyze, Decoder, type LossAnalysis, type LossBasis, type LossDecoding } from "../core/lossDecoding";
 import { SPACING } from "./layouts";
-import { csvTable, pythonScript, QUBIT_MARKS, sessionJSON, type Operation, type Position, type QubitMark, type Result } from "./sessionData";
+import { pythonScript, QUBIT_MARKS, sessionJSON, type Operation, type Position, type QubitMark, type Result } from "./sessionData";
+import { csvTable, stateTable, type StateFormat } from "./stateTable";
 
 export { SINGLE_GATES, type Operation, type Position, type Result, type SingleGate } from "./sessionData";
 import { cleanGroupName, cloneGroups, newGroupId, newGroupName, nextGroupColor, parseGroups, type QubitGroup } from "./qubitGroups";
@@ -478,11 +479,13 @@ export class Session {
 
   /**
    * The State tab's table as CSV (RFC 4180, CRLF line ends): one row per
-   * qubit with its VOP, neighbours and stabilizer generator. Unlike the tab,
-   * every qubit is written.
+   * qubit, with the columns of the given format (see stateTable). Every format
+   * but "vop" needs the state's stabilizer graph. Unlike the tab, every qubit
+   * is written.
    */
-  toCSV() {
-    return csvTable(this.state.vertexOperators, this.state.adjacencyList, this.state.stabilizers);
+  toCSV(format: StateFormat = "vop", drawing: StabilizerGraph | null = null) {
+    const { vertexOperators: vops, adjacencyList: adjacency, stabilizers } = this.state;
+    return csvTable(stateTable(format, { vops, adjacency, stabilizers }, drawing));
   }
 
   /**

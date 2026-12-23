@@ -11,6 +11,7 @@ import type { ShotNoise, SteppedCircuit } from "../core/stimCircuit";
 import type { CodeInfo, LcComparison } from "../core/graphCode";
 import type { LossAnalysis, LossBasis, LossDecoding } from "../core/lossDecoding";
 import type { LossRunView } from "./session";
+import type { StateFormat } from "./stateTable";
 import type { QubitGroup } from "./qubitGroups";
 import type { QubitStyle } from "./qubitStyles";
 import { edgesOf, pythonScript, sessionJSON, type Operation, type Position, type QubitMark, type Result } from "./sessionData";
@@ -249,9 +250,9 @@ export class RemoteSession {
     return r.value as (LcComparison & { error?: string }) | null;
   }
 
-  /** The State tab as CSV. Stabilizers of a large state are computed in the worker. */
-  async toCSV(): Promise<string> {
-    const r = await this.send("toCSV", [], false);
+  /** The State tab as CSV, in the given format. Stabilizers of a large state are computed in the worker. */
+  async toCSV(format: StateFormat = "vop"): Promise<string> {
+    const r = await this.send("toCSV", [format], false);
     if (r.error) throw new Error(r.error);
     return r.value as string;
   }
