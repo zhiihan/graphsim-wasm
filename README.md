@@ -14,7 +14,8 @@ and Python and will be deprecated.
 - **Desktop-style layout**: File, Edit, View, Apply, Rewrite and Help menus at
   the top left, the operations toolbar below them, and a docked side panel on the
   right (State, Notation, Styles and Groups tabs) that you can resize by dragging its
-  edge, or hide with View > Side panel (Ctrl+Shift+P). The menus are split by
+  edge, or hide with View > Side panel (Ctrl+Shift+P). The × on a tab closes it;
+  the + beside the tabs, or the View menu, brings it back. The menus are split by
   what you want to do: *Apply* changes the state (every gate, measurement and
   fusion with its shortcut, local complementation, qubits and edges),
   *Rewrite* keeps the state and shows it another way (reduced and canonical

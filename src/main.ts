@@ -319,14 +319,14 @@ async function main() {
 
   // ------------------------------------------------------------ format panel
 
-  // Docked on the right like a desktop app's format panel: View, Style and
-  // State tabs, a drag handle to resize it, and its width and open state kept
-  // in local storage.
+  // Docked on the right like a desktop app's format panel: State, Notation,
+  // Styles and other tabs that can each be closed, a drag handle to resize it,
+  // and its width, open state and closed tabs kept in local storage.
   const PANEL_KEY = "graphsim-wasm.panel";
   const PANEL_DEFAULT_W = 320;
   const panel = $("#panel");
   const resizer = $("#panel-resizer");
-  const panelPrefs = { open: window.innerWidth > 700, width: PANEL_DEFAULT_W, tab: "state" };
+  const panelPrefs = { open: window.innerWidth > 700, width: PANEL_DEFAULT_W, tab: "state", closed: [] as string[] };
   try {
     Object.assign(panelPrefs, JSON.parse(localStorage.getItem(PANEL_KEY) ?? "{}"));
   } catch {
@@ -358,11 +358,23 @@ async function main() {
       view.render(view.selectedQubits);
     }
   };
+  // Tabs of features this build leaves out (see features.ts). Their sections
+  // stay in the page, hidden, as only these buttons open them.
+  if (!GRAPH_CODES) $('#panel [role=tab][data-tab="code"]').remove();
+  if (!LOSS_DECODING) $('#panel [role=tab][data-tab="loss"]').remove();
+  const tabButtons = [...panel.querySelectorAll<HTMLButtonElement>("[role=tab]")];
+  const isClosed = (b: HTMLButtonElement) => panelPrefs.closed.includes(b.dataset.tab!);
+  /** Show a tab, reopening it if it was closed. */
   const selectTab = (name: string) => {
-    panel.querySelectorAll<HTMLButtonElement>("[role=tab]").forEach((b) => {
-      b.setAttribute("aria-selected", String(b.dataset.tab === name));
-      b.classList.toggle("active", b.dataset.tab === name);
-    });
+    panelPrefs.closed = panelPrefs.closed.filter((t) => t !== name);
+    for (const b of tabButtons) {
+      const active = b.dataset.tab === name;
+      b.setAttribute("aria-selected", String(active));
+      b.classList.toggle("active", active);
+      b.parentElement!.classList.toggle("active", active);
+      b.parentElement!.hidden = isClosed(b);
+    }
+    $("#reopen-tab").hidden = !tabButtons.some(isClosed);
     panel.querySelectorAll<HTMLElement>(".tab").forEach((t) => (t.hidden = t.dataset.tab !== name));
     panelPrefs.tab = name;
     savePanel();
@@ -379,14 +391,51 @@ async function main() {
     setPanelOpen(true);
   };
   const closePanel = () => setPanelOpen(false);
-  // Tabs of features this build leaves out (see features.ts). Their sections
-  // stay in the page, hidden, as only these buttons open them.
-  if (!GRAPH_CODES) $('#panel [role=tab][data-tab="code"]').remove();
-  if (!LOSS_DECODING) $('#panel [role=tab][data-tab="loss"]').remove();
+  /** Close a tab. If it was showing, the next one takes its place, or the one before. */
+  const closeTab = (name: string) => {
+    const open = tabButtons.filter((b) => !isClosed(b));
+    // The last tab goes with the panel, so the panel is never empty when it comes back.
+    if (open.length <= 1) return closePanel();
+    const at = open.findIndex((b) => b.dataset.tab === name);
+    panelPrefs.closed.push(name);
+    const next = panelPrefs.tab === name ? (open[at + 1] ?? open[at - 1]).dataset.tab! : panelPrefs.tab;
+    selectTab(next);
+    tabButtons.find((b) => b.dataset.tab === next)!.focus();
+  };
   const togglePanel = () => setPanelOpen(!panelPrefs.open);
   $("#toggle-panel").addEventListener("click", togglePanel);
   $("#close-panel").addEventListener("click", closePanel);
-  panel.querySelectorAll<HTMLButtonElement>("[role=tab]").forEach((b) => b.addEventListener("click", () => selectTab(b.dataset.tab!)));
+  for (const b of tabButtons) {
+    b.addEventListener("click", () => selectTab(b.dataset.tab!));
+    // The × sits beside the tab's button, as a button can't hold another one.
+    const item = document.createElement("div");
+    item.className = "tab-item";
+    item.setAttribute("role", "presentation");
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "btn-close";
+    close.title = `Close the ${b.textContent} tab`;
+    close.setAttribute("aria-label", close.title);
+    close.addEventListener("click", () => closeTab(b.dataset.tab!));
+    b.replaceWith(item);
+    item.append(b, close);
+  }
+  const reopenMenu = new ContextMenu();
+  const reopenButton = $("#reopen-tab");
+  reopenMenu.ignore = reopenButton;
+  reopenMenu.onClosed = () => reopenButton.setAttribute("aria-expanded", "false");
+  reopenButton.addEventListener("click", () => {
+    if (reopenMenu.isOpen) return reopenMenu.close();
+    const r = reopenButton.getBoundingClientRect();
+    const items = tabButtons.filter(isClosed).map((b): MenuItem => ({ label: b.textContent!, run: () => openPanel(b.dataset.tab) }));
+    const reopenAll = () => {
+      panelPrefs.closed = [];
+      selectTab(panelPrefs.tab);
+    };
+    if (items.length > 1) items.push({ kind: "separator" }, { label: "Reopen all", run: reopenAll });
+    reopenMenu.open(items, r.left, r.bottom + 1);
+    reopenButton.setAttribute("aria-expanded", "true");
+  });
 
   resizer.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
@@ -418,7 +467,10 @@ async function main() {
   window.addEventListener("resize", () => setPanelWidth(panelPrefs.width, false));
   resizer.setAttribute("aria-valuemin", "240");
   setPanelWidth(panelPrefs.width, false);
-  selectTab(["state", "view", "styles", "groups", "circuit"].includes(panelPrefs.tab) ? panelPrefs.tab : "state");
+  if (!Array.isArray(panelPrefs.closed)) panelPrefs.closed = [];
+  // The saved tab, unless this build leaves it out.
+  const openTabs = tabButtons.filter((b) => !isClosed(b)).map((b) => b.dataset.tab!);
+  selectTab(openTabs.includes(panelPrefs.tab) ? panelPrefs.tab : (openTabs[0] ?? "state"));
   setPanelOpen(panelPrefs.open);
 
   // ------------------------------------------------------------ dialogs
@@ -1668,7 +1720,7 @@ async function main() {
       ];
     },
     view: () => {
-      /** A side-panel tab: ticked while it shows; choosing it again closes the panel. */
+      /** A side-panel tab: ticked while it shows; choosing it again closes the panel. A closed tab reopens. */
       const tab = (label: string, name: string): MenuItem => {
         const showing = panelPrefs.open && panelPrefs.tab === name;
         return { label, checked: showing, run: () => (showing ? closePanel() : openPanel(name)) };
@@ -1679,6 +1731,10 @@ async function main() {
         tab("Notation", "view"),
         tab("Styles and labels", "styles"),
         tab("Groups", "groups"),
+        tab("Circuit", "circuit"),
+        ...(GRAPH_CODES ? [tab("Graph code", "code")] : []),
+        ...(LOSS_DECODING ? [tab("Loss decoding", "loss")] : []),
+        tab("LC equivalence", "lc"),
         { label: "Move log…", run: () => openDialog("log") },
         { kind: "separator" },
         {
