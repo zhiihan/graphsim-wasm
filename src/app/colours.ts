@@ -13,10 +13,10 @@ import {
   parseTheme,
   type Theme,
 } from "./palette";
+import { loadJSONSetting, saveSetting } from "./settings";
 import { $, download } from "./util";
 
 export function setupColours({ view, show }: Page): void {
-  const THEME_KEY = "graphsim-wasm.theme";
   const presetSelect = $<HTMLSelectElement>("#palette-preset");
   for (const [key, { name }] of Object.entries(PRESETS)) presetSelect.add(new Option(name, key));
   const customOption = new Option("Custom", "custom");
@@ -54,13 +54,7 @@ export function setupColours({ view, show }: Page): void {
       input.value = key.startsWith("vop:") ? t.vop[key.slice(4)] : t[key as keyof typeof UI_COLORS];
     }
     presetSelect.value = matchPreset(t) ?? "custom";
-    if (!save) return;
-    try {
-      if (matchPreset(t) === DEFAULT_PRESET) localStorage.removeItem(THEME_KEY);
-      else localStorage.setItem(THEME_KEY, JSON.stringify(t));
-    } catch {
-      // Storage can be unavailable (private mode); the colours still apply.
-    }
+    if (save) saveSetting("theme", matchPreset(t) === DEFAULT_PRESET ? null : JSON.stringify(t));
   };
 
   presetSelect.addEventListener("change", () => {
@@ -82,12 +76,6 @@ export function setupColours({ view, show }: Page): void {
     }
   });
 
-  let saved: Theme = cloneTheme(PRESETS[DEFAULT_PRESET].theme);
-  try {
-    const raw = localStorage.getItem(THEME_KEY);
-    if (raw) saved = parseTheme(JSON.parse(raw));
-  } catch {
-    // Ignore unreadable storage and use the default.
-  }
-  applyTheme(saved, false);
+  // The default colours if none were saved.
+  applyTheme(parseTheme(loadJSONSetting("theme")), false);
 }

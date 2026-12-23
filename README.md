@@ -263,6 +263,7 @@ The code behind them stays in the source and its tests always run.
 | `src/app/toolbar.ts`, `menuBar.ts`, `graphMenu.ts`, `keyboard.ts` | The toolbar, the menu bar, the right-click menu's items and the shortcuts |
 | `src/app/sidePanel.ts` | The side panel: opening, resizing, and closing tabs |
 | `src/app/stateTab.ts`, `notationTab.ts`, `colours.ts`, `stylesTab.ts`, `groupsTab.ts`, `circuitTab.ts` | The side panel's other tabs (the Notation tab's colours are in `colours.ts`); `circuitTab.ts` also has the Stim import and the stepper |
+| `src/app/settings.ts` | Loads and saves the choices kept in local storage |
 | `src/app/files.ts`, `dialogs.ts`, `clipboard.ts`, `shareSync.ts` | Opening, importing and exporting; the dialogs; copy and paste; the link in the address bar |
 | `index.html`, `src/style.css`, `src/icons.css` | The page's markup, its styles, and the Bootstrap icons it uses |
 | `test/` | Vitest tests: `ClusterState`, the VOP table and stabilizer graphs (checked against 2×2 matrices), palettes, the session |

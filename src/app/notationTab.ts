@@ -3,6 +3,7 @@
 
 import type { LabelMode, NodeStyle } from "./graphView";
 import type { Page } from "./page";
+import { loadSetting, saveSetting } from "./settings";
 import { $ } from "./util";
 
 export interface NotationTab {
@@ -17,7 +18,6 @@ export function setupNotationTab({ session, view, show, refresh }: Page): Notati
     view.labelMode = (e.target as HTMLSelectElement).value as LabelMode;
     view.relabel();
   });
-  const NODE_STYLE_KEY = "graphsim-wasm.nodeStyle";
   const nodeStyle = $<HTMLSelectElement>("#node-style");
   /**
    * Resolves once the worker sends the drawing for this style. `remember`:
@@ -49,13 +49,7 @@ export function setupNotationTab({ session, view, show, refresh }: Page): Notati
       labelSelect.value = fallback[labelSelect.value];
       view.labelMode = labelSelect.value as LabelMode;
     }
-    if (remember) {
-      try {
-        localStorage.setItem(NODE_STYLE_KEY, style);
-      } catch {
-        // Storage unavailable: the choice lasts for this page only.
-      }
-    }
+    if (remember) saveSetting("nodeStyle", style);
     return session.setDrawn(stab);
   };
 
@@ -76,7 +70,6 @@ export function setupNotationTab({ session, view, show, refresh }: Page): Notati
 
   // ZX mode for the stabilizer graph: on by default, and turning
   // them off is remembered like the drawing.
-  const ZX_KEY = "graphsim-wasm.zxColors";
   const zxBox = $<HTMLInputElement>("#zx-colors");
   /** ZX mode always shows phases, so the box is ticked and locked there. */
   const syncPhasesBox = () => {
@@ -90,52 +83,25 @@ export function setupNotationTab({ session, view, show, refresh }: Page): Notati
     // Loops and signs are drawn differently, so redraw, then restyle the edges.
     refresh();
     view.setTheme(view.colors);
-    try {
-      if (on) localStorage.removeItem(ZX_KEY);
-      else localStorage.setItem(ZX_KEY, "0");
-    } catch {
-      // Storage unavailable: the choice lasts for this page only.
-    }
+    saveSetting("zxColors", on ? null : "0");
   };
   zxBox.addEventListener("change", () => setZxColors(zxBox.checked));
 
   // Phases instead of loops and signs outside ZX mode: off by default, remembered when on.
-  const PHASES_KEY = "graphsim-wasm.showPhases";
   const phasesBox = $<HTMLInputElement>("#show-phases");
   const setShowPhases = (on: boolean) => {
     view.showPhases = on;
     syncPhasesBox();
     refresh();
-    try {
-      if (on) localStorage.setItem(PHASES_KEY, "1");
-      else localStorage.removeItem(PHASES_KEY);
-    } catch {
-      // Storage unavailable: the choice lasts for this page only.
-    }
+    saveSetting("showPhases", on ? "1" : null);
   };
   phasesBox.addEventListener("change", () => setShowPhases(phasesBox.checked));
 
   const restore = async () => {
     // The stabilizer graph is the default; a stored choice of VOP colours wins.
-    let storedStyle: string | null = null;
-    try {
-      storedStyle = localStorage.getItem(NODE_STYLE_KEY);
-    } catch {
-      // Ignore unreadable storage.
-    }
-    await setNodeStyle(storedStyle === "vop" ? "vop" : "stabilizer");
-    let zxStored: string | null = null;
-    try {
-      zxStored = localStorage.getItem(ZX_KEY);
-    } catch {
-      // Ignore unreadable storage.
-    }
-    setZxColors(zxStored !== "0");
-    try {
-      if (localStorage.getItem(PHASES_KEY) === "1") setShowPhases(true);
-    } catch {
-      // Ignore unreadable storage.
-    }
+    await setNodeStyle(loadSetting("nodeStyle") === "vop" ? "vop" : "stabilizer");
+    setZxColors(loadSetting("zxColors") !== "0");
+    if (loadSetting("showPhases") === "1") setShowPhases(true);
   };
 
   return { switchToVopMode, restore };

@@ -5,6 +5,7 @@
 
 import { GRAPH_CODES, LOSS_DECODING } from "../features";
 import { ContextMenu, type MenuItem } from "./contextMenu";
+import { loadJSONSetting, saveSetting } from "./settings";
 import { $ } from "./util";
 
 export interface SidePanelDeps {
@@ -24,23 +25,12 @@ export interface SidePanel {
 }
 
 export function setupSidePanel({ onToggle, onSelect }: SidePanelDeps): SidePanel {
-  const PANEL_KEY = "graphsim-wasm.panel";
   const PANEL_DEFAULT_W = 320;
   const panel = $("#panel");
   const resizer = $("#panel-resizer");
   const panelPrefs = { open: window.innerWidth > 700, width: PANEL_DEFAULT_W, tab: "state", closed: [] as string[] };
-  try {
-    Object.assign(panelPrefs, JSON.parse(localStorage.getItem(PANEL_KEY) ?? "{}"));
-  } catch {
-    // Ignore unreadable storage.
-  }
-  const savePanel = () => {
-    try {
-      localStorage.setItem(PANEL_KEY, JSON.stringify(panelPrefs));
-    } catch {
-      // Storage unavailable: the layout lasts for this page only.
-    }
-  };
+  Object.assign(panelPrefs, loadJSONSetting("panel"));
+  const savePanel = () => saveSetting("panel", JSON.stringify(panelPrefs));
   const clampWidth = (w: number) => Math.round(Math.min(Math.max(w, 240), Math.max(240, window.innerWidth * 0.7)));
   const setPanelWidth = (w: number, save = true) => {
     panelPrefs.width = clampWidth(w);
