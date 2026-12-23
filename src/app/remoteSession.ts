@@ -10,6 +10,7 @@ import type { StabilizerGraph } from "../core/stabilizerGraph";
 import type { ShotNoise, SteppedCircuit } from "../core/stimCircuit";
 import type { CodeInfo, LcComparison } from "../core/graphCode";
 import type { LossAnalysis, LossBasis, LossDecoding } from "../core/lossDecoding";
+import type { SplitDecomposition } from "../core/splitDecomposition";
 import type { LossRunView } from "./session";
 import type { StateFormat } from "./stateTable";
 import type { QubitGroup } from "./qubitGroups";
@@ -95,6 +96,11 @@ export class RemoteSession {
   drawingError: string | undefined;
   /** `drawing` is null because the stabilizer graph has too many edges to draw. */
   drawingTooLarge = false;
+  /**
+   * The split decomposition of the graph as drawn, when it is shown: null for
+   * a graph too large for it. undefined while it isn't shown.
+   */
+  split: SplitDecomposition | null | undefined;
   private meta: MetaView = EMPTY_META;
 
   /** Called when an operation starts or finishes running in the worker. */
@@ -106,6 +112,7 @@ export class RemoteSession {
   private moves = new Map<number, Position>();
   private flushQueued = false;
   private drawn = false;
+  private splitShown = false;
 
   constructor(private connect: () => Transport = workerTransport) {
     this.transport = this.attach();
@@ -304,6 +311,14 @@ export class RemoteSession {
     await this.send("setDrawn", [on], false);
   }
 
+  /** Whether the page shows the split decomposition. While on, `split` follows the state. */
+  async setSplitShown(on: boolean): Promise<void> {
+    if (on === this.splitShown) return;
+    this.splitShown = on;
+    if (!on) this.split = undefined;
+    await this.send("setSplitShown", [on], false);
+  }
+
   apply(op: Operation, selected: number[], selectedEdges: [number, number][] = []) {
     return this.change("apply", op, selected, selectedEdges);
   }
@@ -400,6 +415,7 @@ export class RemoteSession {
     for (const p of stopped) p.resolve({ id: 0, value: { ok: false, message: "Cancelled" } });
     const data = { ...this.meta, vops: this.state.vertexOperators, edges: this.state.edges() };
     this.post("setDrawn", [this.drawn]);
+    this.post("setSplitShown", [this.splitShown]);
     const r = await this.send("restore", [data, this.meta.log, this.meta.codeInput, this.meta.codeGroup], true);
     if (r.error) return { ok: false, message: `Error: ${r.error}` };
     return { ok: true, message: "Cancelled. The graph is as it was, but the undo history was cleared." };
@@ -458,6 +474,7 @@ export class RemoteSession {
       this.drawing = res.state.drawing;
       this.drawingError = res.state.drawingError;
       this.drawingTooLarge = !!res.state.drawingTooLarge;
+      this.split = res.state.split;
     }
     if (res.meta) {
       this.meta = res.meta;

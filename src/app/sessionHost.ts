@@ -5,6 +5,7 @@
 // the page's side.
 
 import { DrawingTooLargeError, stabilizerGraph, type StabilizerGraph } from "../core/stabilizerGraph";
+import { SPLIT_LIMIT, splitDecomposition, type SplitDecomposition } from "../core/splitDecomposition";
 import { Session, type LossRunView } from "./session";
 import { sessionJSON, type Position, type QubitMark } from "./sessionData";
 import type { StateFormat } from "./stateTable";
@@ -36,6 +37,11 @@ export interface StateView {
   drawingError?: string;
   /** `drawing` is null because it has more edges than the limit. */
   drawingTooLarge?: boolean;
+  /**
+   * The split decomposition of the graph as drawn, when the page shows it:
+   * null over SPLIT_LIMIT qubits, undefined when it isn't shown.
+   */
+  split?: SplitDecomposition | null;
 }
 
 /** Everything else the page reads: positions, styles, labels, groups, log, undo. */
@@ -112,6 +118,8 @@ export class SessionHost {
   private session = new Session();
   /** Whether the page draws the stabilizer graph, so it needs `drawing`. */
   private drawn = false;
+  /** Whether the page shows the split decomposition, so it needs `split`. */
+  private splitShown = false;
   /** The last stabilizer graph sent, kept while the state is unchanged. */
   private drawing: StabilizerGraph | null | undefined;
   private drawingError: string | undefined;
@@ -150,6 +158,12 @@ export class SessionHost {
         const on = !!args[0];
         if (on === this.drawn) return {};
         this.drawn = on;
+        return { state: this.stateView(false) };
+      }
+      case "setSplitShown": {
+        const on = !!args[0];
+        if (on === this.splitShown) return {};
+        this.splitShown = on;
         return { state: this.stateView(false) };
       }
       case "stabilizerGraph":
@@ -220,7 +234,15 @@ export class SessionHost {
       drawing: this.drawn ? this.drawing : undefined,
       drawingError: this.drawn ? this.drawingError : undefined,
       drawingTooLarge: this.drawn && this.drawingTooLarge,
+      split: this.splitShown ? this.split() : undefined,
     };
+  }
+
+  /** Of the graph the page draws, which local complementations may have changed. */
+  private split(): SplitDecomposition | null {
+    const st = this.session.state;
+    if (st.numNodes > SPLIT_LIMIT) return null;
+    return splitDecomposition(st.numNodes, (this.drawn && this.drawing?.edges) || st.edges());
   }
 
   private metaView(): MetaView {

@@ -18,14 +18,21 @@ export interface GraphRegister extends ClassHandle {
   merge(_0: GraphRegister): GraphRegister | null;
   reduced_form(): GraphRegister | null;
   canonical_form(): GraphRegister | null;
+  split_decomposition(): SplitDecomposition | null;
   is_reduced(): boolean;
   is_canonical(): boolean;
   lc_equivalent(_0: GraphRegister): boolean;
   num_qubits(): number;
   H(_0: number): void;
   S(_0: number): void;
+  S_DAG(_0: number): void;
   X(_0: number): void;
+  Y(_0: number): void;
   Z(_0: number): void;
+  SQRT_X(_0: number): void;
+  SQRT_X_DAG(_0: number): void;
+  SQRT_Y(_0: number): void;
+  SQRT_Y_DAG(_0: number): void;
   I(_0: number): void;
   CZ(_0: number, _1: number): void;
   CX(_0: number, _1: number): void;
@@ -37,12 +44,23 @@ export interface GraphRegister extends ClassHandle {
   toggle_edge(_0: number, _1: number): void;
   VOP(_0: number, _1: EmbindString): void;
   measure(_0: number, _1: number, _2: EmbindString): number;
+  split_decomposition(_0: EmbindString): SplitDecomposition | null;
   adjacency_list(): any;
   vop_list(): any;
   stabilizer_list(): any;
   canonical_stabilizers(): any;
   lc_operation(_0: GraphRegister): any;
   lc_sequence(_0: GraphRegister): any;
+}
+
+export interface SplitDecomposition extends ClassHandle {
+  recompose(): GraphRegister | null;
+  is_prime(): boolean;
+  is_distance_hereditary(): boolean;
+  num_qubits(): number;
+  nodes(): any;
+  marker_pairs(): any;
+  splits(): any;
 }
 
 export interface ShotResult extends ClassHandle {
@@ -125,6 +143,7 @@ interface EmbindModule {
     new(_0: number): GraphRegister;
     new(_0: number, _1: number): GraphRegister;
   };
+  SplitDecomposition: {};
   ShotResult: {};
   CompiledMeasurementSampler: {};
   CompiledDetectorSampler: {};

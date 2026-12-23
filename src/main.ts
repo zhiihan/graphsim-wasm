@@ -29,6 +29,7 @@ import { GRAPHSIM_DOCS, versionRows, versionText } from "./app/version";
 import { initTooltips } from "./app/tooltips";
 import { setupCodeTabs, type CodeTabs } from "./app/codeTabs";
 import { setupLossTab, type LossTab } from "./app/lossTab";
+import { setupSplitView, type SplitView } from "./app/splitView";
 import { GRAPH_CODES, LOSS_DECODING } from "./features";
 import { STIM_EXAMPLES, layerEnds, type ShotNoise, type SteppedCircuit, type StepNoise } from "./core/stimData";
 import { noiseBudget, total, type QubitNoise } from "./core/noiseChannels";
@@ -145,6 +146,7 @@ async function main() {
   // Filled in with the Code and LC tabs below (lossTab stays null without LOSS_DECODING).
   let codeTabs: CodeTabs | null = null;
   let lossTab: LossTab | null = null;
+  let splitView: SplitView | null = null;
 
   // Filled in with the Notation tab controls below.
   let switchToVopMode = (_reason: string) => {};
@@ -157,6 +159,7 @@ async function main() {
     checkCircuit();
     lossTab?.render();
     codeTabs?.render();
+    splitView?.render();
     applyChannelHeat();
     view.render(keep);
     renderStyles();
@@ -1507,6 +1510,8 @@ async function main() {
     openPanel,
   });
 
+  splitView = setupSplitView({ session: () => session, view, show });
+
   /** Re-split the circuit (noise on or off) and show the same step again. */
   const rebuild = async () => {
     if (!circuit) return;
@@ -1749,6 +1754,13 @@ async function main() {
           checked: view.phases,
           disabled: view.nodeStyle !== "stabilizer" || view.zxColors,
           run: () => setControl("#show-phases", !view.showPhases),
+        },
+        {
+          label: "Split decomposition",
+          hint: "In any mode: draw the graph as cliques, stars and prime graphs, one box each, joined by dashed lines between markers (squares). Same state, and only the drawing changes.",
+          checked: view.splitView,
+          disabled: empty && !view.splitView,
+          run: () => void splitView?.toggle(),
         },
       ];
     },

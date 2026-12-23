@@ -136,6 +136,18 @@ and Python and will be deprecated.
   complementation's qubit has a purple halo), *Apply all* does them all;
   they are logged as `VOP[name]` and `LC` lines. Graphs over 300 qubits are
   compared on request.
+- **Split decomposition** (Rewrite > Split decomposition): redraws the graph on
+  the canvas as the tree of cliques, stars and prime graphs it is glued
+  together from (GraphSim's
+  [`split_decomposition`](https://graphsim.readthedocs.io/en/latest/states/split-decomposition.html)),
+  one box each. A square is a marker, which stands for everything on the other
+  side of its dashed line. It works in VOP, stabilizer and ZX mode, on the graph
+  that mode draws. This is drawing only: markers are not qubits and dashed lines
+  are not CZ gates of the state, and your own layout and groups come back when
+  you switch it off. You can keep applying gates meanwhile, and the drawing
+  follows. In ZX mode it is also a valid ZX diagram of the state: a marker is a
+  green spider with phase 0 and no output, and a dashed line is a Hadamard edge.
+  Clicking a dashed line marks the smaller side of that split. Up to 300 qubits.
 - **Import JSON** (File > Import > JSON…): adds the graph in a JSON file next to
   the current one instead of replacing it, with its positions, styles, labels
   and groups. A file with no groups comes in as one new group named after the
@@ -226,6 +238,7 @@ The code behind them stays in the source and its tests always run.
 | `src/core/stabilizerGraph.ts` | Turns a state into an Elliott–Eastin–Caves stabilizer graph |
 | `src/core/zxExport.ts` | The stabilizer graph as a ZX diagram: PyZX JSON and TikZ |
 | `src/core/graphCode.ts` | Graph codes (`GraphCode`) and LC equivalence (`lc_operation`) as plain data |
+| `src/core/splitDecomposition.ts` | The split decomposition (`split_decomposition`) as plain data |
 | `src/core/lossDecoding.ts` | `LossDecoder` wrapper: decodings, Monte Carlo analysis, break-even |
 | `src/features.ts` | Switches for optional features, set in `.env` |
 | `src/app/codeTabs.ts` | The Code and LC tabs |
@@ -233,6 +246,7 @@ The code behind them stays in the source and its tests always run.
 | `src/core/noiseChannels.ts` | What each Stim noise channel does to each qubit, and the circuit's per-qubit error budget |
 | `src/app/noiseChannelsView.ts` | Noise channel chips, budget table and graph shading in the Circuit tab |
 | `src/app/lossTab.ts` | The Loss tab: plot, stepping through a decoding, decision tree |
+| `src/app/splitView.ts`, `splitLayout.ts` | The split view, and where it puts boxes, qubits and markers |
 | `src/app/session.ts` | Editing session: state, positions, qubit styles, labels and groups, move log, undo/redo (no DOM) |
 | `src/app/session.worker.ts`, `sessionHost.ts` | Web Worker that owns the `Session` and the WebAssembly simulator, so long operations on large graphs don't freeze the page |
 | `src/app/remoteSession.ts` | The page's side: a synchronous copy of the worker's state for drawing, async operations, busy state and Cancel |
