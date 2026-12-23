@@ -13,8 +13,7 @@ import { LC_AUTO_LIMIT, support, type CodeInfo, type LcComparison } from "../cor
 import { equivalents, multiply, timesI } from "../core/pauli";
 import { textColorOn } from "./palette";
 import type { LossMarks } from "./lossTab";
-
-const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
+import { $ } from "./util";
 
 export interface CodeTabsDeps {
   session: () => RemoteSession;

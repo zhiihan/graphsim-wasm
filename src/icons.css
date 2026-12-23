@@ -1,0 +1,55 @@
+/* The Bootstrap icons the page uses, as <i class="bi bi-NAME">. The package's
+   own stylesheet loads a font of all 2,000; this takes single SVGs from it.
+   To use another icon, add a line below. */
+.bi {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.125em;
+  background-color: currentColor;
+  mask: center / contain no-repeat;
+}
+
+/* High-contrast modes replace backgrounds, which would hide the icon. */
+@media (forced-colors: active) {
+  .bi {
+    forced-color-adjust: none;
+    background-color: ButtonText;
+  }
+}
+
+.bi-arrow-clockwise {
+  mask-image: url("bootstrap-icons/icons/arrow-clockwise.svg");
+}
+
+.bi-arrow-counterclockwise {
+  mask-image: url("bootstrap-icons/icons/arrow-counterclockwise.svg");
+}
+
+.bi-pause-fill {
+  mask-image: url("bootstrap-icons/icons/pause-fill.svg");
+}
+
+.bi-play-fill {
+  mask-image: url("bootstrap-icons/icons/play-fill.svg");
+}
+
+.bi-plus-lg {
+  mask-image: url("bootstrap-icons/icons/plus-lg.svg");
+}
+
+.bi-skip-backward-fill {
+  mask-image: url("bootstrap-icons/icons/skip-backward-fill.svg");
+}
+
+.bi-skip-end-fill {
+  mask-image: url("bootstrap-icons/icons/skip-end-fill.svg");
+}
+
+.bi-skip-forward-fill {
+  mask-image: url("bootstrap-icons/icons/skip-forward-fill.svg");
+}
+
+.bi-skip-start-fill {
+  mask-image: url("bootstrap-icons/icons/skip-start-fill.svg");
+}

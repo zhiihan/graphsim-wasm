@@ -258,7 +258,14 @@ The code behind them stays in the source and its tests always run.
 | `src/app/contextMenu.ts` | The right-click / long-press menu |
 | `src/app/graphView.ts` | Cytoscape.js drawing, selection order, SVG/PNG export |
 | `src/app/palette.ts` | Colour presets, palette JSON import/export, text contrast |
-| `src/main.ts`, `index.html`, `src/style.css` | The page |
+| `src/main.ts` | Starts the page: the simulator, redrawing, and one `setup…` call for each part below |
+| `src/app/page.ts`, `util.ts` | What `main.ts` hands to each part (session, view, redraw, run an edit), and small helpers |
+| `src/app/toolbar.ts`, `menuBar.ts`, `graphMenu.ts`, `keyboard.ts` | The toolbar, the menu bar, the right-click menu's items and the shortcuts |
+| `src/app/sidePanel.ts` | The side panel: opening, resizing, and closing tabs |
+| `src/app/stateTab.ts`, `notationTab.ts`, `colours.ts`, `stylesTab.ts`, `groupsTab.ts`, `circuitTab.ts` | The side panel's other tabs (the Notation tab's colours are in `colours.ts`); `circuitTab.ts` also has the Stim import and the stepper |
+| `src/app/settings.ts` | Loads and saves the choices kept in local storage |
+| `src/app/files.ts`, `dialogs.ts`, `clipboard.ts`, `shareSync.ts` | Opening, importing and exporting; the dialogs; copy and paste; the link in the address bar |
+| `index.html`, `src/style.css`, `src/icons.css` | The page's markup, its styles, and the Bootstrap icons it uses |
 | `test/` | Vitest tests: `ClusterState`, the VOP table and stabilizer graphs (checked against 2×2 matrices), palettes, the session |
 
 ## Updating GraphSim
