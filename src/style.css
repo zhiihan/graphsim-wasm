@@ -489,11 +489,6 @@ pre {
   font-size: var(--app-font-sm);
 }
 
-#state-table td:nth-child(2),
-#state-table td:nth-child(4) {
-  font-family: var(--bs-font-monospace);
-}
-
 #clifford-table th,
 #clifford-table td:not(:last-child) {
   font-family: var(--bs-font-monospace);

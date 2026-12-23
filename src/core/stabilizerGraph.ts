@@ -167,3 +167,22 @@ export function stabilizerGraph(state: ClusterState, maxEdges = Infinity): Stabi
     if (s !== state) s.dispose();
   }
 }
+
+/**
+ * The stabilizer generators read off a stabilizer graph, one per node: the
+ * graph state's X_i Z_N(i), with the node's sign, then S on every loop
+ * (X to Y) and H on every hollow node (X to Z, Y to -Y, Z to X). They
+ * generate the state's stabilizer group, and are GraphSim's own generators
+ * when the graph took no rewrites.
+ */
+export function graphStabilizers({ nodes, edges }: StabilizerGraph): string[] {
+  const rows = nodes.map(() => new Array<string>(nodes.length).fill("I"));
+  for (const [u, v] of edges) {
+    rows[u][v] = nodes[v].hollow ? "X" : "Z";
+    rows[v][u] = nodes[u].hollow ? "X" : "Z";
+  }
+  return nodes.map(({ hollow, loop, negative }, i) => {
+    rows[i][i] = loop ? "Y" : hollow ? "Z" : "X";
+    return (negative !== (hollow && loop) ? "-" : "+") + rows[i].join("");
+  });
+}

@@ -7,6 +7,7 @@
 import { DrawingTooLargeError, stabilizerGraph, type StabilizerGraph } from "../core/stabilizerGraph";
 import { Session, type LossRunView } from "./session";
 import { sessionJSON, type Position, type QubitMark } from "./sessionData";
+import type { StateFormat } from "./stateTable";
 import type { QubitGroup } from "./qubitGroups";
 import type { QubitStyle } from "./qubitStyles";
 
@@ -155,8 +156,11 @@ export class SessionHost {
         return { value: this.drawing ?? stabilizerGraph(this.session.state) };
       case "parseCircuit":
         return { value: this.session.parseCircuit(args[0] as string, args[1] as boolean) };
-      case "toCSV":
-        return { value: this.session.toCSV() };
+      case "toCSV": {
+        const format = args[0] as StateFormat;
+        const drawing = format === "vop" ? null : (this.drawing ?? stabilizerGraph(this.session.state));
+        return { value: this.session.toCSV(format, drawing) };
+      }
       case "codeInfo":
         return { value: this.session.codeInfo() };
       case "encoderCircuit":

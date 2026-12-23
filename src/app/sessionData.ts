@@ -107,18 +107,6 @@ export function sessionJSON(d: DrawingData): NodeLinkJSON {
 }
 
 /**
- * The State tab's table as CSV (RFC 4180, CRLF line ends): one row per
- * qubit with its VOP, neighbours and stabilizer generator. Unlike the tab,
- * every qubit is written.
- */
-export function csvTable(vops: string[], adjacency: number[][], stabilizers: string[]): string {
-  const cell = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-  const rows = [["Qubit", "VOP", "Neighbors", "Stabilizer"]];
-  vops.forEach((vop, i) => rows.push([String(i), vop, adjacency[i].join(" "), stabilizers[i] ?? ""]));
-  return rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
-}
-
-/**
  * A Python script that builds the state with the `graphsim` package
  * (`pip install graphstatesim`) and prints its VOPs, adjacency list and
  * stabilizers. It rebuilds the state itself, not the move log: every qubit
