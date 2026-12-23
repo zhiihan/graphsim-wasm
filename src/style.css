@@ -376,9 +376,40 @@ label.inline .form-select {
 .tabs {
   --bs-nav-link-padding-y: 0.375rem;
   --bs-nav-link-font-size: var(--app-font);
-  --bs-nav-underline-gap: 0.75rem;
-  flex-wrap: nowrap;
-  overflow-x: auto;
+  /* Tabs that don't fit go on a second row rather than out of sight. */
+  --bs-nav-underline-gap: 0 0.5rem;
+  flex: 1;
+  min-width: 0;
+}
+
+/* A tab and its ×, underlined together. */
+.tab-item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.125rem;
+  border-bottom: var(--bs-nav-underline-border-width) solid transparent;
+}
+
+.tab-item[hidden] {
+  display: none;
+}
+
+.tab-item:hover {
+  border-bottom-color: var(--bs-border-color);
+}
+
+.tab-item.active {
+  border-bottom-color: var(--bs-nav-underline-link-active-color);
+}
+
+.tab-item .nav-link {
+  border-bottom: 0;
+}
+
+.panel-head .tab-item .btn-close {
+  padding: 0.25rem;
+  font-size: 0.5rem;
 }
 
 .tab {
